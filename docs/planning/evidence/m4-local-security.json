@@ -1,0 +1,310 @@
+{
+  "rpc": [
+    {
+      "name": "activate_pilot_permission",
+      "definer": false,
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "authenticated": true
+    },
+    {
+      "name": "current_user_is_eligible",
+      "definer": false,
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "authenticated": true
+    },
+    {
+      "name": "m2_command",
+      "definer": false,
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "authenticated": true
+    },
+    {
+      "name": "m3_command",
+      "definer": false,
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "authenticated": true
+    },
+    {
+      "name": "m3_workspace",
+      "definer": false,
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "authenticated": true
+    }
+  ],
+  "logs": {
+    "pgaudit.log": "none",
+    "log_duration": "off",
+    "log_statement": "ddl",
+    "pgaudit.log_parameter": "off",
+    "log_parameter_max_length": "-1",
+    "log_min_duration_statement": "-1",
+    "log_parameter_max_length_on_error": "0"
+  },
+  "views": [],
+  "tables": [
+    {
+      "rls": true,
+      "name": "attendance_corrections",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "attendance_drafts",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "attendance_records",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "audit_events",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "class_attendance_contacts",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "class_invites",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": false
+    },
+    {
+      "rls": true,
+      "name": "class_memberships",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "class_sessions",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "classes",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "enrollments",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "join_requests",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "mutation_receipts",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": false
+    },
+    {
+      "rls": true,
+      "name": "pilot_beadles",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "profiles",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    },
+    {
+      "rls": true,
+      "name": "session_roster",
+      "anonymous_read": false,
+      "client_mutation": false,
+      "authenticated_read": true
+    }
+  ],
+  "migrations": [
+    "20261113134929",
+    "20261114100921",
+    "20261114103311",
+    "20261114103509",
+    "20261115035030",
+    "20261115051251",
+    "20261115052214"
+  ],
+  "database_bytes": 15406771,
+  "invite_hash_read": false,
+  "private_functions": [
+    {
+      "name": "activate_pilot_permission",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": true
+    },
+    {
+      "name": "before_user_created",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": false
+    },
+    {
+      "name": "create_profile",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": false
+    },
+    {
+      "name": "current_user_is_eligible",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": true
+    },
+    {
+      "name": "m2_command",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": true
+    },
+    {
+      "name": "m2_command_impl",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": false
+    },
+    {
+      "name": "m2_command_unmetered",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": false
+    },
+    {
+      "name": "m2_is_manager",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": true
+    },
+    {
+      "name": "m2_is_member",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": true
+    },
+    {
+      "name": "m3_command",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": true
+    },
+    {
+      "name": "m3_command_unmetered",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": false
+    },
+    {
+      "name": "m3_own_enrollment",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": true
+    },
+    {
+      "name": "m3_roster",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": false
+    },
+    {
+      "name": "m3_roster_changed",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": false
+    },
+    {
+      "name": "m3_visible_session",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": true
+    },
+    {
+      "name": "m4_check_write_budget",
+      "anonymous": false,
+      "search_path": [
+        "search_path=\"\""
+      ],
+      "client_execute": false
+    }
+  ],
+  "operator_permissions_read": false,
+  "checkedAt": "2026-11-15T05:28:23.764Z",
+  "result": "PASS"
+}

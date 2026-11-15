@@ -1,0 +1,1086 @@
+{
+  "label": "SYNTHETIC ONLY. Invented people and observations; not university records or official policy.",
+  "format_version": 1,
+  "class_id": "SYN-PILOT-A",
+  "main_beadle_ref": "SYN-MAIN-BEADLE-A",
+  "identifier_note": "Stable fictional enrollment identifiers, not required school IDs. Account references are inert labels, not emails or authentication credentials.",
+  "timezone": "Asia/Manila",
+  "roster": [
+    {
+      "enrollment_id": "SYN-A-001",
+      "surname": "Alba",
+      "given_name": "Mira",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-001",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-002",
+      "surname": "Bautista",
+      "given_name": "Nilo",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-002",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-003",
+      "surname": "Cruz",
+      "given_name": "Amihan",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-003",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-004",
+      "surname": "Cruz",
+      "given_name": "Tomas",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-004",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-005",
+      "surname": "Dalisay",
+      "given_name": "Lira",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-005",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-006",
+      "surname": "Enriquez",
+      "given_name": "Santi",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-006",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-007",
+      "surname": "Flores",
+      "given_name": "Tala",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-007",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-008",
+      "surname": "Garcia",
+      "given_name": "Ivo",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-008",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-009",
+      "surname": "Herrera",
+      "given_name": "Mayumi",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-009",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-010",
+      "surname": "Ilagan",
+      "given_name": "Rafi",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-010",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-011",
+      "surname": "Jacinto",
+      "given_name": "Alon",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-011",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-012",
+      "surname": "Lim",
+      "given_name": "Nerissa",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-012",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-013",
+      "surname": "Mendoza",
+      "given_name": "Kiko",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-013",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-014",
+      "surname": "Navarro",
+      "given_name": "Dayo",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-014",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-015",
+      "surname": "Ocampo",
+      "given_name": "Sela",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-015",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-016",
+      "surname": "Peña",
+      "given_name": "Luningning",
+      "registration_state": "registered",
+      "account_ref": "SYN-ACCOUNT-016",
+      "link_state": "approved"
+    },
+    {
+      "enrollment_id": "SYN-A-017",
+      "surname": "Quiñones",
+      "given_name": "Berto",
+      "registration_state": "unregistered",
+      "account_ref": null,
+      "link_state": "not_registered"
+    },
+    {
+      "enrollment_id": "SYN-A-018",
+      "surname": "Ramos",
+      "given_name": "Yani",
+      "registration_state": "unregistered",
+      "account_ref": null,
+      "link_state": "not_registered"
+    },
+    {
+      "enrollment_id": "SYN-A-019",
+      "surname": "Santos",
+      "given_name": "Isko",
+      "registration_state": "unregistered",
+      "account_ref": null,
+      "link_state": "not_registered"
+    },
+    {
+      "enrollment_id": "SYN-A-020",
+      "surname": "Tan",
+      "given_name": "Ari",
+      "registration_state": "unregistered",
+      "account_ref": null,
+      "link_state": "not_registered"
+    },
+    {
+      "enrollment_id": "SYN-A-021",
+      "surname": "Ñolasco",
+      "given_name": "Dina",
+      "registration_state": "unregistered",
+      "account_ref": null,
+      "link_state": "not_registered"
+    },
+    {
+      "enrollment_id": "SYN-A-022",
+      "surname": "Valdez",
+      "given_name": "Elio",
+      "registration_state": "unregistered",
+      "account_ref": null,
+      "link_state": "not_registered"
+    },
+    {
+      "enrollment_id": "SYN-A-023",
+      "surname": "Yap",
+      "given_name": "Marikit",
+      "registration_state": "unregistered",
+      "account_ref": null,
+      "link_state": "not_registered"
+    },
+    {
+      "enrollment_id": "SYN-A-024",
+      "surname": "Zamora",
+      "given_name": "Nena",
+      "registration_state": "unregistered",
+      "account_ref": null,
+      "link_state": "not_registered"
+    }
+  ],
+  "meetings": [
+    {
+      "meeting_id": "SYN-A-H1",
+      "held_index": 1,
+      "scheduled_start": "2026-11-02T09:00:00+08:00",
+      "duration_minutes": 90,
+      "existing_snapshot": {
+        "revision": "existing-1",
+        "records": [
+          {
+            "enrollment_id": "SYN-A-001",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-002",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-003",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-004",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-005",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-006",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-007",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-008",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-009",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-010",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-011",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-012",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-013",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-014",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-015",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-016",
+            "mark": "L"
+          },
+          {
+            "enrollment_id": "SYN-A-017",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-018",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-019",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-020",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-021",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-022",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-023",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-024",
+            "mark": "P"
+          }
+        ],
+        "totals": {
+          "P": 20,
+          "A": 3,
+          "L": 1
+        }
+      },
+      "confirmed_private_draft": {
+        "revision": "draft-1",
+        "records": [
+          {
+            "enrollment_id": "SYN-A-001",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-002",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-003",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-004",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-005",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-006",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-007",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-008",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-009",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-010",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-011",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-012",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-013",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-014",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-015",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-016",
+            "mark": "L"
+          },
+          {
+            "enrollment_id": "SYN-A-017",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-018",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-019",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-020",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-021",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-022",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-023",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-024",
+            "mark": "P"
+          }
+        ],
+        "totals": {
+          "P": 21,
+          "A": 2,
+          "L": 1
+        }
+      },
+      "agreed_published": {
+        "revision": "published-1",
+        "records": [
+          {
+            "enrollment_id": "SYN-A-001",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-002",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-003",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-004",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-005",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-006",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-007",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-008",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-009",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-010",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-011",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-012",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-013",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-014",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-015",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-016",
+            "mark": "L"
+          },
+          {
+            "enrollment_id": "SYN-A-017",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-018",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-019",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-020",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-021",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-022",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-023",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-024",
+            "mark": "P"
+          }
+        ],
+        "totals": {
+          "P": 21,
+          "A": 2,
+          "L": 1
+        }
+      },
+      "observations": [
+        {
+          "enrollment_id": "SYN-A-016",
+          "arrival_minutes": 16,
+          "expected_mark": "L"
+        },
+        {
+          "enrollment_id": "SYN-A-017",
+          "arrival_minutes": 0,
+          "expected_mark": "P",
+          "note": "Present in invented observation, missing signature in existing process."
+        }
+      ],
+      "discrepancy_ids": [
+        "SYN-D01",
+        "SYN-D02",
+        "SYN-D03"
+      ]
+    },
+    {
+      "meeting_id": "SYN-A-H2",
+      "held_index": 2,
+      "scheduled_start": "2026-11-05T09:00:00+08:00",
+      "duration_minutes": 90,
+      "existing_snapshot": {
+        "revision": "existing-2",
+        "records": [
+          {
+            "enrollment_id": "SYN-A-001",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-002",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-003",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-004",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-005",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-006",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-007",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-008",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-009",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-010",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-011",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-012",
+            "mark": "L"
+          },
+          {
+            "enrollment_id": "SYN-A-013",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-014",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-015",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-016",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-017",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-018",
+            "mark": "L"
+          },
+          {
+            "enrollment_id": "SYN-A-019",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-020",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-021",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-022",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-023",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-024",
+            "mark": "P"
+          }
+        ],
+        "totals": {
+          "P": 21,
+          "A": 1,
+          "L": 2
+        }
+      },
+      "initial_published": {
+        "revision": "published-1",
+        "records": [
+          {
+            "enrollment_id": "SYN-A-001",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-002",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-003",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-004",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-005",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-006",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-007",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-008",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-009",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-010",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-011",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-012",
+            "mark": "L"
+          },
+          {
+            "enrollment_id": "SYN-A-013",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-014",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-015",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-016",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-017",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-018",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-019",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-020",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-021",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-022",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-023",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-024",
+            "mark": "P"
+          }
+        ],
+        "totals": {
+          "P": 21,
+          "A": 2,
+          "L": 1
+        }
+      },
+      "corrected_published": {
+        "revision": "published-2",
+        "records": [
+          {
+            "enrollment_id": "SYN-A-001",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-002",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-003",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-004",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-005",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-006",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-007",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-008",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-009",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-010",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-011",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-012",
+            "mark": "L"
+          },
+          {
+            "enrollment_id": "SYN-A-013",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-014",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-015",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-016",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-017",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-018",
+            "mark": "L"
+          },
+          {
+            "enrollment_id": "SYN-A-019",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-020",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-021",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-022",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-023",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-024",
+            "mark": "P"
+          }
+        ],
+        "totals": {
+          "P": 21,
+          "A": 1,
+          "L": 2
+        }
+      },
+      "observations": [
+        {
+          "enrollment_id": "SYN-A-005",
+          "arrival_minutes": 15,
+          "expected_mark": "P"
+        },
+        {
+          "enrollment_id": "SYN-A-012",
+          "arrival_minutes": 16,
+          "expected_mark": "L"
+        },
+        {
+          "enrollment_id": "SYN-A-018",
+          "arrival_minutes": 18,
+          "expected_mark": "L"
+        }
+      ],
+      "discrepancy_ids": [
+        "SYN-D04"
+      ]
+    },
+    {
+      "meeting_id": "SYN-A-H3",
+      "held_index": 3,
+      "scheduled_start": "2026-11-09T09:00:00+08:00",
+      "duration_minutes": 90,
+      "confirmed_private_draft": {
+        "revision": "draft-1",
+        "records": [
+          {
+            "enrollment_id": "SYN-A-001",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-002",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-003",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-004",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-005",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-006",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-007",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-008",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-009",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-010",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-011",
+            "mark": "A"
+          },
+          {
+            "enrollment_id": "SYN-A-012",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-013",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-014",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-015",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-016",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-017",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-018",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-019",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-020",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-021",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-022",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-023",
+            "mark": "P"
+          },
+          {
+            "enrollment_id": "SYN-A-024",
+            "mark": "L"
+          }
+        ],
+        "totals": {
+          "P": 21,
+          "A": 2,
+          "L": 1
+        }
+      },
+      "confirmed_at": "2026-11-09T09:25:00+08:00",
+      "unsaved_in_memory_edit": {
+        "enrollment_id": "SYN-A-002",
+        "old_mark": "A",
+        "new_mark": "P",
+        "server_confirmed": false
+      },
+      "expected_after_reopen_revision": "draft-1",
+      "published": false,
+      "note": "Close while disconnected in a synthetic exercise. The unconfirmed edit is lost; recover draft-1, recheck observation before changing it. No student history for H3."
+    }
+  ],
+  "discrepancies": [
+    {
+      "id": "SYN-D01",
+      "meeting_id": "SYN-A-H1",
+      "enrollment_id": "SYN-A-003",
+      "existing": "A",
+      "app": "P",
+      "agreed": "A",
+      "reason": "Wrong Cruz enrollment selected in draft; invented roll-call observation confirms absence.",
+      "resolution": "Correct private draft before publication."
+    },
+    {
+      "id": "SYN-D02",
+      "meeting_id": "SYN-A-H1",
+      "enrollment_id": "SYN-A-004",
+      "existing": "P",
+      "app": "A",
+      "agreed": "P",
+      "reason": "Other Cruz was selected; invented observation confirms presence.",
+      "resolution": "Correct private draft before publication."
+    },
+    {
+      "id": "SYN-D03",
+      "meeting_id": "SYN-A-H1",
+      "enrollment_id": "SYN-A-017",
+      "existing": "A",
+      "app": "P",
+      "agreed": "P",
+      "reason": "Invented observation confirms presence despite missing signature; unregistered status is irrelevant.",
+      "resolution": "Main beadle corrects existing record through its required process; draft already correct."
+    },
+    {
+      "id": "SYN-D04",
+      "meeting_id": "SYN-A-H2",
+      "enrollment_id": "SYN-A-018",
+      "existing": "L",
+      "app": "A",
+      "agreed": "L",
+      "reason": "Invented late-arrival observation at minute 18 confirmed after initial publication.",
+      "resolution": "Audited published correction."
+    }
+  ],
+  "published_corrections": [
+    {
+      "correction_id": "SYN-C01",
+      "meeting_id": "SYN-A-H2",
+      "enrollment_id": "SYN-A-018",
+      "old_mark": "A",
+      "new_mark": "L",
+      "editor_ref": "SYN-MAIN-BEADLE-A",
+      "changed_at": "2026-11-05T09:35:00+08:00",
+      "reason": "Correct late arrival at minute 18 from invented observation.",
+      "prior_revision": "published-1",
+      "new_revision": "published-2"
+    }
+  ],
+  "later_link_example": {
+    "enrollment_id": "SYN-A-017",
+    "event": "After H2, synthetic registration and main-beadle approval",
+    "new_account_ref": "SYN-ACCOUNT-017",
+    "prior_state": "unregistered",
+    "new_link_state": "approved",
+    "expected_own_published_history": {
+      "SYN-A-H1": "P",
+      "SYN-A-H2": "P"
+    },
+    "note": "Event scenario only; base roster remains pre-event. Reveal prior published history after approval, not classmates or H3 private draft. No retroactive absences."
+  },
+  "policy": {
+    "attendance_boundary": "Observed arrival <=15 minutes is P; >15 is L. A remains manual observed absence.",
+    "late_to_absence_conversion": null,
+    "af_classification_enabled": false,
+    "note": "User-confirmed behavior for synthetic examples; no official university policy or excuse/AF interpretation asserted."
+  }
+}

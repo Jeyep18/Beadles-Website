@@ -1,0 +1,192 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+export interface ClassRecord {
+  id: string;
+  main_beadle_id: string;
+  title: string;
+  code: string;
+  section: string;
+  term: string;
+  timezone: string;
+}
+export interface Enrollment {
+  id: string;
+  class_id: string;
+  roster_name: string;
+  linked_user_id: string | null;
+}
+export interface JoinRequest {
+  id: string;
+  class_id: string;
+  user_id: string;
+  roster_name: string;
+  state: "pending" | "approved" | "denied";
+  revision: number;
+  enrollment_id: string | null;
+}
+export interface Invite {
+  id: string;
+  class_id: string;
+  expires_at: string;
+  revoked_at: string | null;
+}
+export interface WorkspaceData {
+  canCreate: boolean;
+  classes: ClassRecord[];
+  enrollments: Enrollment[];
+  requests: JoinRequest[];
+  invites: Invite[];
+}
+export type CommandAction =
+  | "create_class"
+  | "add_roster"
+  | "create_invite"
+  | "revoke_invite"
+  | "request_join"
+  | "review_join";
+export interface CommandResult {
+  id?: string;
+  ids?: string[];
+  state?: string;
+  revision?: number;
+  expires_at?: string;
+}
+export interface ClassesGateway {
+  load(userId: string): Promise<WorkspaceData>;
+  command(
+    action: CommandAction,
+    input: Record<string, unknown>,
+    operationId: string,
+  ): Promise<CommandResult>;
+}
+export class ClassCommandError extends Error {}
+const commandMessages = new Map<string, string>([
+  [
+    "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+    "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+  ],
+  [
+    "Pilot invitation limit reached. Contact the operator; use the existing class channel.",
+    "Pilot invitation limit reached. Contact the operator; use the existing class channel.",
+  ],
+  [
+    "Invitation unavailable. Ask the main beadle for a new link.",
+    "This invitation is invalid, expired or revoked. Ask the main beadle for a new link.",
+  ],
+  [
+    "Main-beadle permission required.",
+    "Main-beadle permission is required. University login alone does not grant management access.",
+  ],
+  [
+    "Class management permission required.",
+    "Class management permission is required. Refresh to check your access.",
+  ],
+  [
+    "University Google access required.",
+    "Sign in again with your adnu.edu.ph Google account.",
+  ],
+  [
+    "One pilot class per main beadle.",
+    "Each pilot main beadle can manage one class.",
+  ],
+  [
+    "Three-class pilot limit reached.",
+    "The three-class pilot limit has been reached.",
+  ],
+  [
+    "Pilot roster limit is 100 entries.",
+    "The pilot roster limit is 100 enrollments per class.",
+  ],
+  [
+    "Account already has class access.",
+    "Your account already has access to this class. Refresh your classes.",
+  ],
+  [
+    "Request already reviewed.",
+    "This request was already reviewed. Refresh before continuing.",
+  ],
+  [
+    "Request changed. Refresh before review.",
+    "This request changed. Refresh before reviewing it.",
+  ],
+  [
+    "Enrollment unavailable for linking.",
+    "This enrollment is unavailable for linking. Refresh and review the correct enrollment.",
+  ],
+  [
+    "Account already linked.",
+    "This account already has a linked enrollment in this class.",
+  ],
+]);
+export function createClassesGateway(client: SupabaseClient): ClassesGateway {
+  return {
+    async load(userId) {
+      const { error: activationError } = await client.rpc(
+        "activate_pilot_permission",
+      );
+      if (activationError)
+        throw new Error(
+          "Class permission could not be checked. No change has been confirmed.",
+        );
+      const [permission, classes, enrollments, requests, invites] =
+        await Promise.all([
+          client
+            .from("pilot_beadles")
+            .select("user_id,enabled")
+            .eq("user_id", userId),
+          client
+            .from("classes")
+            .select("id,main_beadle_id,title,code,section,term,timezone")
+            .order("created_at"),
+          client
+            .from("enrollments")
+            .select("id,class_id,roster_name,linked_user_id")
+            .order("created_at"),
+          client
+            .from("join_requests")
+            .select(
+              "id,class_id,user_id,roster_name,state,revision,enrollment_id",
+            )
+            .order("created_at"),
+          // Deliberately enumerate safe columns. Invitation hashes never reach the browser.
+          client
+            .from("class_invites")
+            .select("id,class_id,expires_at,revoked_at")
+            .order("created_at"),
+        ]);
+      if (
+        [permission, classes, enrollments, requests, invites].some(
+          (result) => result.error,
+        )
+      ) {
+        throw new Error(
+          "Class access could not be loaded. The M2 backend may not be available. No change has been confirmed.",
+        );
+      }
+      return {
+        canCreate:
+          permission.data?.some((row) => row.enabled === true) ?? false,
+        classes: (classes.data ?? []) as ClassRecord[],
+        enrollments: (enrollments.data ?? []) as Enrollment[],
+        requests: (requests.data ?? []) as JoinRequest[],
+        invites: (invites.data ?? []) as Invite[],
+      };
+    },
+    async command(action, input, operationId) {
+      const { data, error } = await client.rpc("m2_command", {
+        p_action: action,
+        p_input: { ...input, operation_id: operationId },
+      });
+      if (error)
+        throw new ClassCommandError(
+          commandMessages.get(error.message) ??
+            "The action was not confirmed. Check your connection and permission, then retry the same action or refresh to review current state.",
+        );
+      if (!data || typeof data !== "object")
+        throw new Error(
+          "The action returned no confirmation. Refresh before continuing.",
+        );
+      return data as CommandResult;
+    },
+  };
+}

@@ -1,0 +1,100 @@
+export type Mark = "P" | "A" | "L";
+export type Marks = Record<string, Mark>;
+export interface Meeting {
+  id: string;
+  class_id: string;
+  local_date: string;
+  scheduled_time: string;
+  scheduled_start: string;
+  duration_minutes: number;
+  state: "draft" | "published" | "cancelled";
+  revision: number;
+  cancellation_reason: string | null;
+}
+export interface RosterRow {
+  id: string;
+  name: string;
+}
+export interface Draft {
+  session_id: string;
+  revision: number;
+  base_revision: number;
+  roster_revision: number;
+  roster: RosterRow[];
+  marks: Marks;
+  saved_at: string;
+  retired_at: string | null;
+}
+export interface AttendanceRecord {
+  session_id: string;
+  enrollment_id: string;
+  mark: Mark;
+}
+export interface Correction {
+  id: string;
+  session_id: string;
+  enrollment_id: string;
+  before_mark: Mark;
+  after_mark: Mark;
+  actor_id: string;
+  changed_at: string;
+  reason: string;
+  revision: number;
+}
+export interface Contact {
+  contact: string;
+  approved_at: string;
+  revision: number;
+}
+export interface AttendanceData {
+  serverTime: string;
+  sessions: Meeting[];
+  drafts: Draft[];
+  records: AttendanceRecord[];
+  corrections: Correction[];
+  snapshots: {
+    session_id: string;
+    enrollment_id: string;
+    roster_name: string;
+  }[];
+  contact: Contact | null;
+  rosterRevision: number;
+  enrollments: {
+    id: string;
+    roster_name: string;
+    eligible_from: string;
+    eligible_until: string | null;
+  }[];
+}
+export function totals(marks: Marks) {
+  const result = { P: 0, A: 0, L: 0 };
+  for (const mark of Object.values(marks)) result[mark]++;
+  return result;
+}
+// Called only for an explicitly observed arrival, never on a clock tick.
+export function observedArrival(minutes: number): Mark {
+  if (!Number.isFinite(minutes) || minutes < 0)
+    throw new Error("Enter nonnegative observed minutes.");
+  return minutes <= 15 ? "P" : "L";
+}
+const dateFormatter = new Intl.DateTimeFormat("en-CA", {
+  timeZone: "Asia/Manila",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+});
+const timeFormatter = new Intl.DateTimeFormat("en-PH", {
+  timeZone: "Asia/Manila",
+  hour: "2-digit",
+  minute: "2-digit",
+  second: "2-digit",
+});
+export function localToday(now = new Date()) {
+  return dateFormatter.format(now);
+}
+export function localTime(value: string) {
+  return timeFormatter.format(new Date(value));
+}
+export function issueDetails(title: string, meeting: Meeting, mark: string) {
+  return `${title}\nMeeting ${meeting.id}\n${meeting.local_date} ${meeting.scheduled_time} Asia/Manila\nPublished revision ${meeting.revision}\nMy recorded attendance: ${mark}\nPlease check my attendance. My observation/details: `;
+}

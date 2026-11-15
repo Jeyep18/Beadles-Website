@@ -1,0 +1,14 @@
+{
+  "name": "@beadle/backend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:m4-recovery": "node scripts/test-m4-recovery.mjs",
+    "check:m4-local": "node scripts/check-m4-local.mjs",
+    "test:m3-native": "node scripts/test-m3-native.mjs",
+    "test:m2-native": "node scripts/test-m2-native.mjs",
+    "lint": "eslint . --max-warnings 0",
+    "test:db": "supabase test db --workdir ."
+  }
+}

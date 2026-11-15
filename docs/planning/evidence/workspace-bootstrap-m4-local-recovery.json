@@ -1,0 +1,68 @@
+{
+  "startedAt": "2026-11-15T09:51:15.564Z",
+  "scope": "isolated local synthetic only",
+  "sourceDatabase": "beadle_m4_source_2ac4cdafd22d",
+  "restoredDatabase": "beadle_m4_restore_2ac4cdafd22d",
+  "archivePath": "C:\\Users\\john2\\AppData\\Local\\Temp\\beadle-m4-recovery-Az0ZWR\\attendance.dump",
+  "schemas": [
+    "auth",
+    "extensions",
+    "public",
+    "private",
+    "supabase_migrations"
+  ],
+  "excluded": [
+    "global roles/passwords",
+    "Supabase provider/OAuth configuration",
+    "JWT signing keys",
+    "storage objects",
+    "external services",
+    "hosted data"
+  ],
+  "scheduledBackupInterval": null,
+  "cleanReplayMigrations": [
+    "20261113134929_m1_identity_boundary.sql",
+    "20261114100921_m2_classes_and_joining.sql",
+    "20261114103311_m2_safe_command_errors.sql",
+    "20261114103509_m2_operator_account_permissions.sql",
+    "20261115035030_m3_attendance.sql",
+    "20261115051251_m4_attendance_hardening.sql",
+    "20261115052214_m4_log_budget_bytes.sql"
+  ],
+  "rowCounts": {
+    "profiles": 2,
+    "pilot_beadles": 1,
+    "classes": 1,
+    "class_memberships": 2,
+    "enrollments": 3,
+    "class_invites": 1,
+    "join_requests": 1,
+    "class_sessions": 3,
+    "attendance_drafts": 3,
+    "session_roster": 3,
+    "attendance_records": 3,
+    "attendance_corrections": 1,
+    "class_attendance_contacts": 1,
+    "audit_events": 12,
+    "mutation_receipts": 12
+  },
+  "snapshotAt": "2026-11-15T09:51:25.823Z",
+  "backupSeconds": 0.178,
+  "archiveBytes": 230570,
+  "archiveSha256": "89d763a084ed6e9a6e78a2be8afaf7559f1704d8f2787386f1dda65d4b24ef05",
+  "postBackupChangeAt": "2026-11-15T09:51:26.132Z",
+  "ownership": "Restored app objects owned by local postgres via --no-owner; native Auth owner remapping and omission of provider DEFAULT ACL entries are test bootstrap only. Global Supabase roles pre-exist. Source explicitly grants only anon/authenticated schema usage; archive must restore it.",
+  "restoreAndVerificationSeconds": 1.352,
+  "restoredAt": "2026-11-15T09:51:27.484Z",
+  "verified": [
+    "exact app/Auth link data snapshot",
+    "drafts/publications/corrections/cancellations",
+    "audit and operation receipts",
+    "operator approval",
+    "RLS/policies/function and table grants",
+    "student own-history SQL under authenticated role",
+    "post-backup acknowledged change absent"
+  ],
+  "result": "PASS",
+  "disposableDatabasesRemoved": true
+}

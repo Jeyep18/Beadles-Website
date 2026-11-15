@@ -1,0 +1,17 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+.wrangler/
+**/supabase/.temp/
+**/supabase/.branches/
+playwright-report/
+test-results/
+*.tsbuildinfo
+
+# Local recovery archives and private diagnostics
+*.dump
+*.backup
+*.pem
+*.key

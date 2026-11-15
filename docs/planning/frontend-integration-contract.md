@@ -1,0 +1,102 @@
+# Frontend integration contract
+
+Version 1, November 15, 2026. Describes the existing local M1–M4 implementation, not a proposed replacement API. Use with the [collaboration plan](collaboration-plan.md). John owns behavior/API changes; the collaborator owns presentation. Test mismatches against actual code and resolve them together before changing this contract. Do not copy internal privileged implementation calls into the frontend.
+
+## Runtime and boundaries
+
+React 19, strict TypeScript, Vite, TanStack Router/Query, Tailwind 4 and selected local controls are already installed and pinned. `package.json` and `package-lock.json` are the version authority. Do not replace the stack or install a parallel auth/state system for a redesign. React Hook Form/Zod and other later plan suggestions are not automatically installed or required. Existing semantic forms can be restyled.
+
+`frontend/src/main.tsx` supplies the auth/class/attendance contexts and query client. `frontend/src/app/router.tsx` defines `/`, `/access`, `/auth/callback`, `/help`. Role-specific views currently live under `/access`, not separate backend routes. Route changes require coordinated changes to `frontend/public/_redirects`, callback policy, navigation-loss protection and browser/Workers tests. Preserve `frontend/public/_headers` security/cache policy. No wildcard HTML fallback for missing JavaScript.
+
+Use the Supabase client through the existing gateways. Browser configuration contains only the public project URL/publishable key and exact origin. No service-role key, direct database credential, Google secret, hosted test account or real roster is needed to build a presentation component. Backend authorization remains authoritative even when UI controls are hidden.
+
+## Code map and ownership
+
+| Existing file | Responsibility to preserve |
+| --- | --- |
+| `frontend/src/features/auth/{controller,gateway,policy}.ts`, `context.tsx` | Google eligibility, auth generation, cache clearing, temporary verification pause and definitive rejection |
+| `frontend/src/features/classes/{gateway,policy,invite-intent}.ts`, `context.ts` | Class projection/commands, roster review, private bounded invitation intent |
+| `frontend/src/features/classes/workspace.tsx` | Existing class setup/join/review/role switching UI with behavior mixed in; reserve edits |
+| `frontend/src/features/attendance/model.ts` | Meeting/Draft/Marks/history/contact shapes, observed arrival, local date/time and issue text |
+| `frontend/src/features/attendance/reducer.ts` | Single draft state owner, selection, mark/clear/undo, confirmed/restore actions |
+| `frontend/src/features/attendance/use-command.ts` | Operation identity, busy/uncertain states, exact retry and connection/auth pause |
+| `frontend/src/features/attendance/editor.tsx` | Draft lifecycle, debounce, reconnect revision checks, publish review and loss guards; reserve edits |
+| `frontend/src/features/attendance/workspace.tsx` | Session/history/correction/contact/eligibility UI and query lifetime; reserve edits |
+| `frontend/src/features/attendance/navigation.ts`, `frontend/src/app/app-shell.tsx` | In-app/Back/leave guard |
+
+Presentation extraction is allowed within an agreed slice. Keep one reducer and one save/publish pathway. Preserve stable component identity: theme changes, refetches or same-account auth refreshes must not remount and discard a dirty editor. Do not move attendance state into localStorage, IndexedDB, persisted Query cache, service workers or an offline queue.
+
+## Client interfaces
+
+Import real types rather than copying divergent interfaces into another app:
+
+```typescript
+// src/features/classes/gateway.ts
+interface ClassesGateway {
+  load(userId: string): Promise<WorkspaceData>;
+  command(action: CommandAction, input: Record<string, unknown>,
+    operationId: string): Promise<CommandResult>;
+}
+// src/features/attendance/gateway.ts
+interface AttendanceGateway {
+  load(classId: string): Promise<AttendanceData>;
+  command(action: Action, input: Record<string, unknown>,
+    operationId: string): Promise<CommandResult>;
+}
+```
+
+`CommandResult` above refers to the separate module-local type in each gateway. Attendance result has a required `id` and optional `session`/`draft`; it is not itself a full workspace. Use current invalidation/readback logic after confirmation. Classes return their own optional id/ids/state/revision/expiry fields. Client `userId` scopes queries; it cannot select an arbitrary server actor.
+
+Class actions are `create_class`, `add_roster`, `create_invite`, `revoke_invite`, `request_join`, `review_join`. Keep exact payload fields from the existing callers and `20261114100921_m2_classes_and_joining.sql`; do not guess a new REST endpoint. Class loading also activates eligible operator permission through `activate_pilot_permission`; university login alone grants no class creation.
+
+Attendance loading calls `m3_workspace({p_class: classId})`. `AttendanceData` contains `serverTime`, `sessions`, `drafts`, `records`, `corrections`, `snapshots`, `contact`, `rosterRevision` and `enrollments`. This is a role-filtered projection: a student must not be given a fabricated full roster for design convenience. Query keys include user and class. Logout/account changes clear private data and old responses must not repopulate it.
+
+Attendance commands call `m3_command({p_action, p_input})`. The gateway appends `operation_id` to the input. Every command includes `class_id` in its input:
+
+| Action | Other input fields |
+| --- | --- |
+| `create_session` | `local_date`, `scheduled_time`, `duration_minutes` |
+| `save_draft` | `session_id`, `revision`, `draft_revision`, `roster_revision`, `marks` |
+| `publish` | Same as save plus `roster_checked: true` after explicit user confirmation |
+| `reconcile_draft` | `session_id`, `revision`, `draft_revision` |
+| `correct` | `session_id`, `revision`, `enrollment_id`, `mark`, `reason` |
+| `cancel` | `session_id`, `revision`, `reason` |
+| `set_contact` | `revision`, `contact`, `approved: true` after approval |
+| `set_eligibility` | `enrollment_id`, `roster_revision`, `eligible_from`, `eligible_until`, `reason` |
+
+For save/publish, `revision` is the confirmed draft's `base_revision`, `draft_revision` is its draft revision and `roster_revision` is its roster revision. They are not interchangeable. Marks are a map of stable enrollment UUID to `P | A | L`; names are display labels and duplicate names remain distinct. Eligible dates and class-local scheduling are independent of signup time. Preserve date strings and Asia/Manila display; avoid device-local conversion that shifts a day.
+
+The existing command hook allocates one UUID per new attempt and holds its action/input/ID in memory until resolved. After an uncertain/lost response, retry the exact operation with the same payload/ID. Do not silently allocate a new ID, edit a pending payload or allow another command through that form. After a definitive rejection/conflict, clear/recheck through existing behavior and start a new deliberate attempt only when safe. Receipts and server transactions prevent duplicates; button disabling alone does not.
+
+Attendance errors distinguish `conflict`, `rejected`, `connection`. The adapter maps SQL `40001` to conflict, safe `M3:` errors and explicit quota messages to rejection, and unconfirmed transport outcomes to connection error. Preserve safe messages; never render raw SQL details, input values or stack traces. A quota refusal means pause and use the existing attendance process, not upgrade or queue automatically.
+
+## Required state and interaction behavior
+
+| State | User-facing behavior |
+| --- | --- |
+| Unsaved changes | Local edits differ from last confirmation; editable when safe, loss warning applies |
+| Saving | One request is in flight; do not imply confirmation |
+| Draft saved at [time] | Show only after server confirmation, distinct from publication |
+| Publishing | Explicit reviewed publication is in flight; prevent duplicate submit |
+| Published | Show after confirmation or resolved exact retry; retire editing of that draft |
+| Conflict | Freeze stale writes, compare/reload/reconcile current meeting/draft/roster; no silent overwrite |
+| Connection error / unconfirmed action | Explain whether confirmation is unknown; same-operation retry when pending |
+| Disconnected | Keep unsaved edits only in the open page; publication blocked; closure may lose changes |
+| Temporary same-account verification failure | Retain mounted draft, lock controls/debounce/commands, offer Recheck session |
+| Definitive auth rejection, logout or account change | Clear private workspace/cache; no retained editable attendance or late-result revival |
+
+Status is readable text with appropriate status/alert semantics, not color alone. Reopening restores only the latest confirmed server draft. Reconnect/focus checks revisions before resuming writes; overlapping older responses cannot erase newer conflict/error state. A retired/published draft cannot be resurrected by the UI. Background class loading errors must retain already-mounted cached forms and their unsaved values.
+
+Default Present is an editing convenience. Student history and final totals use published eligible snapshots only, never unsaved/server drafts. Publish the complete eligible set atomically after P/A/L review and a deliberate roster-check confirmation. Missing rows remain Unknown. Future/cancelled sessions cause no absences. Unregistered members remain roster participants; later registration reveals existing own history without retroactive absences.
+
+Observed arrival at or before 15 minutes is Present, after 15 is Late. A clock tick cannot establish observation. No late-to-absence conversion, AF risk meter/classification or new absence policy. Corrections preserve before/after, actor, server time and reason; never replace them with an unaudited mark edit.
+
+Students can view their own published history and switch approved classes, including a manager acting as a student elsewhere. Pending joiners cannot browse the roster. Show approved contact only to its authorized audience. Report an attendance issue offers copyable meeting ID/date/time/timezone/published revision/own mark and space for observations. Clipboard failure exposes selectable text. The user manually sends the message. Do not add an inbox or automatic email/Messenger action.
+
+## Verification contract
+
+Reuse the 24-person invented fixture in `docs/planning/fixtures/synthetic-pilot-a.json`, including Ñ/ñ, shared names, stable IDs and unregistered entries. Reuse existing component gateway injection and browser network fixtures; keep them test-only. Required UI states include zero/one/multiple classes, no sessions, pending/denied joins, both roles, missing contact/mark, cancelled/future meetings, stale/retired drafts, clipboard denial and quota refusal.
+
+Run relevant component/browser checks during each slice. Before integration acceptance, run lint, typecheck, tests, build and affected foundation/M2/M3/Workers browser suites. John runs native local API/RLS/transaction suites sequentially in the isolated authorized stack. Native runners refuse preexisting users/classes; never reset a database to satisfy them. A mock proves presentation behavior, not RLS. PGlite is embedded evidence with synthetic Auth, not hosted OAuth. Chromium phone dimensions are not physical Android/iPhone acceptance.
+
+The M4 assessment records the pre-redesign local baseline: 125 tests, 18 M2 and 22 M3/M4 native scenarios, 24 identity assertions, 46 browser checks and production build. Those historical numbers do not certify a new frontend commit. Report the actual commands/counts/outcomes for each PR and mark unavailable hardware/provider tests pending. Retain the current >500 kB bundle warning as a measured limitation until changed and measured; do not claim a phone load-time result from a build.

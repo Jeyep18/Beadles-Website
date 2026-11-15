@@ -1,0 +1,39 @@
+{
+  "checkedAt": "2026-11-15T09:15:01.801Z",
+  "result": "PASS",
+  "assets": [
+    {
+      "path": "dist\\404.html",
+      "bytes": 360
+    },
+    {
+      "path": "dist\\assets\\index-CudrIUre.css",
+      "bytes": 14420
+    },
+    {
+      "path": "dist\\assets\\index-DeP03WEH.js",
+      "bytes": 635907
+    },
+    {
+      "path": "dist\\index.html",
+      "bytes": 511
+    },
+    {
+      "path": "dist\\_headers",
+      "bytes": 477
+    },
+    {
+      "path": "dist\\_redirects",
+      "bytes": 99
+    }
+  ],
+  "checks": [
+    "no default source maps",
+    "no fixture records",
+    "no secret-key/JWT-shaped build values",
+    "no app console logging",
+    "no persistent attendance storage",
+    "exact dependency pins match lockfile"
+  ],
+  "limits": "Pattern scan only; not proof against every secret encoding or provider/browser cache behavior."
+}

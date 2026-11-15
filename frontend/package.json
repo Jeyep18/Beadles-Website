@@ -1,0 +1,24 @@
+{
+  "name": "@beadle/frontend",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test:m3-browser": "playwright test --config playwright.m3.config.ts",
+    "dev": "vite --host 127.0.0.1",
+    "build": "tsc -b && vite build",
+    "typecheck": "tsc -b --pretty false",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "test:e2e": "playwright test",
+    "test:m2-browser": "playwright test --config playwright.m2.config.ts",
+    "test:m2-db": "vitest run tests/database/m2.test.ts",
+    "preview": "vite preview --host 127.0.0.1",
+    "preview:workers": "wrangler dev --local --ip 127.0.0.1 --port 8787",
+    "test:workers": "playwright test --config playwright.workers.config.ts",
+    "build:staging": "tsc -b && vite build --mode staging",
+    "deploy:staging": "npm run build:staging && wrangler deploy --config wrangler.staging.jsonc --strict --no-autoconfig",
+    "lint": "eslint . --max-warnings 0",
+    "check:m4-build": "node scripts/check-m4-build.mjs"
+  }
+}
