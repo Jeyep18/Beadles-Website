@@ -14,7 +14,7 @@ const env = Object.fromEntries(
       ];
     }),
 );
-const origin = "https://beadle-m1-staging.naga-demolay-120-b0d24c.workers.dev";
+const origin = "https://beadle-app.pages.dev";
 assert.equal(env.VITE_APP_ORIGIN, origin);
 assert.equal(env.VITE_SUPABASE_URL, "https://riuqcidncnxfmlfnhrnx.supabase.co");
 assert.match(env.VITE_SUPABASE_PUBLISHABLE_KEY, /^sb_publishable_/);
