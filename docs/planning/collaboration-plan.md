@@ -1,13 +1,13 @@
 # Two-developer collaboration plan
 
-Updated November 15, 2026, Asia/Manila. The user authorized the first reviewed repository commit/push and workspace organization after the earlier documentation-only task. Read root [PROJECT_PLAN.md](../../PROJECT_PLAN.md) first. Product requirements and M4 gates are unchanged.
+The root [Beadle pilot release plan](../../PROJECT_PLAN.md) governs current release order, status, and approval. This document retains the collaboration and repository bootstrap details from November 15, 2026, Asia/Manila.
 
 ## Current baseline and repository
 
 - Local project: `C:\Users\john2\Documents\Web Projects\Beadle WebApp`. This task initializes its Git checkout and imports the reviewed local baseline into the existing private [Jeyep18/Beadles-Website](https://github.com/Jeyep18/Beadles-Website). Remote branches were rechecked empty before preparation; publication is verified through the actual remote ref, not inferred from this document.
 - Source workspaces are `frontend/` and `backend/`, with one root install/lockfile and shared docs. Use separate clones/feature branches for each developer. Folders are not independent Git repositories.
 - Initial commit/push is authorized. Collaborator invitations, CI/protection configuration, deployment and live-data activation are not included. Access still needs the collaborator's named account/permission approval.
-- Import includes M1–M4 local code, migrations, tests, lockfile and current documentation. Existing hosted staging is older M3. Historical `PROJECT_MEMORY.md` is superseded where the current plan differs.
+- The initial import included M1–M4 local code, migrations, tests, lockfile and documentation. See the root plan for the current hosted baseline.
 
 ## Responsibilities and autonomy
 
@@ -17,7 +17,7 @@ Updated November 15, 2026, Asia/Manila. The user authorized the first reviewed r
 | Domain behavior, auth lifecycle, draft reducer, operation/revision protocol, cache isolation and reconnect recovery | John | Preserve a single implementation; coordinate any component extraction needed by the frontend |
 | Supabase schema/migrations, API, RLS/grants, quotas, native tests and recovery | John | Frontend consumes documented gateways; request contract changes before building dependencies |
 | Integration and final acceptance | John leads, both verify | Collaborator wires presentation to existing behavior with John reviewing state/recovery boundaries |
-| Releases, operating procedures and live-data decisions | John coordinates, appropriate authority approves | Frontend ownership provides no deployment, institutional or real-data authority |
+| Releases, operating procedures and live-data decisions | John | Follow the current pilot release plan and its privacy requirements |
 
 John will continue implementing features and their behavior. He will avoid parallel presentation edits in screens assigned to the collaborator. If a feature needs temporary functional UI, agree the file/slice first and keep it small. The collaborator may freely improve the approved screens' design; new product features, providers, auth/state rewrites, consequential dependencies or architecture need an explicit joint decision and the relevant user approval.
 
@@ -33,17 +33,17 @@ Routing, `frontend/src/main.tsx`, query setup, headers/redirects, package manife
 
 ## M4 unfinished work register
 
-The [M4 assessment](m4-pilot-readiness-assessment.md) is the detailed evidence authority. Local synthetic verification passed. The following remain unfinished, rather than being implied by that pass:
+The [M4 assessment](m4-pilot-readiness-assessment.md) records the original local verification. Use the root plan for current status and sequencing.
 
 | ID | Pending work | Owner / closure evidence |
 | --- | --- | --- |
-| M4-1 | Apply the two reviewed M4 migrations and deploy the M4 frontend to existing synthetic staging | John, after named authorization. Record migration mapping/build identity, safe rollout/recovery plan and actual hosted checks; preserve current records and test audience |
+| M4-1 | Deploy the final candidate to the authorized target | Both staging M4 migrations and the earlier prototype deployment are recorded. Verify the current ledger and deploy the newer candidate within John's release scope |
 | M4-2 | Fresh hosted grant/RLS/API isolation, authentication/account switching, logs, response/browser-cache behavior and actual quota/usage checks | John plus approved testers. Test the final deployed revision; report exact scope and failures. Existing local fixtures do not close this |
-| M4-3 | Physical iPhone whole-meeting attendance acceptance, plus Android regression and unreported M0 phone/accessibility cases | Both/testers on explicitly permitted accounts. Record device/OS/browser/version, build, role, cases and outcomes. Earlier Android Chrome attendance/student/two-tab reports remain valid only for the tested M3 version |
+| M4-3 | Deferred physical device checks on the final hosted build | Prioritize iPhone and outstanding student/non-manager flows. Carry forward prior Android evidence and retest only affected flows |
 | M4-4 | Operational durable backup custody, frequency/expiry, measured loss window and provider-compatible recovery | John and approved custodian. Local prepared-cluster synthetic restore passed; no durable off-device schedule or hosted full-service restore exists |
 | M4-5 | Actual support availability, approved contacts, fallback custody/reconciliation, quota monitoring and handover responsibilities | John and class/authority owners. Written proposals exist; record named acceptance and a feasible operating process. No automatic paid upgrade |
-| M4-6 | Real-data authority, notice including unregistered members, minors/refusal safeguards, contact/access audiences, retention/deletion/correction and incident responsibility | Appropriate responsible authority with John. Supply actual decisions/evidence; do not infer institutional or legal approval |
-| M4-7 | Explicit activation decision for named cohort after applicable gates | User and responsible authority. Not given. No real attendance collection or M5 meeting evaluation yet |
+| M4-6 | Establish the processing basis and implement one Privacy section | John owns the pilot arrangements. Use the root plan for notice delivery, safeguards, and real-data use |
+| M4-7 | John decides when the pilot is ready for real attendance | Use the combined release decision. Record actual class details at onboarding |
 
 For M4-3 use M0's full device checklist, including normal browser/Messenger recovery, Google eligibility/logout, reviewed linking, stable roster identities, class switching, large text/landscape/keyboard, tap/focus, complete publication, copy fallback, reconnect/background/closure warnings, conflicts and corrections/cancellation. Recheck these after a frontend redesign. Viewport emulation cannot close physical-device tasks.
 
@@ -61,7 +61,7 @@ These checkpoints are a parallel presentation workstream, not M5 and not permiss
 | F3: review and recovery | P/A/L review, roster confirmation, publish, conflicts/roster reconciliation, cancellation and audited correction presentation | Lost response retries same operation, disconnected publication blocked, latest confirmed recovery and retired draft handling preserved. Native transaction tests remain separate required evidence |
 | F4: student history | Own published history/class switching, correction information, approved issue contact and manual-copy fallback | Draft/other-person data absent; Unknown/cancelled/future handling correct; denied clipboard path works without sending a message |
 | F5: integrated regression | Whole synthetic meeting through final connected UI, auth refresh/rejection, offline/reconnect, two tabs, roster changes, correction and cancellation | Both review same commit. Full affected browser/component suites plus John-run native tests pass; physical Android/iPhone outcomes recorded separately or pending |
-| F6: release handoff | Final review, screenshots of synthetic records, accessibility/device results, known issues and changed-file map | Accepted contract and regression evidence, no unresolved exposure/loss issue; John decides a separately authorized staging release. M4/live gates remain explicit |
+| F6: release handoff | Final review, screenshots of synthetic records, known issues and changed-file map | John makes the release decision. Physical-device evidence is collected on the final hosted build during pilot testing |
 
 Use small PRs at each checkpoint and integrate working slices while both tracks continue. A screen may be visually complete and still fail F5. No schedule or guaranteed performance improvement is assumed.
 

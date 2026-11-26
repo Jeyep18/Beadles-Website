@@ -1,4 +1,4 @@
-import { Link } from "@tanstack/react-router";
+import { Link, Navigate, useNavigate, useSearch } from "@tanstack/react-router";
 import { Button } from "@/components/ui/button";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { useAuth } from "@/features/auth/context";
@@ -7,22 +7,15 @@ import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useContext } from "react";
 import { ClassesContext } from "@/features/classes/context";
 import { ClassWorkspace } from "@/features/classes/workspace";
+import { readInviteIntent } from "@/features/classes/invite-intent";
 
 export function SignInPage() {
   const { state, controller } = useAuth();
   return (
-    <section className="flex flex-col gap-6" aria-labelledby="signin-heading">
-      <div className="flex flex-col gap-3">
-        <p className="eyebrow">Closed pilot preparation</p>
-        <h1 id="signin-heading">
-          A clearer record,
-          <br />
-          one class at a time.
-        </h1>
-        <p className="text-muted-foreground">
-          Sign in with your university Google account. Your beadle must approve
-          class access before you can see class records.
-        </p>
+    <section className="beadle-card mx-auto flex w-full max-w-lg flex-col gap-5 sm:my-auto" aria-labelledby="signin-heading">
+      <div className="grid gap-2">
+        <h1 id="signin-heading">Sign in to Beadle</h1>
+        <p className="text-muted-foreground">Use your @adnu.edu.ph Google account. Your beadle approves class access.</p>
       </div>
       {state.status === "unconfigured" && (
         <Alert>
@@ -36,18 +29,10 @@ export function SignInPage() {
           <AlertDescription>{state.message}</AlertDescription>
         </Alert>
       )}
-      {state.status === "loading" && (
-        <p role="status">Verifying your session...</p>
-      )}
       {state.status === "pending-access" ? (
-        <>
-          <p role="status">
-            University sign-in verified. View your class access.
-          </p>
-          <Button asChild>
-            <Link to="/access">View account access</Link>
-          </Button>
-        </>
+        <Button asChild>
+          <Link to={readInviteIntent() ? "/access/classes" : "/access"}>View account access</Link>
+        </Button>
       ) : (
         <GoogleSignIn />
       )}
@@ -61,113 +46,149 @@ export function SignInPage() {
           Sign out / clear session
         </Button>
       )}
-      <p className="text-sm text-muted-foreground">
-        Only adnu.edu.ph Google accounts are eligible. A university account does
-        not grant beadle permissions.
-      </p>
-      <div className="flex flex-col gap-2 text-sm text-muted-foreground">
-        <h2 className="text-base font-semibold text-foreground">
-          Opening from Messenger?
-        </h2>
-        <p>
-          Use Messenger's menu to open this page in Chrome or Safari, then start
-          sign-in there. Keep the whole sign-in flow in that browser. If your
-          university blocks the app, rollout pauses while the restriction is
-          investigated.
-        </p>
+      <div className="grid gap-2 border-t border-border pt-4">
+        <p className="text-sm text-muted-foreground">Student sign-in is optional.</p>
+        <details className="beadle-disclosure">
+          <summary>Opening from Messenger?</summary>
+          <p className="px-4 py-3 text-sm text-muted-foreground">
+            Open this link in Chrome or Safari. Start and finish sign-in in the same browser.
+          </p>
+        </details>
       </div>
     </section>
   );
 }
 
-export function AccessPage() {
+type AccessView = "attendance" | "classes" | "account";
+
+export function AccessPage({ view }: { view: AccessView }) {
   const { state, controller } = useAuth();
   const classes = useContext(ClassesContext);
+  const search = useSearch({ strict: false });
+  const navigate = useNavigate();
   if (state.status !== "pending-access") return <SignInPage />;
-  if (classes)
-    return (
-      <section className="flex min-w-0 flex-col gap-6">
-        <h1>Your class access</h1>
-        {state.verificationError && (
-          <div role="alert">
-            <p>{state.verificationError}</p>
-            <Button onClick={() => void controller.refresh(state.userId)}>
-              Recheck session
-            </Button>
-          </div>
-        )}
-        <fieldset
-          disabled={Boolean(state.verificationError)}
-          className="min-w-0 border-0 p-0"
-        >
-          <ClassWorkspace key={state.userId} userId={state.userId} />
-        </fieldset>
-        <Button
-          variant="outline"
-          onClick={() => {
-            if (allowAttendanceNavigation()) void controller.signOut();
-          }}
-        >
-          Sign out
-        </Button>
-      </section>
-    );
+  if (view === "attendance" && readInviteIntent()) {
+    return <Navigate to="/access/classes" replace />;
+  }
+  const classId = search.classId;
   return (
-    <section className="flex flex-col gap-6">
-      <p className="eyebrow">Account access</p>
-      <h1>
-        Signed in.
-        <br />
-        Class access pending.
-      </h1>
-      <Alert>
-        <AlertTitle>No class access yet</AlertTitle>
-        <AlertDescription>
-          University eligibility is verified. Class joining and beadle approval
-          are not available in this increment. No class-management permission
-          has been granted.
-        </AlertDescription>
-      </Alert>
-      <p className="text-muted-foreground">
-        There are no class records to display here. Keep using the existing
-        attendance process.
-      </p>
-      <Button
-        variant="outline"
-        onClick={() => {
-          if (allowAttendanceNavigation()) void controller.signOut();
-        }}
-      >
-        Sign out
-      </Button>
-    </section>
+    <div className="grid min-w-0 gap-4">
+      <nav aria-label="Workspace" className="flex flex-wrap gap-2" >
+        {([
+          ["attendance", "/access", "Attendance"],
+          ["classes", "/access/classes", "Classes"],
+          ["account", "/access/account", "Account"],
+        ] as const).map(([key, to, label]) => (
+          <Button key={key} asChild variant={view === key ? "default" : "outline"}>
+            <Link to={to} search={key === "classes" || !classId ? {} : { classId }}
+              activeOptions={{ exact: true, includeSearch: false }}>
+              {label}
+            </Link>
+          </Button>
+        ))}
+      </nav>
+      {state.verificationError && (
+        <Alert role="alert" variant="destructive" className="flex flex-wrap items-center justify-between gap-3">
+          <p>{state.verificationError}</p>
+          <Button onClick={() => void controller.refresh(state.userId)}>Recheck session</Button>
+        </Alert>
+      )}
+      {view === "account" ? (
+        <section className="beadle-card grid max-w-lg gap-4">
+          <h1>Account</h1>
+          <dl className="grid gap-1">
+            <dt className="text-sm text-muted-foreground">University Google account</dt>
+            <dd className="break-all font-medium">{state.email}</dd>
+          </dl>
+          <label className="text-sm font-medium">
+            Account reference
+            <input className="beadle-field" readOnly value={state.userId} />
+          </label>
+          <p className="text-sm text-muted-foreground">Share your reference privately with your main beadle when they verify a join request.</p>
+          <div className="flex flex-wrap gap-2">
+            <Button asChild variant="outline"><Link to="/help" hash="privacy">Privacy notice</Link></Button>
+            <Button variant="outline" onClick={() => {
+              if (allowAttendanceNavigation()) void controller.signOut();
+            }}>Sign out</Button>
+          </div>
+        </section>
+      ) : classes ? (
+        <fieldset disabled={Boolean(state.verificationError)} className="min-w-0 border-0 p-0">
+          <ClassWorkspace
+            key={state.userId}
+            userId={state.userId}
+            view={view}
+            classId={classId}
+            section={search.section ?? "details"}
+            showClasses={() => void navigate({ to: "/access/classes", search: {} })}
+            openClass={(id, section) => void navigate({ to: "/access/classes", search: section ? { classId: id, section } : { classId: id } })}
+            openAttendance={(id) => void navigate({ to: "/access", search: { classId: id } })}
+          />
+        </fieldset>
+      ) : (
+        <section className="beadle-card grid max-w-lg gap-4">
+          <h1>Class access pending</h1>
+          <Alert>
+            <AlertTitle>No class access yet</AlertTitle>
+            <AlertDescription>No class-management permission has been granted.</AlertDescription>
+          </Alert>
+        </section>
+      )}
+    </div>
   );
 }
+
 export function CallbackPage() {
   const { state } = useAuth();
   if (state.status === "loading")
     return <p role="status">Finishing Google sign-in...</p>;
-  return state.status === "pending-access" ? <AccessPage /> : <SignInPage />;
+  if (state.status === "pending-access")
+    return <Navigate to={readInviteIntent() ? "/access/classes" : "/access"} replace />;
+  return <SignInPage />;
 }
+
 export function HelpPage() {
   return (
-    <section className="flex flex-col gap-5">
-      <p className="eyebrow">Pilot information</p>
-      <h1>A small, careful start.</h1>
-      <p>
-        This independent pilot is being prepared for up to three class groups.
-        It is not an official university service.
-      </p>
-      <p>
-        Registration is voluntary. Not registering never counts as an absence.
-        Class setup and approved joining use synthetic records in this
-        increment. Attendance entry and history are not available yet.
-      </p>
-      <p>
-        Keep using your beadle's existing approved contact and attendance
-        process. No ads or automatic messages are included.
-      </p>
-      <Link to="/">Return to sign-in</Link>
+    <section className="mx-auto grid w-full max-w-2xl gap-5">
+      <div className="grid gap-2">
+        <h1>Pilot information</h1>
+        <p className="text-muted-foreground">
+          Use invented names and practice marks. Keep using your class's existing attendance process.
+        </p>
+      </div>
+      <section id="privacy" aria-labelledby="privacy-heading" className="beadle-card grid scroll-mt-4 gap-4">
+        <h2 id="privacy-heading" className="text-xl font-semibold tracking-tight">Privacy and data use</h2>
+        <p>
+          John Francis Espiritu operates Beadle as an independent project.
+          Beadle helps class beadles record, publish, and correct attendance
+          and gives linked students access to their own published records.
+        </p>
+        <p>
+          Student sign-in is optional. Declining it does not count as an
+          absence. Rosters can include classmates who have no account.
+        </p>
+        <p>
+          Google handles sign-in. Supabase verifies the university account
+          and stores account and class links, roster names, meeting details,
+          attendance marks, and correction history. Cloudflare hosts the
+          app. Main beadles can view their own class roster and drafts.
+          Linked students can view their own published records.
+        </p>
+        <p>
+          This release is for testing with invented class records. Identifiable
+          rosters and attendance require a confirmed processing basis and
+          retention and deletion arrangements, including for backups. Before
+          using real records, beadles must share the updated notice through
+          the existing class channel and reach classmates who miss it directly.
+        </p>
+        <p>
+          Use your class's existing private beadle contact to ask for access
+          to your information, request a correction or deletion, or raise a
+          privacy concern. Ask your beadle to put you in touch with John
+          privately for app or account requests.
+        </p>
+      </section>
+      <Link to="/" className="inline-flex min-h-11 w-fit items-center font-medium text-primary underline">Return to sign-in</Link>
     </section>
   );
 }

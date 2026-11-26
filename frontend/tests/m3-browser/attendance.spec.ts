@@ -236,10 +236,14 @@ async function setup(
   );
   await page.goto("/access");
   await expect(
-    page.getByRole("heading", { name: "Attendance", exact: true }),
+    page.getByRole("heading", { name: manager ? "Attendance" : "My attendance", exact: true }),
   ).toBeVisible();
   return { calls };
 }
+function attendanceGroup(page: Page, name: string) {
+  return page.getByRole("group", { name: `Attendance for ${name}` });
+}
+
 async function create(page: Page) {
   await page.getByLabel("Class-local date, Asia/Manila").fill("2026-11-05");
   await page.getByLabel("Scheduled start time", { exact: true }).fill("09:00");
@@ -254,10 +258,10 @@ test("dirty drafts survive same-user auth refresh; SPA links and Back warn", asy
   const state = { failClasses: false, pendingAuth: false };
   await setup(page, true, false, state);
   await create(page);
-  await page.getByLabel("Attendance for Cruz, Tomas").selectOption("A");
+  await attendanceGroup(page, "Cruz, Tomas").getByText("Absent", { exact: true }).click();
   // Keep edits in the open page without allowing the debounce to save them.
   await page.context().setOffline(true);
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toHaveValue("A");
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Absent" })).toBeChecked();
   // The SDK receives the real same-user TOKEN_REFRESHED broadcast protocol.
   await page.evaluate(() => {
     const session = JSON.parse(localStorage.getItem("beadle.auth")!);
@@ -265,13 +269,17 @@ test("dirty drafts survive same-user auth refresh; SPA links and Back warn", asy
     channel.postMessage({ event: "TOKEN_REFRESHED", session });
     channel.close();
   });
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toHaveValue("A");
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Absent" })).toBeChecked();
   page.once("dialog", (dialog) => dialog.dismiss());
   await page
     .getByRole("link", { name: "Pilot information", exact: true })
     .click();
   await expect(page).toHaveURL(/\/access$/);
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toHaveValue("A");
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Absent" })).toBeChecked();
+  page.once("dialog", (dialog) => dialog.dismiss());
+  await page.getByRole("link", { name: "Classes", exact: true }).click();
+  await expect(page).toHaveURL(/\/access$/);
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Absent" })).toBeChecked();
   page.once("dialog", (dialog) => dialog.accept());
   await page
     .getByRole("link", { name: "Pilot information", exact: true })
@@ -282,14 +290,14 @@ test("dirty drafts survive same-user auth refresh; SPA links and Back warn", asy
   await expect(page).toHaveURL(/\/access$/);
   await expect(page.getByText(/Draft saved at/)).toBeVisible();
   // Disconnected edits are intentionally not persisted across leaving the page.
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toHaveValue("P");
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Present" })).toBeChecked();
   await page.context().setOffline(true);
-  await page.getByLabel("Attendance for Cruz, Tomas").selectOption("L");
+  await attendanceGroup(page, "Cruz, Tomas").getByText("Late", { exact: true }).click();
   const blocked = page.waitForEvent("dialog");
   await page.evaluate(() => history.back());
   await (await blocked).dismiss();
   await expect(page).toHaveURL(/\/access$/);
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toHaveValue("L");
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Late" })).toBeChecked();
 });
 test("mobile batch, undo, debounced save and intentional publication safely retry a lost response", async ({
   page,
@@ -300,9 +308,9 @@ test("mobile batch, undo, debounced save and intentional publication safely retr
   await page
     .getByRole("button", { name: "Set selected Absent", exact: true })
     .click();
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toHaveValue("A");
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Absent" })).toBeChecked();
   await page.getByRole("button", { name: "Undo", exact: true }).click();
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toHaveValue("P");
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Present" })).toBeChecked();
   await page
     .getByRole("button", { name: "Set selected Absent", exact: true })
     .click();
@@ -339,9 +347,8 @@ test("mobile batch, undo, debounced save and intentional publication safely retr
   const retries = calls.filter((c) => c.action === "publish");
   expect(retries).toHaveLength(2);
   expect(retries[0]).toEqual(retries[1]);
-  await expect(
-    page.getByText("Present 23 · Absent 1 · Late 0", { exact: true }),
-  ).toBeVisible();
+  const publishedTotals = page.getByRole("region", { name: "Published attendance" }).getByRole("definition");
+  await expect(publishedTotals).toHaveText(["23", "1", "0"]);
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= innerWidth,
@@ -354,18 +361,18 @@ test("reload recovers confirmed server draft and disconnected changes warn and c
 }) => {
   const { calls } = await setup(page);
   await create(page);
-  await page.getByLabel("Attendance for Cruz, Tomas").selectOption("A");
+  await attendanceGroup(page, "Cruz, Tomas").getByText("Absent", { exact: true }).click();
   await expect
     .poll(() => calls.filter((c) => c.action === "save_draft").length)
     .toBe(1);
   await page.reload();
   await expect(page.getByText(/Draft saved at/)).toBeVisible();
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toHaveValue("A");
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Absent" })).toBeChecked();
   await context.setOffline(true);
   await expect(
     page.getByText("Connection error. Changes are not confirmed."),
   ).toBeVisible();
-  await page.getByLabel("Attendance for Cruz, Tomas").selectOption("L");
+  await attendanceGroup(page, "Cruz, Tomas").getByText("Late", { exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Review publication", exact: true }),
   ).toBeDisabled();
@@ -375,7 +382,7 @@ test("reload recovers confirmed server draft and disconnected changes warn and c
   page.on("dialog", (dialog) => dialog.accept());
   await page.reload();
   await expect(page.getByText(/Draft saved at/)).toBeVisible();
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toHaveValue("A");
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Absent" })).toBeChecked();
 });
 test("student history exposes own published mark and a selectable manual-copy fallback", async ({
   page,
@@ -384,7 +391,9 @@ test("student history exposes own published mark and a selectable manual-copy fa
   await expect(
     page.getByRole("region", { name: "Your published attendance history" }),
   ).toBeVisible();
-  await expect(page.getByText(/Asia\/Manila · L · revision 3/)).toBeVisible();
+  const record = page.getByRole("article").filter({ hasText: "2026-11-05" });
+  await expect(record.getByText("Late", { exact: true })).toBeVisible();
+  await expect(record.getByText(/Asia\/Manila · Revision 3/)).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Attendance editor" }),
   ).toHaveCount(0);
@@ -416,11 +425,15 @@ test("mobile control sizing, larger text, keyboard focus and logout cache cleari
   page,
 }) => {
   await setup(page);
+  await expect(page.getByRole("button", { name: "Create meeting", exact: true })).toBeInViewport();
   await create(page);
-  const status = page.getByLabel("Attendance for Cruz, Tomas");
-  expect((await status.boundingBox())!.height).toBeGreaterThanOrEqual(44);
+  await page.getByRole("button", { name: "Resume draft" }).click();
+  await expect(page.getByRole("heading", { name: "Mark attendance" })).toBeFocused();
+  const status = attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Present" });
+  const markLabel = attendanceGroup(page, "Cruz, Tomas").getByText("Present", { exact: true });
+  expect((await markLabel.boundingBox())!.height).toBeGreaterThanOrEqual(44);
   expect(
-    await status.evaluate((element) =>
+    await markLabel.evaluate((element) =>
       parseFloat(getComputedStyle(element).fontSize),
     ),
   ).toBeGreaterThanOrEqual(16);
@@ -447,6 +460,7 @@ test("mobile control sizing, larger text, keyboard focus and logout cache cleari
   }));
   expect(stored.local).toEqual(["beadle.auth"]);
   expect(stored.session).not.toContain("attendance");
+  await page.getByRole("link", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Continue with Google" }),
@@ -464,7 +478,7 @@ test("a failed same-user auth recheck locks writes and retains the open draft un
   const state = { failClasses: false, failAuth: false };
   const { calls } = await setup(page, true, false, state);
   await create(page);
-  await page.getByLabel("Attendance for Cruz, Tomas").selectOption("A");
+  await attendanceGroup(page, "Cruz, Tomas").getByText("Absent", { exact: true }).click();
   state.failAuth = true;
   await page.evaluate(() => {
     const channel = new BroadcastChannel("beadle.auth");
@@ -475,14 +489,14 @@ test("a failed same-user auth recheck locks writes and retains the open draft un
     channel.close();
   });
   await expect(page.getByText(/Session recheck failed/)).toBeVisible();
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toHaveValue("A");
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toBeDisabled();
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Absent" })).toBeChecked();
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Present" })).toBeDisabled();
   await page.waitForTimeout(2100); // Longer than the save debounce: no write while locked.
   expect(calls.filter((call) => call.action === "save_draft")).toHaveLength(0);
   state.failAuth = false;
   await page.getByRole("button", { name: "Recheck session" }).click();
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toBeEnabled();
-  await expect(page.getByLabel("Attendance for Cruz, Tomas")).toHaveValue("A");
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Present" })).toBeEnabled();
+  await expect(attendanceGroup(page, "Cruz, Tomas").getByRole("radio", { name: "Absent" })).toBeChecked();
 });
 test("a definitively rejected same-user session clears private attendance", async ({
   page,
@@ -490,7 +504,7 @@ test("a definitively rejected same-user session clears private attendance", asyn
   const state = { failClasses: false, failAuth: false, authStatus: 401 };
   await setup(page, true, false, state);
   await create(page);
-  await page.getByLabel("Attendance for Cruz, Tomas").selectOption("A");
+  await attendanceGroup(page, "Cruz, Tomas").getByText("Absent", { exact: true }).click();
   state.failAuth = true;
   await page.evaluate(() => {
     const channel = new BroadcastChannel("beadle.auth");

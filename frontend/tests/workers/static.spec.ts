@@ -2,6 +2,8 @@ import { test, expect } from "@playwright/test";
 for (const path of [
   "/",
   "/access",
+  "/access/classes",
+  "/access/account",
   "/auth/callback?code=SYNTHETIC_ONLY",
   "/help",
 ]) {
@@ -37,6 +39,19 @@ test("nested access refresh remains public without configuration", async ({
   await page.reload();
   expect(new URL(page.url()).pathname).toBe("/access");
   await expect(
-    page.getByRole("heading", { name: /A clearer record/ }),
+    page.getByRole("heading", { name: "Sign in to Beadle" }),
   ).toBeVisible();
+});
+
+test("the privacy link opens the public notice and survives a reload", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await page.getByRole("link", { name: "Privacy", exact: true }).click();
+  await expect(page).toHaveURL(/\/help#privacy$/);
+  const notice = page.getByRole("region", { name: "Privacy and data use" });
+  await expect(notice).toBeVisible();
+  await page.reload();
+  await expect(notice).toBeVisible();
+  await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
 });

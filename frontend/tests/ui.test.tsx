@@ -31,6 +31,9 @@ describe("local UI", () => {
     expect(
       screen.getByRole("button", { name: "Continue with Google" }),
     ).toBeDisabled();
+    expect(screen.getByText(/Student sign-in is optional/)).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Privacy" }))
+      .toHaveAttribute("href", "/help#privacy");
     expect(
       screen.queryByText("Signed in. Class access is pending."),
     ).not.toBeInTheDocument();
@@ -38,7 +41,7 @@ describe("local UI", () => {
   it("protects the pending-access route when signed out", async () => {
     show(new AuthController(null, new QueryClient()), "/access");
     expect(
-      await screen.findByRole("heading", { name: /A clearer record/ }),
+      await screen.findByRole("heading", { name: "Sign in to Beadle" }),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: /Signed in/ }),
@@ -53,14 +56,17 @@ describe("local UI", () => {
     );
     expect(screen.getByRole("button")).toBeDisabled();
   });
-  it("provides public help without class data", async () => {
-    show(new AuthController(null, new QueryClient()), "/help");
+  it("provides the privacy notice without signing in", async () => {
+    show(new AuthController(null, new QueryClient()), "/help#privacy");
+    const notice = await screen.findByRole("region", {
+      name: "Privacy and data use",
+    });
+    expect(notice).toHaveAttribute("id", "privacy");
     expect(
-      await screen.findByRole("heading", { name: "A small, careful start." }),
+      screen.getByText(/Declining it does not count as an absence/),
     ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Not registering never counts as an absence/),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Continue with Google" }))
+      .not.toBeInTheDocument();
   });
   it("provides a safe unknown-route state", async () => {
     show(new AuthController(null, new QueryClient()), "/not-a-route");
@@ -89,7 +95,7 @@ describe("local UI", () => {
     link.focus();
     await userEvent.keyboard("{Enter}");
     expect(
-      await screen.findByRole("heading", { name: "A small, careful start." }),
+      await screen.findByRole("heading", { name: "Pilot information" }),
     ).toBeInTheDocument();
   });
   it("renders safe auth failure text and a session-clearing action", async () => {

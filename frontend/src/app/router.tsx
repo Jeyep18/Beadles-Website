@@ -29,10 +29,36 @@ const home = createRoute({
   path: "/",
   component: SignInPage,
 });
+function workspaceSearch(search: Record<string, unknown>): {
+  classId?: string;
+  section?: "details" | "roster" | "access";
+} {
+  const classId = typeof search.classId === "string" && search.classId.length <= 80
+    ? search.classId
+    : undefined;
+  const section = search.section === "roster" || search.section === "access"
+    ? search.section
+    : undefined;
+  return { ...(classId && { classId }), ...(section && { section }) };
+}
+
 const access = createRoute({
   getParentRoute: () => root,
   path: "/access",
-  component: AccessPage,
+  validateSearch: workspaceSearch,
+  component: () => <AccessPage view="attendance" />,
+});
+const classes = createRoute({
+  getParentRoute: () => root,
+  path: "/access/classes",
+  validateSearch: workspaceSearch,
+  component: () => <AccessPage view="classes" />,
+});
+const account = createRoute({
+  getParentRoute: () => root,
+  path: "/access/account",
+  validateSearch: workspaceSearch,
+  component: () => <AccessPage view="account" />,
 });
 const callback = createRoute({
   getParentRoute: () => root,
@@ -46,7 +72,7 @@ const help = createRoute({
 });
 export function makeRouter() {
   return createRouter({
-    routeTree: root.addChildren([home, access, callback, help]),
+    routeTree: root.addChildren([home, access, classes, account, callback, help]),
     defaultPreload: "intent",
   });
 }

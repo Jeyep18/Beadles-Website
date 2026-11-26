@@ -12,6 +12,8 @@ interface RpcResult {
   draft: Draft;
 }
 const db = new PGlite();
+const lifecycleMigration = "20261122100000_v2_class_lifecycle.sql";
+const capacityMigration = "20261124111229_expand_pilot_class_capacity.sql";
 const uid = (n: number) =>
   `33000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const op = () => crypto.randomUUID();
@@ -73,7 +75,7 @@ beforeAll(async () => {
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     grant usage on schema auth to authenticated,anon; grant execute on function auth.uid() to authenticated,anon;`);
   for (const file of (await readdir("../backend/supabase/migrations"))
-    .filter((f) => f.endsWith(".sql"))
+    .filter((f) => f.endsWith(".sql") && f !== lifecycleMigration && f !== capacityMigration)
     .sort())
     await db.exec(await readFile(`../backend/supabase/migrations/${file}`, "utf8"));
   for (let n = 1; n <= 6; n++) {
@@ -131,6 +133,9 @@ beforeAll(async () => {
     "update public.enrollments set linked_user_id=$1 where id=$2",
     [uid(3), roster[0]],
   );
+  // Apply V2 over the existing V1 memberships and roster, as staging will.
+  await db.exec(await readFile("../backend/supabase/migrations/" + lifecycleMigration, "utf8"));
+  await db.exec(await readFile("../backend/supabase/migrations/" + capacityMigration, "utf8"));
 }, 30000);
 afterAll(async () => {
   await db.close();
@@ -416,3 +421,172 @@ it("blocks future publication, allows same-day distinct scheduled times and rest
     }),
   ).rejects.toThrow("Conflict");
 });
+
+it("keeps historical attendance through roster changes and class archival", async () => {
+  const invite = "ef".repeat(32);
+  const inviteInput = { class_id: other, token: invite, expires_hours: 1, operation_id: op() };
+  const originalInvite = await command(2, "create_invite", inviteInput, "m2");
+  const member = await command(3, "request_join", { class_id: undefined, token: invite, roster_name: "Other, Synthetic" }, "m2");
+  const pending = await command(5, "request_join", { class_id: undefined, token: invite, roster_name: "Pending, Synthetic" }, "m2");
+  const [enrollment] = await read(2, "enrollments");
+  expect(enrollment).toMatchObject({ class_id: other, roster_name: "Other, Synthetic" });
+  await command(2, "review_join", {
+    class_id: undefined, request_id: member.id, enrollment_id: enrollment!.id, decision: "approved", revision: 1,
+  }, "m2");
+  await command(2, "add_roster", { class_id: other, names: ["Still enrolled"] }, "m2");
+
+  const first = await command(2, "create_session", {
+    class_id: other, local_date: "2026-11-05", scheduled_time: "09:00", duration_minutes: 90,
+  });
+  const publish = {
+    class_id: other, session_id: first.id, revision: 1, draft_revision: 1,
+    roster_revision: first.draft.roster_revision, marks: first.draft.marks,
+    roster_checked: true, operation_id: op(),
+  };
+  const committed = await command(2, "publish", publish);
+  const next = await command(2, "create_session", {
+    class_id: other, local_date: "2026-11-06", scheduled_time: "09:00", duration_minutes: 90,
+  });
+  const row = {
+    class_id: other, enrollment_id: enrollment!.id, roster_revision: next.draft.roster_revision,
+  };
+  await expect(command(3, "rename_enrollment", { ...row, roster_name: "Forged" }, "m2")).rejects.toThrow("Class management permission required");
+  await expect(command(2, "rename_enrollment", { ...row, class_id: cid, roster_name: "Forged" }, "m2")).rejects.toThrow("Class management permission required");
+  const renamed = await command(2, "rename_enrollment", {
+    ...row, roster_name: "Other, Corrected", operation_id: op(),
+  }, "m2");
+  expect(renamed.id).toBe(enrollment!.id);
+  await expect(command(2, "end_enrollment", {
+    ...row, eligible_until: "2026-11-05", reason: "Synthetic withdrawal",
+  }, "m2")).rejects.toThrow("Roster changed");
+  await command(2, "end_enrollment", {
+    ...row, roster_revision: next.draft.roster_revision + 1,
+    eligible_until: "2026-11-05", reason: "Synthetic withdrawal",
+  }, "m2");
+  expect((await read(2, "enrollments")).find(r => r.id === enrollment!.id)).toMatchObject({
+    roster_name: "Other, Corrected", linked_user_id: uid(3), eligible_until: new Date("2026-11-05T00:00:00Z"),
+  });
+  expect((await read(3, "session_roster")).find(r => r.session_id === first.id)).toMatchObject({
+    enrollment_id: enrollment!.id, roster_name: "Other, Synthetic",
+  });
+  const sameDay = await command(2, "create_session", {
+    class_id: other, local_date: "2026-11-05", scheduled_time: "10:00", duration_minutes: 90,
+  });
+  expect(sameDay.draft.roster.map(r => r.id)).toContain(enrollment!.id);
+  const nextDraft = {
+    class_id: other, session_id: next.id, revision: 1,
+    draft_revision: 1, roster_revision: next.draft.roster_revision, marks: next.draft.marks,
+  };
+  await expect(command(2, "publish", { ...nextDraft, roster_checked: true })).rejects.toThrow("Roster changed");
+  const reconciled = await command(2, "reconcile_draft", {
+    class_id: other, session_id: next.id, revision: 1, draft_revision: 1,
+  });
+  expect(reconciled.draft.roster.map(r => r.id)).not.toContain(enrollment!.id);
+  const edit = {
+    class_id: other, revision: 1, title: "Archived practice class", code: "PRACTICE",
+    section: "B", term: "Synthetic", operation_id: op(),
+  };
+  expect(await command(2, "edit_class", edit, "m2")).toEqual(await command(2, "edit_class", edit, "m2"));
+  await expect(command(2, "edit_class", { ...edit, operation_id: op() }, "m2")).rejects.toThrow("Class details changed");
+
+  const archive = { class_id: other, revision: 2, operation_id: op() };
+  await expect(command(2, "archive_class", archive, "m2")).rejects.toThrow("Publish or cancel draft");
+  for (const meeting of [sameDay, next]) {
+    await command(2, "cancel", { class_id: other, session_id: meeting.id, revision: 1, reason: "Synthetic archive" });
+  }
+  const archived = await command(2, "archive_class", archive, "m2");
+  expect(await command(2, "archive_class", archive, "m2")).toEqual(archived);
+  expect(await command(2, "publish", publish)).toEqual(committed);
+  expect(await command(2, "create_invite", inviteInput, "m2")).toEqual(originalInvite);
+
+  expect((await read(2, "classes")).find(r => r.id === other)).toMatchObject({ title: edit.title, pilot_slot: null, revision: 3 });
+  expect((await read(3, "classes")).some(r => r.id === other)).toBe(true);
+  expect((await read(3, "attendance_records")).filter(r => r.session_id === first.id)).toHaveLength(1);
+  expect((await read(2, "attendance_records")).filter(r => r.session_id === first.id)).toHaveLength(2);
+  expect((await read(1, "classes")).some(r => r.id === other)).toBe(false);
+  expect((await read(5, "join_requests")).find(r => r.id === pending.id)).toMatchObject({ state: "denied" });
+  expect((await read(2, "audit_events")).filter(r => r.operation === "archive_class")).toHaveLength(1);
+  await expect(command(4, "request_join", { class_id: undefined, token: invite, roster_name: "Rejected" }, "m2")).rejects.toThrow("Invitation unavailable");
+  await expect(command(2, "review_join", {
+    class_id: undefined, request_id: pending.id, enrollment_id: null, decision: "denied", revision: 2,
+  }, "m2")).rejects.toThrow("archived");
+  await expect(command(2, "add_roster", { class_id: other, names: ["Rejected"] }, "m2")).rejects.toThrow("archived");
+  await expect(command(2, "correct", {
+    class_id: other, session_id: first.id, revision: 2,
+    enrollment_id: enrollment!.id, mark: "L", reason: "Rejected",
+  })).rejects.toThrow("archived");
+  const replacement = { class_id: undefined, title: "Replacement", code: "SYN-B", section: "B", term: "Synthetic" };
+  expect((await command(2, "create_class", replacement, "m2")).id).not.toBe(other);
+  await expect(command(2, "create_class", replacement, "m2")).rejects.toThrow("One pilot class per main beadle");
+});
+
+
+it("supports 20 additional managers, enforces capacity and reuses an archived slot", async () => {
+  const managerNumbers = Array.from({ length: 22 }, (_, index) => index + 20);
+  for (const user of managerNumbers) {
+    const email = `synthetic-capacity-${user}@adnu.edu.ph`;
+    await db.query(
+      `insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data)
+       values($1,$2,now(),'{"provider":"google"}','{}')`,
+      [uid(user), email],
+    );
+    await db.query(
+      "insert into auth.identities(user_id,provider,identity_data) values($1,'google',$2)",
+      [uid(user), JSON.stringify({ email, email_verified: true })],
+    );
+    await db.query("insert into private.pilot_beadle_permissions(email) values($1)", [email]);
+    expect(await asUser(user, "select public.activate_pilot_permission() as enabled"))
+      .toEqual([{ enabled: true }]);
+  }
+
+  const classInput = {
+    class_id: undefined,
+    title: "Capacity fixture",
+    code: "SYN-CAP",
+    section: "A",
+    term: "Synthetic",
+  };
+  await expect(command(3, "create_class", classInput, "m2"))
+    .rejects.toThrow("Main-beadle permission required");
+  const created = new Map<number, string>();
+  for (const user of managerNumbers.slice(0, -1)) {
+    const { id } = await command(user, "create_class", classInput, "m2");
+    created.set(user, id);
+  }
+  expect((await db.query(
+    "select pilot_slot from public.classes where archived_at is null order by pilot_slot",
+  )).rows).toEqual(Array.from({ length: 23 }, (_, index) => ({ pilot_slot: index + 1 })));
+  await expect(command(20, "create_class", classInput, "m2"))
+    .rejects.toThrow("One pilot class per main beadle");
+  await expect(command(41, "create_class", classInput, "m2"))
+    .rejects.toThrow("All 23 active class slots are in use");
+
+  const names = Array.from({ length: 25 }, (_, index) => `Synthetic, Student ${index + 1}`);
+  for (const [user, classId] of created) {
+    await command(user, "add_roster", { class_id: classId, names }, "m2");
+    const { session, draft } = await command(user, "create_session", {
+      class_id: classId,
+      local_date: "2026-11-23",
+      scheduled_time: "08:00",
+      duration_minutes: 60,
+    });
+    await command(user, "publish", {
+      class_id: classId,
+      session_id: session.id,
+      revision: session.revision,
+      draft_revision: draft.revision,
+      roster_revision: draft.roster_revision,
+      marks: draft.marks,
+      roster_checked: true,
+    });
+    expect(await read(user, "attendance_records")).toHaveLength(25);
+  }
+  expect(await read(41, "attendance_records")).toHaveLength(0);
+
+  const archivedId = created.get(20)!;
+  const [before] = await asUser(20, "select pilot_slot from public.classes where id=$1", [archivedId]);
+  await command(20, "archive_class", { class_id: archivedId, revision: 1 }, "m2");
+  const { id: replacementId } = await command(41, "create_class", classInput, "m2");
+  expect(await asUser(41, "select pilot_slot from public.classes where id=$1", [replacementId]))
+    .toEqual([before]);
+}, 30000);

@@ -2,6 +2,8 @@
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-absent-surface: var(--absent-surface);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
@@ -13,32 +15,40 @@
   --color-destructive: var(--destructive);
   --color-destructive-foreground: white;
   --color-border: var(--border);
-  --color-input: var(--border);
+  --color-input: var(--input);
   --color-ring: var(--primary);
   --radius-md: 0.5rem;
 }
 :root {
-  --background: #f8f8f3;
-  --foreground: #1b3029;
-  --primary: #183e34;
+  --background: #f7f8f5;
+  --card: #fff;
+  --foreground: #192620;
+  --primary: #235645;
   --primary-foreground: #fff;
-  --secondary: #e8ece6;
-  --muted-foreground: #53635c;
-  --border: #ccd4cb;
-  --destructive: #a32e2e;
+  --secondary: #edf2ed;
+  --muted-foreground: #52635a;
+  --border: #dce4dd;
+  --input: #77877d;
+  --present: #245a3b;
+  --present-surface: #e8f3eb;
+  --absent: #962d33;
+  --absent-surface: #fbe9ea;
+  --late: #75490c;
+  --late-surface: #fbf1db;
+  --destructive: var(--absent);
   font-family: ui-sans-serif, system-ui, sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
 body {
   margin: 0;
-  min-width: 320px;
+  min-width: 0;
 }
 h1 {
-  font-size: clamp(2rem, 5vw, 3.5rem);
+  font-size: clamp(1.875rem, 4vw, 2.75rem);
   font-weight: 600;
   line-height: 1.12;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.045em;
   overflow-wrap: anywhere;
 }
 p {
@@ -64,14 +74,92 @@ button {
   outline: 3px solid var(--primary);
   outline-offset: 4px;
 }
-.eyebrow {
-  font-size: 0.75rem;
-  font-weight: 700;
-  letter-spacing: 0.12em;
-  text-transform: uppercase;
+.page-frame {
+  width: min(100% - 2rem, 68rem);
+  margin-inline: auto;
 }
+
+.brand-mark {
+  display: grid;
+  width: 2rem;
+  height: 2rem;
+  flex-shrink: 0;
+  place-items: center;
+  border-radius: 0.625rem;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 1rem;
+  line-height: 1;
+}
+
+@layer components {
+  [data-mark="P"] {
+    --mark-ink: var(--present);
+    --mark-fill: var(--present-surface);
+  }
+
+  [data-mark="A"] {
+    --mark-ink: var(--absent);
+    --mark-fill: var(--absent-surface);
+  }
+
+  [data-mark="L"] {
+    --mark-ink: var(--late);
+    --mark-fill: var(--late-surface);
+  }
+
+  .mark-tone {
+    background: var(--mark-fill, var(--secondary));
+    color: var(--mark-ink, var(--foreground));
+  }
+
+  .beadle-card {
+    @apply min-w-0 rounded-2xl border border-border bg-card p-4 sm:p-6;
+  }
+
+  .beadle-field {
+    @apply mt-1 block min-h-11 w-full min-w-0 rounded-md border border-input bg-card px-3 py-2;
+  }
+
+  .beadle-disclosure {
+    @apply min-w-0 rounded-xl border border-border bg-card;
+  }
+
+  .beadle-disclosure > summary {
+    @apply min-h-11 cursor-pointer px-4 py-3 font-medium;
+    overflow-wrap: anywhere;
+  }
+
+  .beadle-disclosure[open] > summary {
+    @apply border-b border-border;
+  }
+}
+
+.mark-option:checked + span {
+  border-color: var(--mark-ink);
+  background: var(--mark-fill);
+  color: var(--mark-ink);
+}
+
+.attendance-review,
+.attendance-row {
+  scroll-margin-block-start: 11rem;
+}
+
+@media (max-height: 575px) {
+  .attendance-toolbar {
+    position: static;
+  }
+
+  .attendance-review,
+  .attendance-row {
+    scroll-margin-block-start: 1rem;
+  }
+}
+
 .skip-link {
   position: absolute;
+  z-index: 30;
   top: -100px;
   left: 1rem;
   padding: 1rem;

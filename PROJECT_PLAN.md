@@ -1,6 +1,6 @@
-# Shared project plan
+# Beadle pilot release plan
 
-Both developers start here. Updated November 15, 2026, Asia/Manila, for the authorized first repository import. This is the central work index and ownership agreement. Detailed product requirements remain in [development plan revision 3](docs/planning/mvp-development-plan.md), retaining revision 2's attendance rules. Current acceptance evidence belongs to the milestone handoffs and [M4 assessment](docs/planning/m4-pilot-readiness-assessment.md), not the original `PROJECT_MEMORY.md` brief.
+Updated November 22, 2026, Asia/Manila. The goal is a working attendance webapp John can hand to participating beadles for next semester. The pilot covers class access, roster linking, recording and publishing attendance, audited corrections, and each student's own history. This plan governs release order and authorization. The [development plan](docs/planning/mvp-development-plan.md) defines attendance behavior. Older milestone handoffs preserve the evidence from their own revisions.
 
 ## Workspaces and ownership
 
@@ -17,14 +17,33 @@ John owns backend, feature/domain behavior, authorization/security, recovery and
 
 Both work in separate local clones or explicitly authorized worktrees. These two npm folders are code workspaces, not separate Git repositories. Install once from the repository root with the tested Node 24.14.0/npm 11.9.0 and `npm ci`. Dependencies are intentionally pinned centrally at root and resolved by both workspaces; do not add a second lockfile or independent install tree.
 
-## Current stage and next actions
+## Release baseline
 
-- M1–M3 implemented; existing hosted staging is M3. Android Chrome attendance/student/two-tab tests were user-reported. Physical iPhone attendance acceptance remains pending.
-- M4 local synthetic verification/fixes passed. The repository includes those fixes, but they are not deployed.
-- This task authorizes the first reviewed commit/push to the named private repository and the workspace organization. It does not invite a collaborator, change GitHub protections, create hosted services, deploy, or activate real data.
-- After bootstrap, confirm the collaborator has repository access. No invitation is performed without the named account and permission authorization. Future assistant commits/pushes/PR writes need their own named or standing branch-scoped authorization.
-- M4 still needs reviewed staging migration/deployment, fresh hosted authorization/log/cache/quota checks, iPhone and Android regression/device cases, durable backup custody/schedule/provider-compatible restore, operational ownership, governance evidence and explicit live-cohort activation. See the [unfinished register](docs/planning/collaboration-plan.md#m4-unfinished-work-register).
-- M5 and later features have not started. No actual student records or university-account tests are authorized by this repository bootstrap.
+- The core attendance workflow is implemented. Both M4 database migrations were applied to the existing synthetic Supabase staging project, and an M4 prototype Worker was deployed. John reported the Android manager checklist passed on that prototype. The subsequent manager redesign is local and has recorded targeted checks. Carry this evidence forward and confirm the actual hosted migration ledger and Worker version during release preflight.
+- The November 22 post-M4 staging export restored successfully in a disposable local database. John already owns the manual backup and best-effort staging procedures. The current snapshots are local only and exclude hosted Auth and provider configuration. [Backup runbook](backend/STAGING_BACKUP_RUNBOOK.md) · [Operations runbook](backend/STAGING_OPERATIONS_RUNBOOK.md)
+- John reports that the participating beadles agreed to use the tool. Use his next-semester pilot as the target. CSMC313 – AUTOMATA 1, section ZC32Am, was supplied for first semester 2026–2027. Treat it as the earlier draft cohort and use the class details the beadles actually onboard next semester. Exact class and calendar dates can be recorded at onboarding.
+
+## Finish, deploy, and hand off
+
+See the [current release candidate and beadle handoff](docs/planning/pilot-release-candidate.md) for the locally verified build, staging decision, and hosted smoke steps.
+
+| Order | Work | Completion evidence |
+| --- | --- | --- |
+| 1 | Finish the release candidate from the current connected UI and M4 backend. Review the local redesign, resolve demonstrated issues in sign-in, roster linking, draft recovery, publication, correction, or student history, and add the concise Privacy section below. Keep the existing React, Cloudflare, and Supabase stack. | Identifiable revision, reviewed diff and production build. Run focused checks for changed behavior and gaps in existing evidence. |
+| 2 | Prepare one release decision for John. Identify the candidate, Worker and Supabase targets, confirmed migration ledger, rollback, expected tester access, and whether real-record use is ready. John owns the app's deployment and release decisions. Use existing authorization when it covers the exact action. | John can authorize the remaining hosted actions in one decision. The two applied M4 migrations do not need replaying. Any switch from synthetic staging to real use must be explicit in that decision. |
+| 3 | Deploy the final candidate within the authorized scope. Run one synthetic hosted smoke pass on the deployed revision covering sign-in and approved access, manager draft and publish, student visibility and class isolation, correction or recovery where affected, and remaining hosted cache, logs and quota checks. | Record deployed revision and actual results. Resolve a defect at the affected layer and rerun its checks. Physical device testing starts with this final hosted build. |
+| 4 | Hand John the pilot URL, sign-in and roster setup steps, a short attendance walkthrough, the Privacy link, and the support and fallback instructions. Fold the deferred physical-device cases into pilot testing on the phones beadles use. | John can share the working link with beadles. Record new device evidence against the release build, prioritizing the deferred iPhone whole-meeting and student/non-manager cases as testers become available. Revisit Android manager cases only when a changed flow or reported issue warrants it. |
+| 5 | Start real attendance when the privacy and operating steps below are settled and John's release decision covers real-data use. Run the first two meetings alongside the existing process, then reconcile before relying on the app. Continue the existing six-held-meeting evaluation during the pilot. | Beadles can record, publish, correct and recover attendance in normal use. Capture discrepancies, effort and usability feedback without putting identifiable records in shared reports. |
+
+For real-use operations, extend John's existing runbooks with a contact for support and corrections, a fallback record custodian, an agreed backup cadence and loss window, and a recovery path that accounts for Auth and provider settings. Use the existing process if Beadle is unavailable and reconcile once it returns. Reuse the completed application restore evidence. Verify any new backup or recovery dependency on its own terms.
+
+M5 is the pilot evaluation. Excuses, uploads, expanded reporting, monetization and wider rollout can follow the pilot separately.
+
+## Land one Privacy section
+
+Use one concise Privacy section accessible without signing in. Explain the actual data and purpose, applicable processing basis, who operates Beadle, recipients and hosting, retention, and how classmates can request access or corrections or raise concerns. Share the same notice through the class's existing channel before entering real records. Use a direct class communication route for anyone the channel misses. Keep the existing attendance process available for classmates who do not register. [NPC guidance on the right to be informed](https://privacy.gov.ph/the-right-to-be-informed/)
+
+John is the sole project release approver. The pilot plan does not require an Ateneo leadership sign-off, a separate cohort approval form, or a collaborator approval as a release gate. Before identifiable attendance is entered, establish the processing basis for the actual use. Philippine law includes education information in its definition of sensitive personal information and sets separate processing conditions under Section 13. If relying on consent, use specific prior consent from the affected classmates. The beadles' agreement covers their participation, and notice tells classmates how their information is used. If the basis remains unresolved, the deployed app can still be handed to beadles for synthetic testing. [Republic Act No. 10173, §§ 3, 13 and 16](https://elibrary.judiciary.gov.ph/thebookshelf/showdocs/2/50253)
 
 ## Parallel work and checkpoints
 
@@ -35,8 +54,8 @@ Both work in separate local clones or explicitly authorized worktrees. These two
 | F2 | Mobile manager list/search/batch/undo/session presentation | Preserve single reducer, draft save and revision protocol | Working slice with server-confirmed status and no remount loss |
 | F3 | Publish review/conflict/recovery/correction/cancellation presentation | Verify atomicity, exact retries and audit | Complete publication and honest recovery; backend tests separate from mocks |
 | F4 | Own history/class switch/contact/manual-copy UI | Verify projection and contact permissions | Students see only their own published data; copy fallback works |
-| F5 | Integrated synthetic whole-meeting/device regression | Native API/RLS, migrations and recovery checks | Same commit passes affected checks; hardware/hosted tests pending if unavailable |
-| F6 | Design/accessibility handoff and known issues | Final review and separately authorized release decision | Evidence accepted; M4/governance/live-data gates still explicit |
+| F5 | Integrated synthetic whole-meeting regression | Review existing API/RLS, migration and recovery evidence | Same candidate passes affected checks. Physical device cases move to the final hosted build |
+| F6 | Design/accessibility handoff and known issues | Final review, deploy within John's authorization and verify | Hosted candidate and handoff ready for beadles |
 
 Integrate each slice during development. Prototype through existing test-only synthetic gateways, then connect to the real interfaces before closing its checkpoint. Do not defer all frontend/backend integration until both implementations are finished. See the [integration contract](docs/planning/frontend-integration-contract.md) and [collaboration plan](docs/planning/collaboration-plan.md) for the full acceptance and ownership rules.
 
@@ -83,7 +102,7 @@ Main-beadle-only private drafts; one shared reducer/save path; default Present i
 
 Reopen the latest confirmed server draft. Unsaved disconnected edits remain in the open page and may disappear on closure. No persistent offline store/queued synchronization. Preserve the temporary-auth-pause versus definitive-rejection distinction and logout/account/class isolation.
 
-No uploads, excuses, announcements, polished PDFs, keyboard mode, face grid, automatic messages or issue inbox. Approved contact plus copy/select details supports manual issue reporting. Keep synthetic-only operation until technical, device, operating and real-data authority gates close and explicit activation is given.
+Approved contact plus copy/select details supports manual issue reporting. Use synthetic records for development, staging and hosted verification. Follow the release steps above for real attendance use.
 
 ## Reading map and path migration
 

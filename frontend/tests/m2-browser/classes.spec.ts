@@ -1,8 +1,9 @@
 // Network-mocked synthetic UI tests. Database permission evidence is a separate suite.
 import { test, expect, type Page } from "@playwright/test";
+import type { ClassRecord, Enrollment, JoinRequest } from "../../src/features/classes/gateway";
 const userId = "00000000-0000-4000-8000-000000000001";
 const classId = "10000000-0000-4000-8000-000000000001";
-async function setup(page: Page, manager: boolean, hasClass = false) {
+async function setup(page: Page, manager: boolean, hasClass = false, pendingOtherClass = false) {
   const user = {
     id: userId,
     email: "synthetic@adnu.edu.ph",
@@ -33,7 +34,7 @@ async function setup(page: Page, manager: boolean, hasClass = false) {
     },
     { user },
   );
-  let classes = hasClass
+  let classes: ClassRecord[] = hasClass
     ? [
         {
           id: classId,
@@ -43,24 +44,16 @@ async function setup(page: Page, manager: boolean, hasClass = false) {
           section: "A",
           term: "Synthetic term",
           timezone: "Asia/Manila",
+              revision: 1, roster_revision: 1, archived_at: null,
         },
       ]
     : [];
-  const enrollments: {
-    id: string;
-    class_id: string;
-    roster_name: string;
-    linked_user_id: null;
-  }[] = [];
-  const requests: {
-    id: string;
-    class_id: string;
-    user_id: string;
-    roster_name: string;
-    state: string;
-    revision: number;
-    enrollment_id: null;
-  }[] = [];
+  const enrollments: Enrollment[] = [];
+  const otherClassId = "10000000-0000-4000-8000-000000000002";
+  const requests: JoinRequest[] = pendingOtherClass ? [{
+    id: "synthetic-join-request", class_id: otherClassId, user_id: userId,
+    roster_name: "Synthetic Beadle", state: "pending", revision: 1, enrollment_id: null,
+  }] : [];
   const commands: { action: string; input: Record<string, unknown> }[] = [];
   await page.route(
     "https://synthetic-project.supabase.co/**",
@@ -76,6 +69,11 @@ async function setup(page: Page, manager: boolean, hasClass = false) {
       else if (url.pathname.endsWith("/classes")) body = classes;
       else if (url.pathname.endsWith("/enrollments")) body = enrollments;
       else if (url.pathname.endsWith("/join_requests")) body = requests;
+      else if (url.pathname.endsWith("/rpc/m3_workspace"))
+        body = {
+          serverTime: "2026-11-22T04:00:00Z", sessions: [], drafts: [], records: [], snapshots: [],
+          corrections: [], enrollments: [], contact: null, rosterRevision: 1,
+        };
       else if (url.pathname.endsWith("/rpc/m2_command")) {
         const { p_action: action, p_input: input } = route
           .request()
@@ -94,6 +92,7 @@ async function setup(page: Page, manager: boolean, hasClass = false) {
               section: input.section as string,
               term: input.term as string,
               timezone: "Asia/Manila",
+              revision: 1, roster_revision: 1, archived_at: null,
             },
           ];
           body = { id: classId };
@@ -104,8 +103,22 @@ async function setup(page: Page, manager: boolean, hasClass = false) {
               class_id: classId,
               roster_name: name,
               linked_user_id: null,
+              eligible_from: "-infinity", eligible_until: null,
             });
+          classes[0]!.roster_revision += 1;
           body = { ids: enrollments.map((r) => r.id) };
+        } else if (action === "edit_class") {
+          classes[0] = { ...classes[0]!, title: String(input.title), revision: 2 };
+          body = { id: classId, revision: 2 };
+        } else if (action === "rename_enrollment" || action === "end_enrollment") {
+          const row = enrollments.find(entry => entry.id === input.enrollment_id)!;
+          if (action === "rename_enrollment") row.roster_name = String(input.roster_name);
+          else row.eligible_until = String(input.eligible_until);
+          classes[0]!.roster_revision += 1;
+          body = { id: row.id, revision: classes[0]!.roster_revision };
+        } else if (action === "archive_class") {
+          classes[0] = { ...classes[0]!, archived_at: "2026-11-22T04:00:00Z", revision: 3 };
+          body = { id: classId, revision: 3 };
         } else if (action === "request_join") {
           requests.push({
             id: "synthetic-request",
@@ -126,18 +139,34 @@ async function setup(page: Page, manager: boolean, hasClass = false) {
       });
     },
   );
-  return commands;
+  return {
+    commands,
+    approveOtherClass() {
+      requests[0] = { ...requests[0]!, state: "approved", revision: 2 };
+    },
+    exposeOtherClass() {
+      classes = [...classes, {
+        id: otherClassId, main_beadle_id: "other-manager", title: "Second synthetic class",
+        code: "SYN202", section: "B", term: "Synthetic", timezone: "Asia/Manila",
+        archived_at: null, revision: 1, roster_revision: 1,
+      }];
+    },
+  };
 }
 test("permitted main beadle creates class and reviews pasted names", async ({
   page,
 }) => {
-  const commands = await setup(page, true);
-  await page.goto("/access");
+  const { commands } = await setup(page, true);
+  await page.goto("/access/classes");
   await page.getByLabel("Class title", { exact: true }).fill("Synthetic class");
   await page.getByLabel("Subject code", { exact: true }).fill("SYN101");
   await page.getByLabel("Section", { exact: true }).fill("A");
   await page.getByLabel("Term", { exact: true }).fill("Synthetic term");
   await page.getByRole("button", { name: "Create class", exact: true }).click();
+  await expect(page.getByRole("navigation", { name: "Class management" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Roster", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(page.getByLabel("Add or paste synthetic roster names")).toBeDisabled();
+  await page.getByLabel("I have read and will follow the roster rules.").check();
   await page
     .getByLabel("Add or paste synthetic roster names")
     .fill("Cruz, Amihan\nCruz, Tomas\nPeña, Synthetic");
@@ -150,6 +179,7 @@ test("permitted main beadle creates class and reviews pasted names", async ({
   await expect(
     page.getByLabel("Add or paste synthetic roster names"),
   ).toHaveValue("");
+  await page.getByText("Roster (3)", { exact: true }).click();
   await expect(
     page.getByRole("listitem").filter({ hasText: "Peña, Synthetic" }),
   ).toBeVisible();
@@ -159,11 +189,14 @@ test("permitted main beadle creates class and reviews pasted names", async ({
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
+  await page.getByRole("link", { name: "Read the privacy and data-use notice" }).click();
+  await expect(page).toHaveURL(/\/help#privacy$/);
+  await expect(page.getByRole("region", { name: "Privacy and data use" })).toBeVisible();
 });
 test("private fragment is scrubbed and a student submits without roster browsing", async ({
   page,
 }) => {
-  const commands = await setup(page, false);
+  const { commands } = await setup(page, false);
   const token = "ab".repeat(32);
   await page.goto(`/#join=${token}`);
   await expect(page).toHaveURL("http://127.0.0.1:4174/");
@@ -187,14 +220,17 @@ test("approved student sees no manager controls, and logout removes private view
   page,
 }) => {
   await setup(page, false, true);
-  await page.goto("/access");
+  await page.goto("/access/classes");
   await expect(
-    page.getByText("Approved student access", { exact: true }),
+    page.getByText("Student", { exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("button", { name: "Create private invitation" }),
   ).toHaveCount(0);
   await expect(page.getByText("Roster names", { exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Account", exact: true }).click();
+  await expect(page.getByText("synthetic@adnu.edu.ph", { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Account reference")).toHaveValue(userId);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
     page.getByRole("button", { name: "Continue with Google", exact: true }),
@@ -202,4 +238,62 @@ test("approved student sees no manager controls, and logout removes private view
   await expect(
     page.getByRole("heading", { name: "Synthetic class", exact: true }),
   ).toHaveCount(0);
+});
+
+test("approved second class appears for a signed-in beadle and uses student attendance", async ({ page }) => {
+  const { approveOtherClass, exposeOtherClass } = await setup(page, true, true, true);
+  await page.goto("/access");
+  await expect(page.getByRole("heading", { name: "Attendance", exact: true })).toBeVisible();
+  await expect(page.getByText("Roster names", { exact: true })).toHaveCount(0);
+  await page.getByRole("link", { name: "Classes", exact: true }).click();
+  await expect(page.getByText("Pending main-beadle review")).toBeVisible();
+  // The requests and classes reads can return different snapshots during an approval.
+  approveOtherClass();
+  await page.getByRole("button", { name: "Refresh classes" }).click();
+  await expect(page.getByText("Approved", { exact: true })).toBeVisible();
+  const other = page.getByRole("article").filter({ has: page.getByRole("heading", { name: "Second synthetic class" }) });
+  await expect(other).toHaveCount(0);
+  exposeOtherClass();
+  await expect(other.getByText("Student", { exact: true })).toBeVisible({ timeout: 15_000 });
+  await expect(other.getByRole("button", { name: "Manage class" })).toHaveCount(0);
+  await other.getByRole("button", { name: "Open attendance" }).click();
+  await expect(page.getByRole("heading", { name: "My attendance" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create meeting" })).toHaveCount(0);
+  await page.getByLabel("Switch class").selectOption(classId);
+  await expect(page.getByRole("heading", { name: "Attendance", exact: true })).toBeVisible();
+});
+
+test("manager edits class and roster details, ends enrollment, and opens archived history", async ({ page }) => {
+  const { commands } = await setup(page, true, true);
+  await page.goto("/access/classes");
+  await page.getByRole("button", { name: "Manage class" }).click();
+  await page.getByLabel("Class title", { exact: true }).fill("Updated practice class");
+  await page.getByRole("button", { name: "Save class details" }).click();
+  await expect(page.getByRole("heading", { name: "Updated practice class" })).toBeVisible();
+  await page.getByRole("button", { name: "Roster", exact: true }).click();
+  await page.getByLabel("I have read and will follow the roster rules.").check();
+  await page.getByLabel("Add or paste synthetic roster names").fill("Ñolasco, Synthetic");
+  await page.getByRole("button", { name: "Review names" }).click();
+  await page.getByRole("button", { name: "Confirm add enrollments" }).click();
+  await page.getByLabel("Edit roster entry").selectOption("synthetic-enrollment-0");
+  await page.getByLabel("Roster name", { exact: true }).fill("Ñolasco, Renamed");
+  await page.getByRole("button", { name: "Save roster name" }).click();
+  await expect(page.getByLabel("Edit roster entry").locator("option:checked")).toHaveText(/Renamed/);
+  await page.getByText("Remove from future attendance", { exact: true }).click();
+  await page.getByLabel("Last eligible date (Asia/Manila)").fill("2000-01-01");
+  await page.getByLabel("Reason", { exact: true }).first().fill("Synthetic exit");
+  await page.getByRole("button", { name: "End enrollment" }).click();
+  await expect(page.getByText("Past enrollments (1)", { exact: true })).toBeVisible();
+  await page.getByRole("button", { name: "Details", exact: true }).click();
+  await page.getByText("Archive this class", { exact: true }).click();
+  await page.getByRole("checkbox", { name: "Archive Updated practice class" }).check();
+  await page.getByRole("button", { name: "Confirm archive" }).click();
+  await expect(page.getByText("No active classes yet.")).toBeVisible();
+  await page.getByText("Archived classes", { exact: true }).click();
+  await page.getByRole("button", { name: "View history" }).click();
+  await expect(page.getByText("No attendance was published for this class.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Create meeting" })).toHaveCount(0);
+  expect(commands.map(call => call.action)).toEqual([
+    "edit_class", "add_roster", "rename_enrollment", "end_enrollment", "archive_class",
+  ]);
 });

@@ -1,12 +1,29 @@
 # Frontend integration contract
 
-Version 1, November 15, 2026. Describes the existing local M1–M4 implementation, not a proposed replacement API. Use with the [collaboration plan](collaboration-plan.md). John owns behavior/API changes; the collaborator owns presentation. Test mismatches against actual code and resolve them together before changing this contract. Do not copy internal privileged implementation calls into the frontend.
+The M1–M4 contract remains the baseline. V2 adds the local routes and commands below. Use with the [collaboration plan](collaboration-plan.md). John owns behavior/API changes; the collaborator owns presentation. Test mismatches against actual code and resolve them together before changing this contract. Do not copy internal privileged implementation calls into the frontend.
+
+## V2 attendance and class management
+
+The authenticated routes are `/access` (Attendance), `/access/classes` (class list, joins and selected-class management), and `/access/account` (verified university email, account reference, Privacy and sign-out). Class selection belongs to the current URL and is resolved only from the signed-in user's authorized classes. Route changes and class switches use the existing draft navigation guard. Successful invitation sign-in leads to Classes with the saved invitation intent.
+
+`classes` adds `archived_at` and `revision`. `enrollments` exposes the existing `eligible_from` and `eligible_until` to its currently authorized readers. After the capacity migration, the pilot permits 23 active classes and one active managed class per approved beadle. Archived classes remain available to authorized readers. Their previous slots can be assigned to new active classes.
+
+The existing `m2_command` adds the following actions. Each uses the existing operation receipt, write limits and audit trail. Class revisions protect class edits and archival. Roster revisions protect edits to stable enrollments and invalidate affected attendance drafts.
+
+| Action | Input besides `operation_id` |
+| --- | --- |
+| `edit_class` | `class_id`, `revision`, `title`, `code`, `section`, `term` |
+| `archive_class` | `class_id`, `revision` |
+| `rename_enrollment` | `class_id`, `enrollment_id`, `roster_revision`, `roster_name` |
+| `end_enrollment` | `class_id`, `enrollment_id`, `roster_revision`, `eligible_until`, `reason` |
+
+The last eligible date is inclusive in the class timezone. Ending an enrollment preserves the account link and published history. An ended entry cannot accept a new account link after that date. Archive is available after draft meetings are published or cancelled. The archive transaction revokes outstanding invitations and closes pending requests. Archived attendance and roster are read-only and existing published records and corrections remain available according to the same class roles. Permanent removal follows the separate retention and deletion process.
 
 ## Runtime and boundaries
 
 React 19, strict TypeScript, Vite, TanStack Router/Query, Tailwind 4 and selected local controls are already installed and pinned. `package.json` and `package-lock.json` are the version authority. Do not replace the stack or install a parallel auth/state system for a redesign. React Hook Form/Zod and other later plan suggestions are not automatically installed or required. Existing semantic forms can be restyled.
 
-`frontend/src/main.tsx` supplies the auth/class/attendance contexts and query client. `frontend/src/app/router.tsx` defines `/`, `/access`, `/auth/callback`, `/help`. Role-specific views currently live under `/access`, not separate backend routes. Route changes require coordinated changes to `frontend/public/_redirects`, callback policy, navigation-loss protection and browser/Workers tests. Preserve `frontend/public/_headers` security/cache policy. No wildcard HTML fallback for missing JavaScript.
+`frontend/src/main.tsx` supplies the auth/class/attendance contexts and query client. `frontend/src/app/router.tsx` defines the authenticated workspace routes above and the public routes `/`, `/auth/callback`, and `/help`. Route changes require coordinated changes to `frontend/public/_redirects`, callback policy, navigation-loss protection and browser/Workers tests. Preserve `frontend/public/_headers` security/cache policy. No wildcard HTML fallback for missing JavaScript.
 
 Use the Supabase client through the existing gateways. Browser configuration contains only the public project URL/publishable key and exact origin. No service-role key, direct database credential, Google secret, hosted test account or real roster is needed to build a presentation component. Backend authorization remains authoritative even when UI controls are hidden.
 
@@ -47,7 +64,7 @@ interface AttendanceGateway {
 
 `CommandResult` above refers to the separate module-local type in each gateway. Attendance result has a required `id` and optional `session`/`draft`; it is not itself a full workspace. Use current invalidation/readback logic after confirmation. Classes return their own optional id/ids/state/revision/expiry fields. Client `userId` scopes queries; it cannot select an arbitrary server actor.
 
-Class actions are `create_class`, `add_roster`, `create_invite`, `revoke_invite`, `request_join`, `review_join`. Keep exact payload fields from the existing callers and `20261114100921_m2_classes_and_joining.sql`; do not guess a new REST endpoint. Class loading also activates eligible operator permission through `activate_pilot_permission`; university login alone grants no class creation.
+The original class actions are `create_class`, `add_roster`, `create_invite`, `revoke_invite`, `request_join`, and `review_join`. Keep exact payload fields from the existing callers and `20261114100921_m2_classes_and_joining.sql`; do not guess a new REST endpoint. Class loading also activates eligible operator permission through `activate_pilot_permission`; university login alone grants no class creation.
 
 Attendance loading calls `m3_workspace({p_class: classId})`. `AttendanceData` contains `serverTime`, `sessions`, `drafts`, `records`, `corrections`, `snapshots`, `contact`, `rosterRevision` and `enrollments`. This is a role-filtered projection: a student must not be given a fabricated full roster for design convenience. Query keys include user and class. Logout/account changes clear private data and old responses must not repopulate it.
 

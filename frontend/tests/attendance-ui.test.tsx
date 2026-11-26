@@ -5,6 +5,7 @@ import { afterEach, expect, it, vi } from "vitest";
 import { AttendanceEditor } from "@/features/attendance/editor";
 import {
   IssueContact,
+  AttendanceSettings,
   StudentHistory,
   AttendanceWorkspace,
 } from "@/features/attendance/workspace";
@@ -138,15 +139,11 @@ it("clears a confirmed form message when contact fields are edited again", async
   render(
     <QueryClientProvider client={cache}>
       <AttendanceContext.Provider value={f.gateway}>
-        <AttendanceWorkspace userId="u" classId="c" title="Synthetic" manager />
+        <AttendanceSettings userId="u" classId="c" section="contact" />
       </AttendanceContext.Provider>
     </QueryClientProvider>,
   );
-  await ready();
-  await userEvent.click(
-    screen.getByText("Approved issue contact and roster eligibility"),
-  );
-  const form = screen.getByRole("form", { name: "Save approved contact" });
+  const form = await screen.findByRole("form", { name: "Save approved contact" });
   await userEvent.type(
     within(form).getByLabelText("Existing contact channel and value"),
     "Synthetic channel",
@@ -170,6 +167,11 @@ it("clears a confirmed form message when contact fields are edited again", async
     within(form).queryByText("Saved. Server confirmed."),
   ).not.toBeInTheDocument();
 });
+function attendanceMark(name: string, mark: string) {
+  return within(screen.getByRole("group", { name: `Attendance for ${name}` }))
+    .getByRole("radio", { name: mark });
+}
+
 async function ready() {
   await screen.findByText(/Draft saved at/);
 }
@@ -182,10 +184,10 @@ it("has explicit list controls, separate selection, batch Undo and focus on publ
   await userEvent.click(
     screen.getByRole("button", { name: "Set selected Absent" }),
   );
-  expect(screen.getByLabelText("Attendance for Cruz, Tomas")).toHaveValue("A");
-  expect(screen.getByLabelText("Attendance for Cruz, Amihan")).toHaveValue("P");
+  expect(attendanceMark("Cruz, Tomas", "Absent")).toBeChecked();
+  expect(attendanceMark("Cruz, Amihan", "Present")).toBeChecked();
   await userEvent.click(screen.getByRole("button", { name: "Undo" }));
-  expect(screen.getByLabelText("Attendance for Cruz, Tomas")).toHaveValue("P");
+  expect(attendanceMark("Cruz, Tomas", "Present")).toBeChecked();
   await userEvent.click(
     screen.getByRole("button", { name: "Clear selection" }),
   );
@@ -215,10 +217,7 @@ it("debounces saves and displays confirmation only after the server responds", a
   const f = fixture();
   render(f.view());
   await ready();
-  await userEvent.selectOptions(
-    screen.getByLabelText("Attendance for Cruz, Tomas"),
-    "A",
-  );
+  await userEvent.click(attendanceMark("Cruz, Tomas", "Absent"));
   expect(screen.getByText("Unsaved changes")).toBeInTheDocument();
   expect(f.gateway.command).not.toHaveBeenCalled();
   await waitFor(() => expect(f.gateway.command).toHaveBeenCalledTimes(1), {
@@ -234,11 +233,8 @@ it("keeps disconnected edits only in the page, blocks publication and warns befo
   act(() => {
     window.dispatchEvent(new Event("offline"));
   });
-  await userEvent.selectOptions(
-    screen.getByLabelText("Attendance for Cruz, Tomas"),
-    "A",
-  );
-  expect(screen.getByLabelText("Attendance for Cruz, Tomas")).toHaveValue("A");
+  await userEvent.click(attendanceMark("Cruz, Tomas", "Absent"));
+  expect(attendanceMark("Cruz, Tomas", "Absent")).toBeChecked();
   expect(
     screen.getByRole("button", { name: "Review publication" }),
   ).toBeDisabled();
@@ -249,7 +245,7 @@ it("keeps disconnected edits only in the page, blocks publication and warns befo
   vi.restoreAllMocks();
   render(f.view());
   await ready();
-  expect(screen.getByLabelText("Attendance for Cruz, Tomas")).toHaveValue("P");
+  expect(attendanceMark("Cruz, Tomas", "Present")).toBeChecked();
   expect(f.gateway.command).not.toHaveBeenCalled();
 });
 it("retries an uncertain save with the exact operation ID and frozen input", async () => {
@@ -261,12 +257,9 @@ it("retries an uncertain save with the exact operation ID and frozen input", asy
     .mockImplementation(normal);
   render(f.view());
   await ready();
-  await userEvent.selectOptions(
-    screen.getByLabelText("Attendance for Cruz, Tomas"),
-    "A",
-  );
+  await userEvent.click(attendanceMark("Cruz, Tomas", "Absent"));
   await screen.findByText("Lost response", {}, { timeout: 3500 });
-  expect(screen.getByLabelText("Attendance for Cruz, Tomas")).toBeDisabled();
+  expect(attendanceMark("Cruz, Tomas", "Absent")).toBeDisabled();
   await userEvent.click(
     screen.getByRole("button", { name: "Retry connection / same operation" }),
   );
@@ -279,10 +272,7 @@ it("detects a changed server revision on reconnect and never silently replays st
   const f = fixture();
   render(f.view());
   await ready();
-  await userEvent.selectOptions(
-    screen.getByLabelText("Attendance for Cruz, Tomas"),
-    "A",
-  );
+  await userEvent.click(attendanceMark("Cruz, Tomas", "Absent"));
   f.setDraft({ ...original, revision: 2, marks: { a: "L", b: "P" } });
   act(() => {
     window.dispatchEvent(new Event("online"));
@@ -300,7 +290,7 @@ it("detects a changed server revision on reconnect and never silently replays st
     screen.getByRole("button", { name: "Restore latest server draft" }),
   );
   await ready();
-  expect(screen.getByLabelText("Attendance for Cruz, Amihan")).toHaveValue("L");
+  expect(attendanceMark("Cruz, Amihan", "Late")).toBeChecked();
 });
 it("shows Unknown and excludes private/future/cancelled marks from student totals", () => {
   const data: AttendanceData = {
@@ -328,8 +318,9 @@ it("shows Unknown and excludes private/future/cancelled marks from student total
     enrollments: [],
   };
   render(<StudentHistory data={data} title="Synthetic class" />);
-  expect(screen.getByText(/Present 0 · Absent 0 · Late 0/)).toBeInTheDocument();
-  expect(screen.getByText(/Asia\/Manila · Unknown/)).toBeInTheDocument();
+  const totals = within(screen.getByLabelText("Attendance totals"));
+  expect(totals.getAllByRole("definition").map((element) => element.textContent)).toEqual(["0", "0", "0"]);
+  expect(screen.getByText("Unknown", { exact: true })).toBeInTheDocument();
   expect(screen.queryByText("Draft saved")).not.toBeInTheDocument();
 });
 it("offers approved contact and a selectable manual-copy fallback without sending", async () => {
@@ -399,12 +390,10 @@ it("restores a complete reconciled roster when its committed response was lost",
     screen.getByRole("button", { name: "Retry connection / same operation" }),
   );
   await ready();
-  expect(screen.getByLabelText("Attendance for Added, Synthetic")).toHaveValue(
-    "P",
-  );
-  expect(
-    screen.getByText("Present 3 · Absent 0 · Late 0 · Eligible 3"),
-  ).toBeInTheDocument();
+  expect(attendanceMark("Added, Synthetic", "Present")).toBeChecked();
+  for (const count of ["Present 3", "Absent 0", "Late 0", "Eligible 3"]) {
+    expect(screen.getByText(count, { exact: true })).toBeInTheDocument();
+  }
   const calls = vi.mocked(f.gateway.command).mock.calls;
   expect(calls[0]).toEqual(calls[1]);
 });
@@ -428,16 +417,13 @@ it("pins the open meeting across background refresh while edits are unsaved", as
     </QueryClientProvider>,
   );
   await ready();
-  await userEvent.selectOptions(
-    screen.getByLabelText("Attendance for Cruz, Tomas"),
-    "A",
-  );
+  await userEvent.click(attendanceMark("Cruz, Tomas", "Absent"));
   newer = true;
   await act(async () => {
     await cache.invalidateQueries({ queryKey: ["attendance", "u", "c"] });
   });
   expect(screen.getByLabelText("Choose meeting")).toHaveValue("s");
-  expect(screen.getByLabelText("Attendance for Cruz, Tomas")).toHaveValue("A");
+  expect(attendanceMark("Cruz, Tomas", "Absent")).toBeChecked();
 });
 it("uses refreshed server time rather than a frozen device clock for new publication", () => {
   const f = fixture();
@@ -452,14 +438,15 @@ it("uses refreshed server time rather than a frozen device clock for new publica
       title="Synthetic"
     />,
   );
-  expect(screen.getByText(/Present 0 · Absent 0/)).toBeInTheDocument();
+  const totals = within(screen.getByLabelText("Attendance totals"));
+  expect(totals.getAllByRole("definition").map((element) => element.textContent)).toEqual(["0", "0", "0"]);
   view.rerender(
     <StudentHistory
       data={{ ...data, serverTime: "2026-11-06T01:00:00Z" }}
       title="Synthetic"
     />,
   );
-  expect(screen.getByText(/Present 1 · Absent 0/)).toBeInTheDocument();
+  expect(totals.getAllByRole("definition").map((element) => element.textContent)).toEqual(["1", "0", "0"]);
 });
 it("keeps unsaved local marks visible as a conflict when another device retires the draft", async () => {
   const f = fixture();
@@ -488,16 +475,13 @@ it("keeps unsaved local marks visible as a conflict when another device retires 
     </QueryClientProvider>,
   );
   await ready();
-  await userEvent.selectOptions(
-    screen.getByLabelText("Attendance for Cruz, Tomas"),
-    "A",
-  );
+  await userEvent.click(attendanceMark("Cruz, Tomas", "Absent"));
   retired = true;
   await act(async () => {
     await cache.invalidateQueries({ queryKey: ["attendance", "u", "c"] });
   });
   expect(await screen.findByText("Conflict")).toBeInTheDocument();
-  expect(screen.getByLabelText("Attendance for Cruz, Tomas")).toHaveValue("A");
-  expect(screen.getByLabelText("Attendance for Cruz, Tomas")).toBeDisabled();
+  expect(attendanceMark("Cruz, Tomas", "Absent")).toBeChecked();
+  expect(attendanceMark("Cruz, Tomas", "Absent")).toBeDisabled();
   expect(f.gateway.command).not.toHaveBeenCalled();
 });

@@ -56,8 +56,11 @@ function sql(query) {
   }
 }
 const uid = (n) => `77110000-0000-4000-8000-${String(n).padStart(12, "0")}`;
-const ids = Array.from({ length: 10 }, (_, i) => `'${uid(i + 1)}'`).join(",");
-const permissionEmails = [1, 2, 3, 4, 5]
+const additionalManagers = Array.from({ length: 20 }, (_, i) => i + 11);
+const managerAccounts = [1, 2, 3, 4, ...additionalManagers];
+const fixtureAccounts = [5, 6, 7, 8, 9, 10, ...managerAccounts];
+const ids = fixtureAccounts.map((n) => `'${uid(n)}'`).join(",");
+const permissionEmails = [...managerAccounts, 5]
   .map((n) => `'m2-native-${n}@adnu.edu.ph'`)
   .join(",");
 const fixtureWhere = `class_id in (select id from public.classes where main_beadle_id in (${ids}))`;
@@ -142,7 +145,7 @@ assert.equal(
 );
 try {
   started = true;
-  for (let n = 1; n <= 10; n++) {
+  for (const n of fixtureAccounts) {
     const email = `m2-native-${n}@${n === 9 ? "other.invalid" : "adnu.edu.ph"}`;
     sql(`insert into auth.users(id,aud,role,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data)
       values('${uid(n)}','authenticated','authenticated','${email}',now(),'{"provider":"google"}','{}');
@@ -151,12 +154,12 @@ try {
       '{"sub":"m2-native-${n}","email":"${email}","email_verified":true}');`);
   }
   sql(
-    `insert into private.pilot_beadle_permissions(email) values ${[1, 2, 3, 4].map((n) => `('m2-native-${n}@adnu.edu.ph')`).join(",")}`,
+    `insert into private.pilot_beadle_permissions(email) values ${managerAccounts.map((n) => `('m2-native-${n}@adnu.edu.ph')`).join(",")}`,
   );
   await check(
     "only approved verified accounts activate management; anonymous/wrong-provider/domain denied",
     async () => {
-      for (const n of [1, 2, 3, 4])
+      for (const n of managerAccounts)
         assert.equal(
           ok(
             await api(n, "rpc/activate_pilot_permission", {
@@ -207,28 +210,31 @@ try {
       }),
     );
   });
-  const creationOps = [1, 2, 3, 4].map(() => randomUUID());
+  const creationOps = managerAccounts.map(() => randomUUID());
   const creation = await Promise.all(
-    [1, 2, 3, 4].map((n, i) =>
+    managerAccounts.map((n, i) =>
       rpc(n, "create_class", fields(n), creationOps[i]),
     ),
   );
-  const owners = [1, 2, 3, 4].filter((n) => creation[n - 1].status === 200);
-  assert.equal(owners.length, 3);
-  assert.equal(creation.filter((r) => r.status >= 400).length, 1);
+  const owners = managerAccounts.filter((_, index) => creation[index].status === 200);
+  assert.equal(owners.length, 23);
+  const failures = creation.filter((result) => result.status >= 400);
+  assert.equal(failures.length, 1);
+  assert.equal(denied(failures[0]).message, "All 23 active class slots are in use.");
   const manager = owners[0],
     otherManager = owners[1];
-  const classId = creation[manager - 1].body.id,
-    otherClass = creation[otherManager - 1].body.id;
+  const managerIndex = managerAccounts.indexOf(manager);
+  const classId = creation[managerIndex].body.id,
+    otherClass = creation[managerAccounts.indexOf(otherManager)].body.id;
   await check(
-    "four separate concurrent API transactions produce exactly three classes",
+    "24 concurrent manager requests produce exactly 23 classes",
     async () => {
-      assert.equal(sql("select count(*) from public.classes"), "3");
+      assert.equal(sql("select count(*) from public.classes"), "23");
       const replay = await rpc(
         manager,
         "create_class",
         fields(manager),
-        creationOps[manager - 1],
+        creationOps[managerIndex],
       );
       assert.equal(ok(replay).id, classId);
       denied(await rpc(manager, "create_class", fields(manager)));

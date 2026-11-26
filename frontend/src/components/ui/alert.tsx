@@ -7,7 +7,7 @@ const variants = cva("relative w-full rounded-md border px-4 py-3 text-sm", {
   variants: {
     variant: {
       default: "border-border bg-background text-foreground",
-      destructive: "border-destructive text-destructive",
+      destructive: "border-destructive bg-absent-surface text-destructive",
     },
   },
   defaultVariants: { variant: "default" },

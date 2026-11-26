@@ -4,18 +4,17 @@ import { Button } from "@/components/ui/button";
 import type { AttendanceGateway } from "./gateway";
 import { useAttendanceCommand } from "./use-command";
 import { draftReducer, initialDraft } from "./reducer";
+import { AttendanceTotals } from "./mark-display";
 import {
   localTime,
+  markLabels as labels,
   observedArrival,
   totals,
   type Draft,
   type Meeting,
-  type Mark,
 } from "./model";
 
-const labels = { P: "Present", A: "Absent", L: "Late" };
-const inputStyle =
-  "min-h-11 rounded-md border border-input bg-background p-2 w-full";
+const inputStyle = "beadle-field";
 export function AttendanceEditor({
   gateway,
   userId,
@@ -258,24 +257,79 @@ export function AttendanceEditor({
     !published &&
     gate !== "checking";
   return (
-    <section className="flex flex-col gap-4" aria-label="Attendance editor">
-      <p>
-        Draft, not shared. Present is a starting value only. Mark observed
-        attendance and check every eligible roster member, including
-        unregistered members.
+    <section className="flex min-w-0 flex-col gap-4" aria-label="Attendance editor">
+      <header className="attendance-toolbar sticky top-0 z-10 grid gap-2 rounded-xl border border-border bg-card p-3 shadow-sm sm:grid-cols-[1fr_auto] sm:items-center sm:px-4">
+        <div className="min-w-0">
+          <h4 id="attendance-editor" tabIndex={-1} className="text-lg font-semibold tracking-tight">
+            Mark attendance
+          </h4>
+          <p className="break-words text-sm font-medium text-muted-foreground" role="status">
+            {status}
+          </p>
+          <p className="flex flex-wrap gap-x-3 text-sm tabular-nums">
+            <span>Present {counts.P}</span>
+            <span>Absent {counts.A}</span>
+            <span>Late {counts.L}</span>
+            <span className="text-muted-foreground">Eligible {state.confirmed.roster.length}</span>
+          </p>
+        </div>
+        <Button
+          className="justify-self-start"
+          disabled={!canEdit || review || gate !== "ready" || !command.online}
+          onClick={() => {
+            setReview(true);
+            setChecked(false);
+          }}
+        >
+          Review publication
+        </Button>
+      </header>
+      {review && (
+        <section
+          ref={reviewRef}
+          tabIndex={-1}
+          aria-label="Review publication"
+          className="attendance-review grid gap-3 rounded-xl border-2 border-primary bg-card p-4"
+        >
+          <h4 className="text-lg font-semibold">Review before publishing</h4>
+          <AttendanceTotals counts={counts} />
+          <label className="min-h-11 flex items-center gap-3 rounded-md border border-border p-3">
+            <input
+              type="checkbox"
+              className="size-5 shrink-0 accent-primary"
+              checked={checked}
+              onChange={(e) => setChecked(e.target.checked)}
+            />
+            I checked every eligible roster member against observed attendance.
+          </label>
+          <Button
+            disabled={
+              !canEdit || !checked || !command.online || gate !== "ready"
+            }
+            onClick={() => void saveOrPublish("publish")}
+          >
+            Publish attendance
+          </Button>
+          <Button
+            variant="outline"
+            onClick={() => {
+              setReview(false);
+              setChecked(false);
+            }}
+          >
+            Keep editing
+          </Button>
+        </section>
+      )}
+      <p className="text-sm text-muted-foreground">
+        Reopening restores the last server-confirmed draft. Unsaved edits made offline may disappear on closure or when you switch classes or meetings.
       </p>
-      <p>
-        Observed arrival at or before 15 minutes is Present; after 15 minutes is
-        Late. No AF policy or late-to-absence conversion is applied.
-      </p>
-      <p role="status" aria-live="polite">
-        {status}
-      </p>
-      <p>
-        Reopening restores only the latest confirmed server draft. Unsaved
-        disconnected edits stay in this open page and may disappear on closure
-        or class/meeting switching.
-      </p>
+      <details className="beadle-disclosure">
+        <summary>Draft and marking guidance</summary>
+        <p className="px-4 py-3 text-sm text-muted-foreground">
+          Drafts are private. Check every eligible member, including those without an account. Present is the starting mark. Record Late for observed arrivals after 15 minutes.
+        </p>
+      </details>
       {command.error && <p role="alert">{command.error.message}</p>}
       {(command.uncertain || gate === "connection") && (
         <Button
@@ -377,7 +431,7 @@ export function AttendanceEditor({
           )}
         </section>
       )}
-      <label>
+      <label className="font-medium">
         Search roster
         <input
           type="search"
@@ -387,29 +441,19 @@ export function AttendanceEditor({
         />
       </label>
       <div
-        className="flex flex-wrap items-center gap-2"
+        className="flex flex-wrap items-center gap-2 rounded-xl bg-muted p-3"
         aria-label="Batch attendance selection"
       >
-        <p>{state.selected.length} selected</p>
+        <p className="basis-full text-sm font-semibold">{state.selected.length} selected</p>
         <Button
+          variant="outline"
           disabled={!state.selected.length}
           onClick={() => dispatch({ type: "clear" })}
         >
           Clear selection
         </Button>
-        {(["P", "A", "L"] as const).map((mark) => (
-          <Button
-            key={mark}
-            disabled={!canEdit || !state.selected.length}
-            onClick={() => {
-              setChecked(false);
-              dispatch({ type: "mark", ids: state.selected, mark });
-            }}
-          >
-            Set selected {labels[mark]}
-          </Button>
-        ))}
         <Button
+          variant="outline"
           disabled={!canEdit || !state.undo.length}
           onClick={() => {
             setChecked(false);
@@ -418,7 +462,58 @@ export function AttendanceEditor({
         >
           Undo
         </Button>
+        <div className="grid w-full min-w-0 grid-cols-3 gap-1.5">
+          {(["P", "A", "L"] as const).map((mark) => (
+            <Button
+              key={mark}
+              variant="outline"
+              className="min-w-0 px-1 [overflow-wrap:anywhere]"
+              aria-label={`Set selected ${labels[mark]}`}
+              disabled={!canEdit || !state.selected.length}
+              onClick={() => {
+                setChecked(false);
+                dispatch({ type: "mark", ids: state.selected, mark });
+              }}
+            >
+              {labels[mark]}
+            </Button>
+          ))}
+        </div>
       </div>
+      <details className="beadle-disclosure">
+        <summary>Record observed arrival</summary>
+        <form
+          className="flex flex-col gap-2 p-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            try {
+              if (!arrival.trim()) throw new Error("Enter observed minutes.");
+              const mark = observedArrival(Number(arrival));
+              dispatch({ type: "mark", ids: state.selected, mark });
+              setChecked(false);
+              setArrivalError("");
+            } catch {
+              setArrivalError("Enter nonnegative observed arrival minutes.");
+            }
+          }}
+        >
+          <label>
+            Observed arrival minutes for selected members
+            <input
+              className={inputStyle}
+              type="number"
+              min="0"
+              step="any"
+              value={arrival}
+              onChange={(e) => setArrival(e.target.value)}
+            />
+          </label>
+          <Button type="submit" variant="outline" className="self-start" disabled={!canEdit || !state.selected.length}>
+            Apply observed arrival
+          </Button>
+          {arrivalError && <p role="alert">{arrivalError}</p>}
+        </form>
+      </details>
       <div className="flex flex-col gap-2">
         {state.confirmed.roster
           .filter((row) =>
@@ -427,128 +522,45 @@ export function AttendanceEditor({
           .map((row) => (
             <div
               key={row.id}
-              className="rounded-md border border-border p-3 flex flex-col gap-2"
+              className="attendance-row grid min-w-0 gap-2 rounded-xl border border-border bg-card p-3 sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-center has-[:checked[data-batch]]:border-primary has-[:checked[data-batch]]:bg-muted"
             >
-              <label className="flex items-center gap-3 min-h-11">
+              <label className="flex min-w-0 items-center gap-3 min-h-11 font-medium break-words">
                 <input
                   type="checkbox"
+                  data-batch
+                  className="size-5 shrink-0 accent-primary"
                   checked={state.selected.includes(row.id)}
                   onChange={() => dispatch({ type: "select", id: row.id })}
                 />
                 {row.name}
               </label>
-              <label>
-                Attendance for {row.name}
-                <select
-                  className={inputStyle}
-                  value={state.marks[row.id]}
-                  disabled={!canEdit}
-                  onChange={(e) => {
-                    setChecked(false);
-                    dispatch({
-                      type: "mark",
-                      ids: [row.id],
-                      mark: e.target.value as Mark,
-                    });
-                  }}
-                >
-                  {(["P", "A", "L"] as const).map((mark) => (
-                    <option key={mark} value={mark}>
+              <fieldset
+                aria-label={`Attendance for ${row.name}`}
+                className="grid min-w-0 grid-cols-3 gap-1.5"
+                disabled={!canEdit}
+              >
+                {(["P", "A", "L"] as const).map((mark) => (
+                  <label key={mark} data-mark={mark} className="relative min-w-0">
+                    <input
+                      type="radio"
+                      name={`attendance-${row.id}`}
+                      value={mark}
+                      checked={state.marks[row.id] === mark}
+                      className="mark-option peer sr-only"
+                      onChange={() => {
+                        setChecked(false);
+                        dispatch({ type: "mark", ids: [row.id], mark });
+                      }}
+                    />
+                    <span className="flex min-h-11 cursor-pointer items-center justify-center rounded-lg border border-input px-1 py-1 text-center text-base font-semibold [overflow-wrap:anywhere] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-disabled:cursor-default peer-disabled:opacity-60">
                       {labels[mark]}
-                    </option>
-                  ))}
-                </select>
-              </label>
+                    </span>
+                  </label>
+                ))}
+              </fieldset>
             </div>
           ))}
       </div>
-      <form
-        className="flex flex-col gap-2"
-        onSubmit={(event) => {
-          event.preventDefault();
-          try {
-            if (!arrival.trim()) throw new Error("Enter observed minutes.");
-            const mark = observedArrival(Number(arrival));
-            dispatch({ type: "mark", ids: state.selected, mark });
-            setChecked(false);
-            setArrivalError("");
-          } catch {
-            setArrivalError("Enter nonnegative observed arrival minutes.");
-          }
-        }}
-      >
-        <label>
-          Observed arrival minutes for selected members
-          <input
-            className={inputStyle}
-            type="number"
-            min="0"
-            step="any"
-            value={arrival}
-            onChange={(e) => setArrival(e.target.value)}
-          />
-        </label>
-        <Button type="submit" disabled={!canEdit || !state.selected.length}>
-          Apply observed arrival
-        </Button>
-        {arrivalError && <p role="alert">{arrivalError}</p>}
-      </form>
-      <section
-        className="sticky bottom-0 border border-border bg-background p-3 flex flex-col gap-2"
-        aria-label="Attendance summary"
-      >
-        <p>
-          Present {counts.P} · Absent {counts.A} · Late {counts.L} · Eligible{" "}
-          {state.confirmed.roster.length}
-        </p>
-        <Button
-          disabled={!canEdit || review || gate !== "ready" || !command.online}
-          onClick={() => {
-            setReview(true);
-            setChecked(false);
-          }}
-        >
-          Review publication
-        </Button>
-      </section>
-      {review && (
-        <section
-          ref={reviewRef}
-          tabIndex={-1}
-          aria-label="Review publication"
-          className="border border-border p-4 flex flex-col gap-3"
-        >
-          <h4>Review before publishing</h4>
-          <p>
-            Present {counts.P}, Absent {counts.A}, Late {counts.L}. Check names
-            as well as totals.
-          </p>
-          <label className="min-h-11 flex items-center gap-3">
-            <input
-              type="checkbox"
-              checked={checked}
-              onChange={(e) => setChecked(e.target.checked)}
-            />
-            I checked every eligible roster member against observed attendance.
-          </label>
-          <Button
-            disabled={
-              !canEdit || !checked || !command.online || gate !== "ready"
-            }
-            onClick={() => void saveOrPublish("publish")}
-          >
-            Publish attendance
-          </Button>
-          <Button
-            onClick={() => {
-              setReview(false);
-              setChecked(false);
-            }}
-          >
-            Keep editing
-          </Button>
-        </section>
-      )}
     </section>
   );
 }

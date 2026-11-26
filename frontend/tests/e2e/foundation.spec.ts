@@ -14,9 +14,6 @@ test("unconfigured login is honest and causes no external requests", async ({
   await expect(
     page.getByRole("button", { name: "Continue with Google" }),
   ).toBeDisabled();
-  await expect(
-    page.getByText("Device online.", { exact: false }),
-  ).toBeVisible();
   expect(external).toEqual([]);
   expect(
     await page.evaluate(
@@ -28,11 +25,11 @@ test("nested route refresh and public navigation", async ({ page }) => {
   await page.goto("/access");
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: /A clearer record/ }),
+    page.getByRole("heading", { name: "Sign in to Beadle" }),
   ).toBeVisible();
   await page.getByRole("link", { name: "Pilot information" }).click();
   await expect(
-    page.getByRole("heading", { name: "A small, careful start." }),
+    page.getByRole("heading", { name: "Pilot information" }),
   ).toBeVisible();
   await page.goto("/missing");
   await expect(
@@ -56,10 +53,10 @@ test("connection feedback explains offline limitation", async ({
   await page.goto("/");
   await context.setOffline(true);
   await expect(
-    page.getByText("You are offline.", { exact: false }),
+    page.getByText("Offline. Sign-in and verification need a connection."),
   ).toBeVisible();
   await context.setOffline(false);
   await expect(
-    page.getByText("Device online.", { exact: false }),
-  ).toBeVisible();
+    page.getByText("Offline. Sign-in and verification need a connection."),
+  ).toHaveCount(0);
 });

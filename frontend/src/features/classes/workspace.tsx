@@ -1,89 +1,27 @@
-import { useContext, useEffect, useRef, useState } from "react";
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useContext, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
-import { useOnline } from "@/lib/use-online";
 import type {
+  ClassRecord,
   ClassesGateway,
-  CommandAction,
-  CommandResult,
   Enrollment,
   Invite,
   JoinRequest,
+  WorkspaceData,
 } from "./gateway";
 import { createInviteToken, reviewRoster } from "./policy";
 import { clearInviteIntent, readInviteIntent } from "./invite-intent";
 import { ClassesContext } from "./context";
-import { ClassCommandError } from "./gateway";
-import { AttendanceWorkspace } from "@/features/attendance/workspace";
+import { useClassCommand } from "./use-command";
+import { ArchiveClass, ClassDetailsForm, RosterEntryActions, RosterList } from "./record-management";
+import { AttendanceSettings, AttendanceWorkspace } from "@/features/attendance/workspace";
+import { localToday } from "@/features/attendance/model";
 import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useVerificationPaused } from "@/features/auth/context";
 
-const inputStyle =
-  "mt-1 min-h-11 w-full rounded-md border border-input bg-background p-3";
-const panelStyle =
-  "flex min-w-0 flex-col gap-4 rounded-md border border-border p-4";
+const inputStyle = "beadle-field";
+const panelStyle = "beadle-card flex flex-col gap-4";
 
-// Keep command inputs (especially invite secrets) out of TanStack's mutation cache.
-// An uncertain retry of the same input reuses its operation ID.
-function useCommand(gateway: ClassesGateway, userId: string) {
-  const cache = useQueryClient();
-  const connected = useOnline();
-  const paused = useVerificationPaused();
-  const online = connected && !paused;
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState("");
-  const running = useRef(false);
-  const alive = useRef(true);
-  const attempt = useRef<{ signature: string; operationId: string } | null>(
-    null,
-  );
-  useEffect(() => {
-    alive.current = true;
-    return () => {
-      alive.current = false;
-    };
-  }, []);
-  async function run(
-    action: CommandAction,
-    input: Record<string, unknown>,
-  ): Promise<CommandResult | null> {
-    if (!online || running.current) return null;
-    running.current = true;
-    setBusy(true);
-    setMessage("");
-    const signature = JSON.stringify([action, input]);
-    if (attempt.current?.signature !== signature)
-      attempt.current = { signature, operationId: crypto.randomUUID() };
-    try {
-      const result = await gateway.command(
-        action,
-        input,
-        attempt.current.operationId,
-      );
-      if (!alive.current) return null;
-      attempt.current = null;
-      setMessage("Saved. The server confirmed this action.");
-      await cache.invalidateQueries({ queryKey: ["classes", userId] });
-      return alive.current ? result : null;
-    } catch (error) {
-      if (alive.current)
-        setMessage(
-          error instanceof ClassCommandError
-            ? error.message
-            : "The action was not confirmed. Retry the same input, or refresh to check current state. Permission, invitation or revision may have changed.",
-        );
-      return null;
-    } finally {
-      running.current = false;
-      if (alive.current) setBusy(false);
-    }
-  }
-  return {
-    run,
-    busy: busy || !online,
-    message: !online ? "Offline. Connect before making changes." : message,
-  };
-}
 function Feedback({ message }: { message: string }) {
   return message ? (
     <p role="status" className="break-words text-sm">
@@ -92,253 +30,280 @@ function Feedback({ message }: { message: string }) {
   ) : null;
 }
 
-export function ClassWorkspace({ userId }: { userId: string }) {
-  const gateway = useContext(ClassesContext);
-  if (!gateway)
-    return (
-      <p role="status">
-        Class setup is unavailable. No class access has been granted.
-      </p>
-    );
-  return <Workspace key={userId} gateway={gateway} userId={userId} />;
-}
-function Workspace({
-  gateway,
-  userId,
-}: {
-  gateway: ClassesGateway;
+type ClassSection = "details" | "roster" | "access";
+type WorkspaceProps = {
   userId: string;
-}) {
-  const [selected, setSelected] = useState("");
+  view: "attendance" | "classes";
+  classId: string | undefined;
+  section: ClassSection;
+  showClasses: () => void;
+  openClass: (id: string, section?: ClassSection) => void;
+  openAttendance: (id: string) => void;
+};
+
+function classRole(row: ClassRecord, userId: string, canManage: boolean) {
+  if (row.main_beadle_id !== userId) return "Student";
+  return canManage ? "Main beadle" : "Management access disabled";
+}
+
+function currentEnrollment(row: Enrollment, today: string) {
+  return row.eligible_until === null || row.eligible_until >= today;
+}
+
+export function ClassWorkspace(props: WorkspaceProps) {
+  const gateway = useContext(ClassesContext);
+  if (!gateway) return <p role="status">Class setup is unavailable.</p>;
+  return <Workspace key={props.userId} gateway={gateway} {...props} />;
+}
+
+function Workspace({
+  gateway, userId, view, classId, section, showClasses, openClass, openAttendance,
+}: WorkspaceProps & { gateway: ClassesGateway }) {
+  const paused = useVerificationPaused();
   const query = useQuery({
     queryKey: ["classes", userId],
     queryFn: () => gateway.load(userId),
     retry: false,
+    enabled: !paused,
+    refetchInterval: (current) => {
+      const snapshot = current.state.data;
+      if (!snapshot) return false;
+      // Separate class and request reads can straddle an approval commit.
+      const awaitingClass = snapshot.requests.some(request =>
+        request.user_id === userId && (
+          request.state === "pending" ||
+          (request.state === "approved" && !snapshot.classes.some(row => row.id === request.class_id))
+        ),
+      );
+      return awaitingClass ? 10_000 : false;
+    },
   });
-  if (query.isPending) return <p role="status">Loading your class access...</p>;
-  if (query.isError && !query.data)
-    return (
-      <section className={panelStyle} role="alert">
-        <h2>Class access unavailable</h2>
-        <p>
-          The M2 backend may not be ready, or your connection or permission
-          changed. No action has been confirmed.
-        </p>
-        <Button
-          onClick={() => {
-            void query.refetch();
-          }}
-        >
-          Retry class access
-        </Button>
-      </section>
-    );
   const data = query.data;
-  const active =
-    data.classes.find((item) => item.id === selected) ?? data.classes[0];
-  const canCreate =
-    data.canCreate &&
-    !data.classes.some((item) => item.main_beadle_id === userId);
-  const isManager = Boolean(
-    active && data.canCreate && active.main_beadle_id === userId,
-  );
-  return (
-    <section className="flex min-w-0 flex-col gap-6" aria-label="Your classes">
-      {query.isError && (
-        <p role="alert">
-          Class refresh failed. Showing the last confirmed access. Unsaved
-          attendance remains in this page; reconnect and refresh before
-          publishing.
-        </p>
-      )}
-      <div>
-        <h2 className="text-2xl font-semibold">Your classes</h2>
-        <p>
-          Use synthetic names only. Registration is voluntary and never
-          determines attendance.
-        </p>
-      </div>
-      <label>
-        Your account reference — share with your main beadle to confirm your
-        request
-        <input className={inputStyle} readOnly value={userId} />
-      </label>
-      {data.classes.length ? (
-        <label>
-          Switch class
-          <select
-            className={inputStyle}
-            value={active?.id ?? ""}
-            onChange={(event) => {
-              if (allowAttendanceNavigation()) setSelected(event.target.value);
-            }}
-          >
-            {data.classes.map((item) => (
-              <option key={item.id} value={item.id}>
-                {item.title} · {item.section} (
-                {item.main_beadle_id === userId
-                  ? data.canCreate
-                    ? "Main beadle"
-                    : "Management disabled"
-                  : "Student"}
-                )
-              </option>
-            ))}
-          </select>
-        </label>
-      ) : (
-        <p>
-          No approved class access yet. Submit your roster name through a
-          private invitation and wait for the main beadle.
-        </p>
-      )}
-      {active && (
-        <section className={panelStyle}>
-          <h3 className="text-xl font-semibold">{active.title}</h3>
-          <p>
-            {active.code} · {active.section} · {active.term}
-          </p>
-          <p>
-            {isManager
-              ? "Managing main beadle"
-              : active.main_beadle_id === userId
-                ? "Management access disabled"
-                : "Approved student access"}
-          </p>
-          {isManager ? (
-            <>
-              <RosterEditor
-                key={`roster-${active.id}`}
-                gateway={gateway}
-                userId={userId}
-                classId={active.id}
-                enrollments={data.enrollments.filter(
-                  (row) => row.class_id === active.id,
-                )}
-              />
-              <JoinRequestReview
-                key={`review-${active.id}`}
-                gateway={gateway}
-                userId={userId}
-                requests={data.requests.filter(
-                  (row) =>
-                    row.class_id === active.id && row.state === "pending",
-                )}
-                enrollments={data.enrollments.filter(
-                  (row) => row.class_id === active.id,
-                )}
-              />
-              <InvitePanel
-                key={`invite-${active.id}`}
-                gateway={gateway}
-                userId={userId}
-                classId={active.id}
-                invites={data.invites.filter(
-                  (row) => row.class_id === active.id,
-                )}
-              />
-            </>
-          ) : active.main_beadle_id === userId ? (
-            <p>
-              Management permission is disabled. Contact the technical operator
-              through your existing channel.
-            </p>
-          ) : (
-            <p>Your account is linked. Classmates' roster is private.</p>
-          )}
-          <AttendanceWorkspace
-            key={active.id}
-            userId={userId}
-            classId={active.id}
-            title={`${active.code} ${active.section} · ${active.title}`}
-            manager={isManager}
-          />
-        </section>
-      )}
-      {canCreate && <ClassCreateForm gateway={gateway} userId={userId} />}
-      <JoinClass gateway={gateway} userId={userId} />
-      <section className={panelStyle} aria-label="Your join requests">
-        <h3 className="font-semibold">Your join requests</h3>
-        {data.requests
-          .filter((row) => row.user_id === userId)
-          .map((row) => (
-            <p key={row.id}>
-              {row.roster_name}:{" "}
-              <strong>
-                {row.state === "approved"
-                  ? "Approved"
-                  : row.state === "denied"
-                    ? "Denied — contact your main beadle through the existing channel"
-                    : "Pending main-beadle review"}
-              </strong>
-            </p>
-          ))}
-        {!data.requests.some((row) => row.user_id === userId) && (
-          <p>No requests submitted.</p>
-        )}
+  if (!data) {
+    return query.isError ? (
+      <section className={panelStyle} role="alert">
+        <h1>Class access unavailable</h1>
+        <p>Check your connection and retry.</p>
+        <Button onClick={() => void query.refetch()}>Retry class access</Button>
       </section>
+    ) : <p role="status">Loading your classes...</p>;
+  }
+  const active = data.classes.filter(row => !row.archived_at);
+  const archived = data.classes.filter(row => row.archived_at);
+  const selected = classId ? data.classes.find(row => row.id === classId) : undefined;
+  const activeClass = selected ?? active.find(row => row.main_beadle_id === userId) ?? active[0];
+  const canCreate = data.canCreate && !active.some(row => row.main_beadle_id === userId);
+  const requests = data.requests.filter(row => row.user_id === userId);
+  const hasInvite = Boolean(readInviteIntent());
+
+  return (
+    <section className="grid min-w-0 gap-4 sm:gap-6" aria-label={view === "classes" ? "Your classes" : "Attendance workspace"}>
+      {query.isError && (
+        <p role="alert" className="beadle-card text-destructive">
+          Class refresh failed. Showing the last confirmed access. Reconnect and refresh before publishing.
+        </p>
+      )}
+      {classId && !selected ? (
+        <section className={panelStyle}>
+          <h1>{query.isFetching ? "Loading class..." : "Class unavailable"}</h1>
+          {!query.isFetching && <p>Choose a class you have access to or refresh the list.</p>}
+          <Button onClick={showClasses}>View classes</Button>
+        </section>
+      ) : view === "attendance" ? (
+        activeClass ? (
+          <>
+            <header className="beadle-card flex flex-wrap items-end justify-between gap-4">
+              <div className="min-w-0 space-y-1">
+                <p className="text-sm font-medium text-primary">
+                  {classRole(activeClass, userId, data.canCreate)}{activeClass.archived_at ? " · Archived" : ""}
+                </p>
+                <h1>{activeClass.title}</h1>
+                <p className="break-words text-sm text-muted-foreground">
+                  {activeClass.code} · {activeClass.section} · {activeClass.term}
+                </p>
+              </div>
+              {data.classes.length > 1 && (
+                <label className="w-full min-w-0 text-sm font-medium sm:w-64">
+                  Switch class
+                  <select className={inputStyle} value={activeClass.id} onChange={event => openAttendance(event.target.value)}>
+                    {active.map(row => (
+                      <option key={row.id} value={row.id}>{row.title} · {row.section} ({classRole(row, userId, data.canCreate)})</option>
+                    ))}
+                    {archived.length > 0 && (
+                      <optgroup label="Archived">
+                        {archived.map(row => <option key={row.id} value={row.id}>{row.title} · {row.section}</option>)}
+                      </optgroup>
+                    )}
+                  </select>
+                </label>
+              )}
+            </header>
+            <AttendanceWorkspace
+              key={activeClass.id}
+              userId={userId}
+              classId={activeClass.id}
+              title={activeClass.code + " " + activeClass.section + " · " + activeClass.title}
+              manager={data.canCreate && activeClass.main_beadle_id === userId}
+              readOnly={Boolean(activeClass.archived_at)}
+            />
+          </>
+        ) : (
+          <section className={panelStyle}>
+            <h1>Attendance</h1>
+            <p>{archived.length ? "Open an archived class to view past attendance." : "Join or create a class to view attendance."}</p>
+            <Button className="self-start" onClick={showClasses}>View classes</Button>
+          </section>
+        )
+      ) : selected ? (
+        <ClassManagement
+          key={selected.id}
+          {...{ gateway, userId, data, section, showClasses, openClass, openAttendance }}
+          selected={selected}
+        />
+      ) : (
+        <>
+          <header className="flex flex-wrap items-center justify-between gap-3">
+            <h1>Classes</h1>
+            <Button variant="outline" onClick={() => void query.refetch()} disabled={query.isFetching}>
+              {query.isFetching ? "Refreshing classes..." : "Refresh classes"}
+            </Button>
+          </header>
+          {active.length > 0 ? (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {active.map(row => (
+                <ClassCard key={row.id} {...{ row, userId, openClass, openAttendance }} canManage={data.canCreate} />
+              ))}
+            </div>
+          ) : <p className="beadle-card">No active classes yet.</p>}
+          {canCreate && (
+            <details className="beadle-disclosure" open={!active.length && !hasInvite}>
+              <summary>Create a class</summary>
+              <div className="p-3"><ClassDetailsForm {...{ gateway, userId }} onCreated={id => openClass(id, "roster")} /></div>
+            </details>
+          )}
+          <details className="beadle-disclosure" open={hasInvite || (!active.length && !canCreate)}>
+            <summary>Join a class</summary>
+            <div className="p-3"><JoinClass {...{ gateway, userId }} /></div>
+          </details>
+          {requests.length > 0 && (
+            <section className={panelStyle} aria-label="Your join requests">
+              <h2 className="text-lg font-semibold tracking-tight">Your join requests</h2>
+              {requests.map(row => (
+                <p key={row.id}>
+                  {row.roster_name}:{" "}
+                  <strong>{row.state === "approved"
+                    ? "Approved"
+                    : row.state === "denied"
+                      ? "Denied or closed — contact your main beadle"
+                      : "Pending main-beadle review"}</strong>
+                </p>
+              ))}
+            </section>
+          )}
+          {archived.length > 0 && (
+            <details className="beadle-disclosure">
+              <summary>Archived classes</summary>
+              <div className="grid gap-3 p-3 sm:grid-cols-2">
+                {archived.map(row => (
+                  <ClassCard key={row.id} {...{ row, userId, openClass, openAttendance }} canManage={data.canCreate} />
+                ))}
+              </div>
+            </details>
+          )}
+        </>
+      )}
     </section>
   );
 }
 
-function ClassCreateForm({
-  gateway,
-  userId,
-}: {
-  gateway: ClassesGateway;
-  userId: string;
-}) {
-  const action = useCommand(gateway, userId);
+function ClassCard({
+  row, userId, canManage, openClass, openAttendance,
+}: Pick<WorkspaceProps, "userId" | "openClass" | "openAttendance"> & { row: ClassRecord; canManage: boolean }) {
   return (
-    <form
-      className={panelStyle}
-      onSubmit={(event) => {
-        event.preventDefault();
-        const form = event.currentTarget;
-        const fields = new FormData(form);
-        void action
-          .run(
-            "create_class",
-            Object.fromEntries(
-              ["title", "code", "section", "term"].map((name) => [
-                name,
-                String(fields.get(name) ?? "").trim(),
-              ]),
-            ),
-          )
-          .then((result) => {
-            if (result) form.reset();
-          });
-      }}
-    >
-      <h3 className="text-xl font-semibold">Create your pilot class</h3>
-      <p>
-        Only explicitly permitted main beadles can create a class. The pilot
-        allows three classes total and one per main beadle.
-      </p>
-      {(
-        [
-          ["title", "Class title"],
-          ["code", "Subject code"],
-          ["section", "Section"],
-          ["term", "Term"],
-        ] as const
-      ).map(([name, label]) => (
-        <label key={name}>
-          {label}
-          <input
-            className={inputStyle}
-            name={name}
-            required
-            maxLength={name === "title" ? 120 : name === "term" ? 60 : 40}
-          />
-        </label>
-      ))}
-      <Button type="submit" disabled={action.busy}>
-        {action.busy ? "Waiting..." : "Create class"}
-      </Button>
-      <Feedback message={action.message} />
-    </form>
+    <article className={panelStyle}>
+      <div className="grid gap-1">
+        <p className="text-sm font-medium text-primary">{classRole(row, userId, canManage)}</p>
+        <h2 className="break-words text-lg font-semibold">{row.title}</h2>
+        <p className="text-sm text-muted-foreground">{row.code} · {row.section} · {row.term}</p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button variant="outline" onClick={() => openAttendance(row.id)}>
+          {row.archived_at ? "View history" : "Open attendance"}
+        </Button>
+        {row.main_beadle_id === userId && canManage && (
+          <Button variant="outline" onClick={() => openClass(row.id)}>
+            {row.archived_at ? "Class details" : "Manage class"}
+          </Button>
+        )}
+      </div>
+    </article>
+  );
+}
+
+function ClassManagement({
+  gateway, userId, data, selected, section, showClasses, openClass, openAttendance,
+}: Pick<WorkspaceProps, "userId" | "section" | "showClasses" | "openClass" | "openAttendance"> & {
+  gateway: ClassesGateway;
+  data: WorkspaceData;
+  selected: ClassRecord;
+}) {
+  const classId = selected.id;
+  const enrollments = data.enrollments.filter(row => row.class_id === classId);
+  const manager = data.canCreate && selected.main_beadle_id === userId;
+  const invites = data.invites.filter(row => row.class_id === classId);
+  const requests = data.requests.filter(row => row.class_id === classId && row.state === "pending");
+  return (
+    <>
+      <header className="beadle-card grid gap-3">
+        <Button variant="ghost" className="justify-self-start" onClick={showClasses}>Back to classes</Button>
+        <div>
+          <h1>{selected.title}</h1>
+          <p className="text-sm text-muted-foreground">
+            {selected.code} · {selected.section} · {selected.term}{selected.archived_at ? " · Archived" : ""}
+          </p>
+        </div>
+        <Button variant="outline" className="justify-self-start" onClick={() => openAttendance(classId)}>
+          {selected.archived_at ? "View history" : "Open attendance"}
+        </Button>
+      </header>
+      {manager && selected.archived_at && (
+        <section className={panelStyle}>
+          <h2 className="text-lg font-semibold">Archived roster</h2>
+          <RosterList enrollments={enrollments} />
+        </section>
+      )}
+      {manager && !selected.archived_at && (
+        <>
+          <nav aria-label="Class management" className="flex flex-wrap gap-2">
+            {([["details","Details"],["roster","Roster"],["access","Invitations and requests"]] as const)
+              .map(([target,label]) => (
+                <Button key={target} aria-current={section === target ? "page" : undefined}
+                  variant={section === target ? "default" : "outline"}
+                  onClick={() => openClass(classId, target)}>{label}</Button>
+              ))}
+          </nav>
+          {section === "details" && (
+            <>
+              <ClassDetailsForm {...{ gateway, userId }} current={selected} />
+              <AttendanceSettings {...{ classId,userId }} section="contact" />
+              <ArchiveClass key={selected.revision} {...{ gateway, userId, selected, showClasses }} />
+            </>
+          )}
+          {section === "roster" && (
+            <>
+              <RosterEditor {...{ gateway,userId,classId,enrollments }} rosterRevision={selected.roster_revision} />
+              <AttendanceSettings {...{ classId,userId }} section="dates" />
+            </>
+          )}
+          {section === "access" && (
+            <>
+              <JoinRequestReview {...{ gateway,userId,requests }} enrollments={enrollments.filter(row => currentEnrollment(row, localToday()))} />
+              <InvitePanel {...{ gateway,userId,classId,invites }} />
+            </>
+          )}
+        </>
+      )}
+    </>
   );
 }
 
@@ -347,49 +312,81 @@ function RosterEditor({
   userId,
   classId,
   enrollments,
+  rosterRevision,
 }: {
   gateway: ClassesGateway;
   userId: string;
   classId: string;
   enrollments: Enrollment[];
+  rosterRevision: number;
 }) {
   const [text, setText] = useState("");
+  const [acknowledged, setAcknowledged] = useState(false);
   const [reviewed, setReviewed] = useState(false);
   const [error, setError] = useState("");
-  const action = useCommand(gateway, userId);
+  const action = useClassCommand(gateway, userId);
   const review = reviewRoster(text);
+  const today = localToday();
+  const current = enrollments.filter(row => currentEnrollment(row, today));
+  const past = enrollments.filter(row => !currentEnrollment(row, today));
   return (
     <section className={panelStyle}>
-      <h4 className="font-semibold">Roster names</h4>
+      <h2 className="text-lg font-semibold tracking-tight">Roster names</h2>
       <p>
         Enrollment IDs stay stable without registration. No school IDs or app
         account are required. Use one name per line.
       </p>
-      <ul className="flex flex-col gap-2">
-        {enrollments.map((row) => (
-          <li key={row.id} className="break-words">
-            {row.roster_name}{" "}
-            <span className="text-sm text-muted-foreground">
-              —{" "}
-              {row.linked_user_id ? "Account linked" : "Not registered/linked"}{" "}
-              · Enrollment {row.id}
-            </span>
-          </li>
-        ))}
-      </ul>
+      <RosterEntryActions {...{ gateway, userId, classId, enrollments, rosterRevision }} />
+      <details className="beadle-disclosure">
+        <summary>Roster ({current.length})</summary>
+        <div className="px-4 py-2"><RosterList enrollments={current} /></div>
+      </details>
+      {past.length > 0 && (
+        <details className="beadle-disclosure">
+          <summary>Past enrollments ({past.length})</summary>
+          <div className="px-4 py-2"><RosterList enrollments={past} /></div>
+        </details>
+      )}
       <form
         className="flex flex-col gap-3"
         onSubmit={(event) => {
           event.preventDefault();
+          if (!acknowledged) return;
           setError(review.error ?? "");
           if (!review.error) setReviewed(true);
         }}
       >
+        <div className="flex flex-col gap-2 rounded-md border border-border p-3">
+          <h5 className="font-semibold">Before adding names</h5>
+          <p>
+            Use invented names in this preview. Before using real records,
+            confirm you may store them here and give classmates the privacy
+            notice, including anyone who will not sign in. Keep roster and
+            invitation details private. Correct errors and report disclosures.
+          </p>
+          <a href="/help#privacy" className="underline" onClick={(event) => {
+            if (!allowAttendanceNavigation()) event.preventDefault();
+          }}>
+            Read the privacy and data-use notice
+          </a>
+          <label className="flex min-h-11 items-center gap-2">
+            <input
+              type="checkbox"
+              checked={acknowledged}
+              onChange={(event) => {
+                setAcknowledged(event.target.checked);
+                setReviewed(false);
+              }}
+            />
+            I have read and will follow the roster rules.
+          </label>
+        </div>
         <label>
           Add or paste synthetic roster names
           <textarea
             className={inputStyle}
             rows={5}
+            disabled={!acknowledged}
             value={text}
             onChange={(event) => {
               setText(event.target.value);
@@ -399,7 +396,7 @@ function RosterEditor({
             maxLength={12100}
           />
         </label>
-        <Button type="submit" variant="outline" disabled={action.busy}>
+        <Button type="submit" variant="outline" disabled={action.busy || !acknowledged}>
           Review names
         </Button>
       </form>
@@ -421,8 +418,9 @@ function RosterEditor({
             </p>
           )}
           <Button
-            disabled={action.busy}
+            disabled={action.busy || !acknowledged}
             onClick={() => {
+              if (!acknowledged) return;
               void action
                 .run("add_roster", { class_id: classId, names: review.names })
                 .then((result) => {
@@ -451,7 +449,7 @@ function JoinClass({
 }) {
   const [token, setToken] = useState(() => readInviteIntent() ?? "");
   const [name, setName] = useState("");
-  const action = useCommand(gateway, userId);
+  const action = useClassCommand(gateway, userId);
   return (
     <form
       className={panelStyle}
@@ -471,7 +469,7 @@ function JoinClass({
           });
       }}
     >
-      <h3 className="text-xl font-semibold">Request class access</h3>
+      <h2 className="text-xl font-semibold tracking-tight">Request class access</h2>
       <p>
         Submit the name on your roster. Your main beadle verifies who you are
         and selects your enrollment. A Google display name alone does not
@@ -522,7 +520,7 @@ function JoinRequestReview({
 }) {
   return (
     <section className={panelStyle}>
-      <h4 className="font-semibold">Review join requests</h4>
+      <h2 className="text-lg font-semibold tracking-tight">Review join requests</h2>
       <p>
         Confirm the person's identity through your existing class process. Names
         may repeat. Select the correct stable enrollment explicitly.
@@ -556,7 +554,7 @@ function RequestReview({
 }) {
   const [enrollment, setEnrollment] = useState("");
   const [confirmed, setConfirmed] = useState(false);
-  const action = useCommand(gateway, userId);
+  const action = useClassCommand(gateway, userId);
   const review = (decision: "approved" | "denied") =>
     action.run("review_join", {
       request_id: request.id,
@@ -643,14 +641,14 @@ function InvitePanel({
   classId: string;
   invites: Invite[];
 }) {
-  const action = useCommand(gateway, userId);
+  const action = useClassCommand(gateway, userId);
   const [hours, setHours] = useState("24");
   const [link, setLink] = useState("");
   const [copyMessage, setCopyMessage] = useState("");
   const pendingToken = useRef<string | null>(null);
   return (
     <section className={panelStyle}>
-      <h4 className="font-semibold">Private join invitations</h4>
+      <h2 className="text-lg font-semibold tracking-tight">Private join invitations</h2>
       <p>
         A link permits an access request only. Share it privately; it never
         grants automatic access or exposes the roster.

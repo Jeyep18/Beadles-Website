@@ -4,9 +4,11 @@ import { Button } from "@/components/ui/button";
 import {
   AttendanceContext,
   type Action,
+  type CommandResult,
   type AttendanceGateway,
 } from "./gateway";
 import { AttendanceEditor } from "./editor";
+import { AttendanceTotals, MarkBadge } from "./mark-display";
 import { useAttendanceCommand } from "./use-command";
 import { allowAttendanceNavigation } from "./navigation";
 import {
@@ -19,44 +21,32 @@ import {
   type Draft,
 } from "./model";
 
-const inputStyle =
-  "min-h-11 w-full rounded-md border border-input bg-background p-3";
+const inputStyle = "beadle-field";
 export function AttendanceWorkspace({
   userId,
   classId,
   title,
   manager,
+  readOnly = false,
 }: {
   userId: string;
   classId: string;
   title: string;
   manager: boolean;
+  readOnly?: boolean;
 }) {
   const gateway = useContext(AttendanceContext);
   return gateway ? (
     <Workspace
       key={`${userId}/${classId}/${manager}`}
-      {...{ gateway, userId, classId, title, manager }}
+      {...{ gateway, userId, classId, title, manager, readOnly }}
     />
   ) : (
     <p>Attendance service unavailable.</p>
   );
 }
-function Workspace({
-  gateway,
-  userId,
-  classId,
-  title,
-  manager,
-}: {
-  gateway: AttendanceGateway;
-  userId: string;
-  classId: string;
-  title: string;
-  manager: boolean;
-}) {
-  const [selected, setSelected] = useState("");
-  const query = useQuery({
+function useAttendanceData(gateway: AttendanceGateway, userId: string, classId: string) {
+  return useQuery({
     queryKey: ["attendance", userId, classId],
     queryFn: () => gateway.load(classId),
     retry: false,
@@ -65,197 +55,152 @@ function Workspace({
     refetchOnReconnect: "always",
     refetchOnWindowFocus: "always",
   });
+}
+
+function Workspace({
+  gateway,
+  userId,
+  classId,
+  title,
+  manager,
+  readOnly,
+}: {
+  gateway: AttendanceGateway;
+  userId: string;
+  classId: string;
+  title: string;
+  manager: boolean;
+  readOnly: boolean;
+}) {
+  const [selected, setSelected] = useState("");
+  const query = useAttendanceData(gateway, userId, classId);
   if (!query.data)
     return (
-      <section aria-label="Class attendance">
-        <h3>Attendance</h3>
+      <section className="beadle-card grid gap-3" aria-label="Class attendance">
+        <h2 className="text-xl font-semibold">{manager ? "Attendance" : "My attendance"}</h2>
         <p role="status">
           {query.isError
             ? "Attendance unavailable. No attendance action has been confirmed."
             : "Loading attendance..."}
         </p>
-        <Button onClick={() => void query.refetch()}>Refresh attendance</Button>
+        <Button className="justify-self-start" variant="outline" onClick={() => void query.refetch()}>Refresh attendance</Button>
       </section>
     );
   const data = query.data;
   const meeting =
-    data.sessions.find((row) => row.id === selected) ?? data.sessions[0];
+    data.sessions.find((row) => row.id === selected) ??
+    (manager && !readOnly ? data.sessions.find(row =>
+      row.state === "draft" && data.drafts.some(draft => draft.session_id === row.id && !draft.retired_at),
+    ) : undefined) ??
+    data.sessions[0];
   // Pin the first loaded meeting. Polling must never move a dirty editor to a
   // newly created meeting from another tab. This render adjustment precedes children.
   if (!selected && meeting) setSelected(meeting.id);
   const draft = data.drafts.find((row) => row.session_id === meeting?.id);
   return (
-    <section className="flex flex-col gap-4" aria-label="Class attendance">
-      <h3 className="text-xl font-semibold">Attendance</h3>
-      <p role="status">
-        {query.isError
-          ? "Connection error. Showing the last confirmed read."
-          : `Last checked at ${localTime(new Date(query.dataUpdatedAt).toISOString())} Asia/Manila`}
-      </p>
-      <Button onClick={() => void query.refetch()}>Refresh attendance</Button>
+    <section className="beadle-card flex flex-col gap-4" aria-label="Class attendance">
+      <header className="grid gap-1">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-2xl font-semibold tracking-tight">
+            {manager ? "Attendance" : "My attendance"}
+          </h2>
+          <div className="flex flex-wrap items-center gap-2">
+            {manager && !readOnly && draft && !draft.retired_at && meeting?.state === "draft" && (
+              <Button onClick={() => document.getElementById("attendance-editor")?.focus()}>
+                Resume draft
+              </Button>
+            )}
+            <Button variant="ghost" aria-label="Refresh attendance" onClick={() => void query.refetch()}>
+              Refresh
+            </Button>
+          </div>
+        </div>
+        <p className="text-sm text-muted-foreground" role="status">
+          {query.isError
+            ? "Connection error. Showing the last confirmed read."
+            : `Last checked at ${localTime(new Date(query.dataUpdatedAt).toISOString())} Asia/Manila`}
+        </p>
+      </header>
       {manager && (
         <>
-          <CommandForm
-            {...{ gateway, userId, classId }}
-            action="create_session"
-            title="Create meeting"
-            fields={
-              <>
-                <label>
-                  Class-local date, Asia/Manila
-                  <input
-                    className={inputStyle}
-                    name="local_date"
-                    type="date"
-                    defaultValue={localToday()}
-                    required
-                  />
-                </label>
-                <label>
-                  Scheduled start time
-                  <input
-                    className={inputStyle}
-                    name="scheduled_time"
-                    type="time"
-                    required
-                  />
-                </label>
-                <label>
-                  Duration in minutes
-                  <input
-                    className={inputStyle}
-                    name="duration_minutes"
-                    type="number"
-                    min="1"
-                    max="720"
-                    defaultValue="90"
-                    required
-                  />
-                </label>
-              </>
-            }
-            input={(form) => ({
-              local_date: form.get("local_date"),
-              scheduled_time: form.get("scheduled_time"),
-              duration_minutes: Number(form.get("duration_minutes")),
-            })}
-          />
-          <details>
-            <summary className="min-h-11 cursor-pointer">
-              Approved issue contact and roster eligibility
-            </summary>
-            <p>
-              Roster names should be entered surname first for the attendance
-              list. Eligibility dates describe class enrollment, independently
-              of app signup. Changes affect unpublished drafts; published
-              snapshots stay fixed.
-            </p>
-            <CommandForm
-              key={`contact-${data.contact?.revision}`}
-              {...{ gateway, userId, classId }}
-              action="set_contact"
-              title="Save approved contact"
-              fields={
-                <>
-                  <label>
-                    Existing contact channel and value
-                    <textarea
-                      className={inputStyle}
-                      name="contact"
-                      maxLength={500}
-                      defaultValue={data.contact?.contact ?? ""}
-                      required
-                    />
-                  </label>
-                  <label className="flex min-h-11 items-center gap-3">
-                    <input type="checkbox" name="approved" required />I approve
-                    sharing this contact with active class members.
-                  </label>
-                </>
-              }
-              input={(form) => ({
-                contact: form.get("contact"),
-                approved: form.get("approved") === "on",
-                revision: data.contact?.revision ?? 0,
-              })}
-            />
-            <CommandForm
-              {...{ gateway, userId, classId }}
-              action="set_eligibility"
-              title="Update enrollment dates"
-              fields={
-                <>
-                  <label>
-                    Enrollment
-                    <select
-                      className={inputStyle}
-                      name="enrollment_id"
-                      required
-                    >
-                      {data.enrollments.map((row) => (
-                        <option key={row.id} value={row.id}>
-                          {row.roster_name} ({row.eligible_from} to{" "}
-                          {row.eligible_until ?? "ongoing"})
-                        </option>
-                      ))}
-                    </select>
-                  </label>
-                  <label>
-                    Eligible from
-                    <input
-                      className={inputStyle}
-                      type="date"
-                      name="eligible_from"
-                      required
-                    />
-                  </label>
-                  <label>
-                    Eligible through, leave blank if ongoing
-                    <input
-                      className={inputStyle}
-                      type="date"
-                      name="eligible_until"
-                    />
-                  </label>
-                  <label>
-                    Reason
-                    <input
-                      className={inputStyle}
-                      name="reason"
-                      maxLength={500}
-                      required
-                    />
-                  </label>
-                </>
-              }
-              input={(form) => ({
-                enrollment_id: form.get("enrollment_id"),
-                eligible_from: form.get("eligible_from"),
-                eligible_until: form.get("eligible_until") || null,
-                reason: form.get("reason"),
-                roster_revision: data.rosterRevision,
-              })}
-            />
-          </details>
+          {!readOnly && (
+            <details className="beadle-disclosure" open={!meeting}>
+              <summary>{meeting ? "Create a meeting" : "New meeting"}</summary>
+              <div className="p-3 sm:p-4">
+                <CommandForm
+                  {...{ gateway, userId, classId }}
+                  action="create_session"
+                  title="Create meeting"
+                  onConfirmed={({ id }) => {
+                    if (allowAttendanceNavigation()) setSelected(id);
+                  }}
+                  fields={
+                    <>
+                      <label>
+                        Class-local date, Asia/Manila
+                        <input
+                          className={inputStyle}
+                          name="local_date"
+                          type="date"
+                          defaultValue={localToday()}
+                          required
+                        />
+                      </label>
+                      <label>
+                        Scheduled start time
+                        <input
+                          className={inputStyle}
+                          name="scheduled_time"
+                          type="time"
+                          required
+                        />
+                      </label>
+                      <label>
+                        Duration in minutes
+                        <input
+                          className={inputStyle}
+                          name="duration_minutes"
+                          type="number"
+                          min="1"
+                          max="720"
+                          defaultValue="90"
+                          required
+                        />
+                      </label>
+                    </>
+                  }
+                  input={(form) => ({
+                    local_date: form.get("local_date"),
+                    scheduled_time: form.get("scheduled_time"),
+                    duration_minutes: Number(form.get("duration_minutes")),
+                  })}
+                />
+              </div>
+            </details>
+          )}
           {data.sessions.length > 0 && (
-            <label>
-              Choose meeting
-              <select
-                className={inputStyle}
-                value={meeting?.id ?? ""}
-                onChange={(event) => {
-                  if (allowAttendanceNavigation())
-                    setSelected(event.target.value);
-                }}
-              >
-                {data.sessions.map((row) => (
-                  <option key={row.id} value={row.id}>
-                    {row.local_date} {row.scheduled_time} · {row.state} ·
-                    revision {row.revision}
-                  </option>
-                ))}
-              </select>
-            </label>
+            <section
+              className="grid gap-2 rounded-xl bg-muted p-3 sm:p-4"
+              aria-label="Meeting selection"
+            >
+              <label className="text-sm font-medium">
+                Choose meeting
+                <select
+                  className={inputStyle}
+                  value={meeting?.id ?? ""}
+                  onChange={(event) => {
+                    if (allowAttendanceNavigation())
+                      setSelected(event.target.value);
+                  }}
+                >
+                  {data.sessions.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.local_date} · {row.scheduled_time.slice(0, 5)} · {row.state}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            </section>
           )}
           {meeting && (
             <section
@@ -263,10 +208,14 @@ function Workspace({
               className="flex flex-col gap-4"
               aria-label="Selected meeting"
             >
-              <h4>
-                {meeting.local_date} · {meeting.scheduled_time} Asia/Manila ·{" "}
-                {meeting.duration_minutes} minutes
-              </h4>
+              <header className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 border-b border-border pb-3">
+                <h3 className="font-semibold tabular-nums">
+                  {meeting.local_date} · {meeting.scheduled_time.slice(0, 5)} Asia/Manila
+                </h3>
+                <span className="text-sm text-muted-foreground">
+                  {meeting.duration_minutes} minutes
+                </span>
+              </header>
               <SessionDraftEditor
                 {...{ gateway, userId, meeting }}
                 draft={draft ?? null}
@@ -275,99 +224,109 @@ function Workspace({
               {meeting.state === "published" && (
                 <PublishedMeeting {...{ data, meeting }} />
               )}
-              {meeting.state === "published" && (
-                <CommandForm
-                  key={`correction-${meeting.id}-${meeting.revision}`}
-                  {...{ gateway, userId, classId }}
-                  action="correct"
-                  title="Confirm published correction"
-                  fields={
-                    <>
-                      <p>
-                        Published changes retain before/after marks, your
-                        account, server time and reason.
-                      </p>
-                      <label>
-                        Published enrollment
-                        <select
-                          className={inputStyle}
-                          name="enrollment_id"
-                          required
-                        >
-                          {data.snapshots
-                            .filter((row) => row.session_id === meeting.id)
-                            .map((row) => (
-                              <option
-                                key={row.enrollment_id}
-                                value={row.enrollment_id}
-                              >
-                                {row.roster_name}
-                              </option>
-                            ))}
-                        </select>
-                      </label>
-                      <label>
-                        Corrected mark
-                        <select className={inputStyle} name="mark">
-                          <option value="P">Present</option>
-                          <option value="A">Absent</option>
-                          <option value="L">Late</option>
-                        </select>
-                      </label>
-                      <label>
-                        Correction reason
-                        <input
-                          className={inputStyle}
-                          name="reason"
-                          maxLength={500}
-                          required
-                        />
-                      </label>
-                      <label className="min-h-11 flex items-center gap-3">
-                        <input type="checkbox" required />I reviewed this
-                        published correction.
-                      </label>
-                    </>
-                  }
-                  input={(form) => ({
-                    session_id: meeting.id,
-                    revision: meeting.revision,
-                    enrollment_id: form.get("enrollment_id"),
-                    mark: form.get("mark"),
-                    reason: form.get("reason"),
-                  })}
-                />
+              {!readOnly && meeting.state === "published" && (
+                <details className="beadle-disclosure">
+                  <summary>Correct published attendance</summary>
+                  <div className="p-3 sm:p-4">
+                    <CommandForm
+                      key={`correction-${meeting.id}-${meeting.revision}`}
+                      {...{ gateway, userId, classId }}
+                      action="correct"
+                      title="Confirm published correction"
+                      fields={
+                        <>
+                          <p>
+                            Published changes retain before/after marks, your
+                            account, server time and reason.
+                          </p>
+                          <label>
+                            Published enrollment
+                            <select
+                              className={inputStyle}
+                              name="enrollment_id"
+                              required
+                            >
+                              {data.snapshots
+                                .filter((row) => row.session_id === meeting.id)
+                                .map((row) => (
+                                  <option
+                                    key={row.enrollment_id}
+                                    value={row.enrollment_id}
+                                  >
+                                    {row.roster_name}
+                                  </option>
+                                ))}
+                            </select>
+                          </label>
+                          <label>
+                            Corrected mark
+                            <select className={inputStyle} name="mark">
+                              <option value="P">Present</option>
+                              <option value="A">Absent</option>
+                              <option value="L">Late</option>
+                            </select>
+                          </label>
+                          <label>
+                            Correction reason
+                            <input
+                              className={inputStyle}
+                              name="reason"
+                              maxLength={500}
+                              required
+                            />
+                          </label>
+                          <label className="min-h-11 flex items-center gap-3">
+                            <input type="checkbox" required />I reviewed this
+                            published correction.
+                          </label>
+                        </>
+                      }
+                      input={(form) => ({
+                        session_id: meeting.id,
+                        revision: meeting.revision,
+                        enrollment_id: form.get("enrollment_id"),
+                        mark: form.get("mark"),
+                        reason: form.get("reason"),
+                      })}
+                    />
+                  </div>
+                </details>
               )}
-              {meeting.state !== "cancelled" && (
-                <CommandForm
-                  key={`cancel-${meeting.revision}`}
-                  {...{ gateway, userId, classId }}
-                  action="cancel"
-                  title="Confirm cancellation"
-                  fields={
-                    <>
-                      <label>
-                        Cancellation reason
-                        <input
-                          className={inputStyle}
-                          name="reason"
-                          maxLength={500}
-                          required
-                        />
-                      </label>
-                      <label className="min-h-11 flex items-center gap-3">
-                        <input type="checkbox" required />
-                        Cancel this meeting. Its marks will be excluded from
-                        student totals.
-                      </label>
-                    </>
-                  }
-                  input={(form) => ({
-                    session_id: meeting.id,
-                    revision: meeting.revision,
-                    reason: form.get("reason"),
-                  })}
-                />
+              {!readOnly && meeting.state !== "cancelled" && (
+                <details className="beadle-disclosure">
+                  <summary>Cancel meeting</summary>
+                  <div className="p-3 sm:p-4">
+                    <CommandForm
+                      key={`cancel-${meeting.revision}`}
+                      {...{ gateway, userId, classId }}
+                      action="cancel"
+                      title="Confirm cancellation"
+                      fields={
+                        <>
+                          <label>
+                            Cancellation reason
+                            <input
+                              className={inputStyle}
+                              name="reason"
+                              maxLength={500}
+                              required
+                            />
+                          </label>
+                          <label className="min-h-11 flex items-center gap-3">
+                            <input type="checkbox" required />
+                            Cancel this meeting. Its marks will be excluded from
+                            student totals.
+                          </label>
+                        </>
+                      }
+                      input={(form) => ({
+                        session_id: meeting.id,
+                        revision: meeting.revision,
+                        reason: form.get("reason"),
+                      })}
+                    />
+                  </div>
+                </details>
               )}
               {meeting.state === "cancelled" && (
                 <p>
@@ -379,10 +338,125 @@ function Workspace({
           )}
         </>
       )}
+      {readOnly && manager && !meeting && <p>No attendance was published for this class.</p>}
       {!manager && <StudentHistory {...{ data, title }} />}
     </section>
   );
 }
+type SettingsProps = {
+  userId: string;
+  classId: string;
+  section: "contact" | "dates";
+};
+
+export function AttendanceSettings(props: SettingsProps) {
+  const gateway = useContext(AttendanceContext);
+  return gateway && <ManagerAttendanceSettings gateway={gateway} {...props} />;
+}
+
+function ManagerAttendanceSettings({
+  gateway, userId, classId, section,
+}: SettingsProps & { gateway: AttendanceGateway }) {
+  const query = useAttendanceData(gateway, userId, classId);
+  const data = query.data;
+  if (!data) {
+    return <p role="status">{query.isError ? "Attendance settings are unavailable." : "Loading attendance settings..."}</p>;
+  }
+  return (
+    <section className="beadle-card">
+      {section === "contact" ? (
+        <CommandForm
+          key={`contact-${data.contact?.revision}`}
+          {...{ gateway, userId, classId }}
+          action="set_contact"
+          title="Save approved contact"
+          fields={
+            <>
+              <label>
+                Existing contact channel and value
+                <textarea
+                  className={inputStyle}
+                  name="contact"
+                  maxLength={500}
+                  defaultValue={data.contact?.contact ?? ""}
+                  required
+                />
+              </label>
+              <label className="flex min-h-11 items-center gap-3">
+                <input type="checkbox" name="approved" required />I approve
+                sharing this contact with active class members.
+              </label>
+            </>
+          }
+          input={(form) => ({
+            contact: form.get("contact"),
+            approved: form.get("approved") === "on",
+            revision: data.contact?.revision ?? 0,
+          })}
+        />
+      ) : (
+        <CommandForm
+          {...{ gateway, userId, classId }}
+          action="set_eligibility"
+          rosterRevision={data.rosterRevision}
+          title="Update enrollment dates"
+          fields={
+            <>
+              <label>
+                Enrollment
+                <select
+                  className={inputStyle}
+                  name="enrollment_id"
+                  required
+                >
+                  {data.enrollments.map((row) => (
+                    <option key={row.id} value={row.id}>
+                      {row.roster_name} ({row.eligible_from} to{" "}
+                      {row.eligible_until ?? "ongoing"})
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Eligible from
+                <input
+                  className={inputStyle}
+                  type="date"
+                  name="eligible_from"
+                  required
+                />
+              </label>
+              <label>
+                Eligible through, leave blank if ongoing
+                <input
+                  className={inputStyle}
+                  type="date"
+                  name="eligible_until"
+                />
+              </label>
+              <label>
+                Reason
+                <input
+                  className={inputStyle}
+                  name="reason"
+                  maxLength={500}
+                  required
+                />
+              </label>
+            </>
+          }
+          input={(form) => ({
+            enrollment_id: form.get("enrollment_id"),
+            eligible_from: form.get("eligible_from"),
+            eligible_until: form.get("eligible_until") || null,
+            reason: form.get("reason"),
+          })}
+        />
+      )}
+    </section>
+  );
+}
+
 // Keep an opened draft mounted if another device publishes/cancels it. Its local
 // marks remain available for comparison until the user explicitly dismisses it.
 function SessionDraftEditor({
@@ -422,6 +496,8 @@ function CommandForm({
   title,
   fields,
   input,
+  onConfirmed,
+  rosterRevision,
 }: {
   gateway: AttendanceGateway;
   userId: string;
@@ -430,43 +506,67 @@ function CommandForm({
   title: string;
   fields: React.ReactNode;
   input: (form: FormData) => Record<string, unknown>;
+  onConfirmed?: (result: CommandResult) => void;
+  rosterRevision?: number;
 }) {
   const cmd = useAttendanceCommand(gateway);
   const cache = useQueryClient();
   const [saved, setSaved] = useState(false);
+  const [editRevision, setEditRevision] = useState<number>();
+  const revisionChanged = editRevision !== undefined && editRevision !== rosterRevision;
   async function run(values: Record<string, unknown>) {
     const result = await cmd.run(action, values);
     if (result) {
       setSaved(true);
-      void cache.invalidateQueries({
+      await cache.invalidateQueries({
         queryKey: ["attendance", userId, classId],
       });
+      setEditRevision(undefined);
+      onConfirmed?.(result);
+      if (action === "set_eligibility") void cache.invalidateQueries({ queryKey: ["classes", userId] });
     }
   }
   return (
     <form
-      className="flex flex-col gap-3 border border-border rounded-md p-3"
+      className="grid min-w-0 gap-3"
       aria-label={title}
-      onChange={() => setSaved(false)}
+      onChange={() => {
+        setSaved(false);
+        setEditRevision(revision => revision ?? rosterRevision);
+      }}
+      onReset={() => setEditRevision(undefined)}
       onSubmit={(event) => {
         event.preventDefault();
+        if (revisionChanged) return;
         setSaved(false);
         void run({
           class_id: classId,
+          ...(rosterRevision !== undefined && { roster_revision: editRevision ?? rosterRevision }),
           ...input(new FormData(event.currentTarget)),
         });
       }}
     >
-      <h4>{title}</h4>
+      {action !== "create_session" && <h3 className="text-lg font-semibold tracking-tight">{title}</h3>}
       <fieldset
         disabled={cmd.busy || cmd.uncertain}
-        className="flex min-w-0 flex-col gap-3"
+        className={action === "create_session" ? "grid min-w-0 grid-cols-[repeat(auto-fit,minmax(min(100%,8rem),1fr))] items-end gap-3" : "grid min-w-0 gap-3"}
       >
         {fields}
       </fieldset>
-      <Button type="submit" disabled={!cmd.online || cmd.busy || cmd.uncertain}>
+      <Button
+        type="submit"
+        variant={action === "cancel" ? "destructive" : action === "create_session" ? "default" : "outline"}
+        className="justify-self-start"
+        disabled={!cmd.online || cmd.busy || cmd.uncertain || revisionChanged}
+      >
         {cmd.busy ? "Saving" : title}
       </Button>
+      {revisionChanged && (
+        <div className="grid gap-2">
+          <p role="status">The roster changed while you were editing.</p>
+          <Button type="reset" variant="outline" className="justify-self-start">Reset enrollment dates</Button>
+        </div>
+      )}
       {saved && <p role="status">Saved. Server confirmed.</p>}
       {!cmd.online && <p role="status">Disconnected. Connect before saving.</p>}
       {cmd.error && <p role="alert">{cmd.error.message}</p>}
@@ -495,21 +595,24 @@ function PublishedMeeting({
     Object.fromEntries(records.map((row) => [row.enrollment_id, row.mark])),
   );
   return (
-    <section aria-label="Published attendance">
-      <p role="status">Published · revision {meeting.revision}</p>
-      <p>
-        Present {counts.P} · Absent {counts.A} · Late {counts.L}
-      </p>
-      {data.snapshots
-        .filter((row) => row.session_id === meeting.id)
-        .map((row) => (
-          <p key={row.enrollment_id}>
-            {row.roster_name}:{" "}
-            {records.find(
-              (record) => record.enrollment_id === row.enrollment_id,
-            )?.mark ?? "Unknown"}
-          </p>
-        ))}
+    <section className="grid gap-3" aria-label="Published attendance">
+      <p className="font-medium text-primary" role="status">Published · revision {meeting.revision}</p>
+      <AttendanceTotals counts={counts} />
+      <details className="beadle-disclosure">
+        <summary>Published roster</summary>
+        <ul className="divide-y divide-border px-4">
+          {data.snapshots
+            .filter((row) => row.session_id === meeting.id)
+            .map((row) => (
+              <li key={row.enrollment_id} className="flex flex-wrap items-center justify-between gap-2 py-2">
+                <span className="min-w-0 break-words">{row.roster_name}</span>
+                <MarkBadge mark={
+                  records.find((record) => record.enrollment_id === row.enrollment_id)?.mark ?? "Unknown"
+                } />
+              </li>
+            ))}
+        </ul>
+      </details>
       <CorrectionHistory
         corrections={data.corrections.filter(
           (row) => row.session_id === meeting.id,
@@ -546,11 +649,10 @@ export function StudentHistory({
   title: string;
 }) {
   const now = Date.parse(data.serverTime);
-  const held = data.sessions.filter(
-    (row) =>
-      row.state === "published" &&
-      new Date(row.scheduled_start).getTime() <= now,
+  const history = data.sessions.filter(
+    (row) => row.state !== "draft" && new Date(row.scheduled_start).getTime() <= now,
   );
+  const held = history.filter((row) => row.state === "published");
   const counts = totals(
     Object.fromEntries(
       data.records
@@ -563,51 +665,51 @@ export function StudentHistory({
       className="flex flex-col gap-4"
       aria-label="Your published attendance history"
     >
-      <h4>Your published attendance history</h4>
-      <p>
-        Present {counts.P} · Absent {counts.A} · Late {counts.L}. Missing rows
-        are Unknown. Drafts, future and cancelled meetings do not count as
-        absences. AF policy awaiting confirmation.
-      </p>
-      {data.sessions.length === 0 && (
-        <p>No published attendance available for your linked enrollment.</p>
+      <AttendanceTotals counts={counts} />
+      <div className="grid gap-1">
+        <h3 className="text-lg font-semibold tracking-tight">Published history</h3>
+        <p className="text-sm text-muted-foreground">
+          Only published marks count. Missing marks show as Unknown. AF policy awaiting confirmation.
+        </p>
+      </div>
+      {history.length === 0 && (
+        <p className="rounded-lg bg-muted p-4">No published attendance yet.</p>
       )}
-      {data.sessions
-        .filter(
-          (row) =>
-            row.state !== "draft" &&
-            new Date(row.scheduled_start).getTime() <= now,
-        )
-        .map((meeting) => {
-          const mark =
-            meeting.state === "cancelled"
-              ? "Cancelled"
-              : (data.records.find((row) => row.session_id === meeting.id)
-                  ?.mark ?? "Unknown");
-          return (
-            <article
-              key={meeting.id}
-              className="border border-border p-3 rounded-md flex flex-col gap-2"
-            >
-              <p>
-                {meeting.local_date} {meeting.scheduled_time} Asia/Manila ·{" "}
-                {mark} · revision {meeting.revision}
-              </p>
-              {meeting.state === "cancelled" && (
-                <p>{meeting.cancellation_reason}</p>
+      {history.map((meeting) => {
+        const mark =
+          meeting.state === "cancelled"
+            ? "Cancelled"
+            : (data.records.find((row) => row.session_id === meeting.id)
+                ?.mark ?? "Unknown");
+        return (
+          <article
+            key={meeting.id}
+            className="grid min-w-0 gap-3 rounded-xl border border-border p-3 sm:p-4"
+          >
+            <header className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <h4 className="font-medium tabular-nums">{meeting.local_date}</h4>
+                <p className="text-sm text-muted-foreground">
+                  {meeting.scheduled_time.slice(0, 5)} Asia/Manila · Revision {meeting.revision}
+                </p>
+              </div>
+              <MarkBadge mark={mark} />
+            </header>
+            {meeting.state === "cancelled" && (
+              <p>{meeting.cancellation_reason}</p>
+            )}
+            <CorrectionHistory
+              corrections={data.corrections.filter(
+                (row) => row.session_id === meeting.id,
               )}
-              <CorrectionHistory
-                corrections={data.corrections.filter(
-                  (row) => row.session_id === meeting.id,
-                )}
-              />
-              <IssueContact
-                contact={data.contact}
-                details={issueDetails(title, meeting, mark)}
-              />
-            </article>
-          );
-        })}
+            />
+            <IssueContact
+              contact={data.contact}
+              details={issueDetails(title, meeting, mark)}
+            />
+          </article>
+        );
+      })}
     </section>
   );
 }
@@ -622,17 +724,16 @@ export function IssueContact({
   const [message, setMessage] = useState("");
   return (
     <div>
-      <Button onClick={() => setOpen(!open)}>Report an attendance issue</Button>
+      <Button variant="outline" aria-expanded={open} onClick={() => setOpen(!open)}>Report an attendance issue</Button>
       {open && (
-        <div className="flex flex-col gap-3">
-          <p>
+        <div className="mt-3 flex flex-col gap-3 rounded-lg bg-muted p-3">
+          <p className="break-words">
             {contact
               ? `Approved contact: ${contact.contact}`
               : "No approved contact supplied. Ask your main beadle through your existing class channel."}
           </p>
           <p>
-            Copy these details and send them yourself. No message is sent by
-            this app.
+            Copy these details and send them through your class channel.
           </p>
           <label>
             Copyable meeting details
@@ -645,6 +746,8 @@ export function IssueContact({
             />
           </label>
           <Button
+            variant="outline"
+            className="self-start"
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(details);

@@ -8,7 +8,7 @@ export type AuthState =
   | { status: "unconfigured"; message: string }
   | { status: "loading" }
   | { status: "signed-out" }
-  | { status: "pending-access"; userId: string; verificationError?: string }
+  | { status: "pending-access"; userId: string; email: string; verificationError?: string }
   | { status: "error"; message: string };
 
 export class AuthController {
@@ -149,7 +149,7 @@ export class AuthController {
         return;
       }
       if (generation === this.generation)
-        this.set({ status: "pending-access", userId: user.id });
+        this.set({ status: "pending-access", userId: user.id, email: user.email ?? "" });
     } catch (error) {
       if (generation === this.generation) {
         // Keep this account's open in-memory draft mounted through a failed
@@ -164,6 +164,7 @@ export class AuthController {
           this.set({
             status: "pending-access",
             userId: eventUserId,
+            email: this.state.email,
             verificationError:
               "Session recheck failed. Your draft remains in this page. Reconnect and recheck before making changes.",
           });

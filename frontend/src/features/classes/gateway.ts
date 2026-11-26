@@ -8,12 +8,17 @@ export interface ClassRecord {
   section: string;
   term: string;
   timezone: string;
+  archived_at: string | null;
+  revision: number;
+  roster_revision: number;
 }
 export interface Enrollment {
   id: string;
   class_id: string;
   roster_name: string;
   linked_user_id: string | null;
+  eligible_from: string;
+  eligible_until: string | null;
 }
 export interface JoinRequest {
   id: string;
@@ -39,6 +44,10 @@ export interface WorkspaceData {
 }
 export type CommandAction =
   | "create_class"
+  | "edit_class"
+  | "archive_class"
+  | "rename_enrollment"
+  | "end_enrollment"
   | "add_roster"
   | "create_invite"
   | "revoke_invite"
@@ -61,6 +70,14 @@ export interface ClassesGateway {
 }
 export class ClassCommandError extends Error {}
 const commandMessages = new Map<string, string>([
+  ...[
+    "Class details changed. Refresh before saving.",
+    "This class is archived.",
+    "Publish or cancel draft meetings before archiving.",
+    "Roster changed. Refresh before saving.",
+    "Last eligible date must fall within the current enrollment dates.",
+    "Enter your roster name.",
+  ].map((message): [string, string] => [message, message]),
   [
     "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
     "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
@@ -87,11 +104,15 @@ const commandMessages = new Map<string, string>([
   ],
   [
     "One pilot class per main beadle.",
-    "Each pilot main beadle can manage one class.",
+    "Each pilot main beadle can manage one active class.",
   ],
   [
     "Three-class pilot limit reached.",
-    "The three-class pilot limit has been reached.",
+    "All three active class slots are in use.",
+  ],
+  [
+    "All 23 active class slots are in use.",
+    "All 23 active class slots are in use.",
   ],
   [
     "Pilot roster limit is 100 entries.",
@@ -136,11 +157,11 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
             .eq("user_id", userId),
           client
             .from("classes")
-            .select("id,main_beadle_id,title,code,section,term,timezone")
+            .select("id,main_beadle_id,title,code,section,term,timezone,archived_at,revision,roster_revision")
             .order("created_at"),
           client
             .from("enrollments")
-            .select("id,class_id,roster_name,linked_user_id")
+            .select("id,class_id,roster_name,linked_user_id,eligible_from,eligible_until")
             .order("created_at"),
           client
             .from("join_requests")

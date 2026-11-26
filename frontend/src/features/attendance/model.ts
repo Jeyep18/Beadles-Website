@@ -1,4 +1,5 @@
 export type Mark = "P" | "A" | "L";
+export const markLabels = { P: "Present", A: "Absent", L: "Late" } satisfies Record<Mark, string>;
 export type Marks = Record<string, Mark>;
 export interface Meeting {
   id: string;
