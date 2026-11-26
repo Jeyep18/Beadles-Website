@@ -1,6 +1,5 @@
-/ /index.html 200
-/access /index.html 200
-/access/classes /index.html 200
-/access/account /index.html 200
-/auth/callback /index.html 200
-/help /index.html 200
+/access / 200
+/access/classes / 200
+/access/account / 200
+/auth/callback / 200
+/help / 200
