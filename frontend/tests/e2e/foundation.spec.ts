@@ -12,7 +12,7 @@ test("unconfigured login is honest and causes no external requests", async ({
     page.getByRole("heading", { name: "Sign-in unavailable" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Continue with Google" }),
+    page.getByRole("button", { name: "Sign in with Google" }),
   ).toBeDisabled();
   expect(external).toEqual([]);
   expect(

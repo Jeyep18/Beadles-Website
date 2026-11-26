@@ -1,5 +1,5 @@
 {
-  "checkedAt": "2026-11-15T09:15:01.801Z",
+  "checkedAt": "2026-11-26T16:15:07.843Z",
   "result": "PASS",
   "assets": [
     {
@@ -7,16 +7,36 @@
       "bytes": 360
     },
     {
-      "path": "dist\\assets\\index-CudrIUre.css",
-      "bytes": 14420
+      "path": "dist\\assets\\geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+      "bytes": 7420
     },
     {
-      "path": "dist\\assets\\index-DeP03WEH.js",
-      "bytes": 635907
+      "path": "dist\\assets\\geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+      "bytes": 15084
+    },
+    {
+      "path": "dist\\assets\\geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+      "bytes": 16512
+    },
+    {
+      "path": "dist\\assets\\geist-latin-wght-normal-BgDaEnEv.woff2",
+      "bytes": 29400
+    },
+    {
+      "path": "dist\\assets\\geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+      "bytes": 8004
+    },
+    {
+      "path": "dist\\assets\\index-BzW0Pem5.js",
+      "bytes": 899647
+    },
+    {
+      "path": "dist\\assets\\index-DjK5JHpR.css",
+      "bytes": 53006
     },
     {
       "path": "dist\\index.html",
-      "bytes": 511
+      "bytes": 509
     },
     {
       "path": "dist\\_headers",
@@ -24,7 +44,7 @@
     },
     {
       "path": "dist\\_redirects",
-      "bytes": 99
+      "bytes": 91
     }
   ],
   "checks": [

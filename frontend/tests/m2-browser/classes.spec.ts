@@ -200,7 +200,9 @@ test("private fragment is scrubbed and a student submits without roster browsing
   const token = "ab".repeat(32);
   await page.goto(`/#join=${token}`);
   await expect(page).toHaveURL("http://127.0.0.1:4174/");
-  await page.getByRole("link", { name: "View account access" }).click();
+  await expect(page.getByText("Suggested · Invite ready")).toBeVisible();
+  await page.getByRole("button", { name: /Student/ }).click();
+  await page.getByRole("link", { name: "Continue to classes" }).click();
   await expect(page.getByLabel("Private invitation token")).toHaveValue(token);
   await expect(page.getByText("Roster names", { exact: true })).toHaveCount(0);
   await page
@@ -233,7 +235,7 @@ test("approved student sees no manager controls, and logout removes private view
   await expect(page.getByLabel("Account reference")).toHaveValue(userId);
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Continue with Google", exact: true }),
+    page.getByRole("button", { name: "Sign in with Google", exact: true }),
   ).toBeVisible();
   await expect(
     page.getByRole("heading", { name: "Synthetic class", exact: true }),
@@ -296,4 +298,28 @@ test("manager edits class and roster details, ends enrollment, and opens archive
   expect(commands.map(call => call.action)).toEqual([
     "edit_class", "add_roster", "rename_enrollment", "end_enrollment", "archive_class",
   ]);
+});
+
+test("post-sign-in role chooser verifies beadle access and shows developer contact on denial", async ({ page }) => {
+  await setup(page, false);
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "How will you use Beadle?" })).toBeVisible();
+  await page.getByRole("button", { name: /Beadle/ }).click();
+  await expect(page.getByRole("heading", { name: "Beadle access required" })).toBeVisible();
+  await expect(page.getByText(/John Francis Espiritu/)).toBeVisible();
+  await expect(page.getByText(/Facebook/)).toBeVisible();
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+});
+
+test("post-sign-in role chooser introduces features for approved beadles", async ({ page }) => {
+  await setup(page, true);
+  await page.goto("/");
+  await page.getByRole("button", { name: /Beadle/ }).click();
+  await expect(page.getByRole("heading", { name: "Beadle workspace" })).toBeVisible();
+  await page.getByRole("link", { name: "Continue to workspace" }).click();
+  await expect(page).toHaveURL(/\/access\/classes$/);
 });

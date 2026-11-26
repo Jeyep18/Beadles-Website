@@ -27,6 +27,10 @@ const root = createRootRoute({
 const home = createRoute({
   getParentRoute: () => root,
   path: "/",
+  validateSearch: (search: Record<string, unknown>): { guide?: boolean } =>
+    search.guide === true || search.guide === "1" || search.guide === 1
+      ? { guide: true }
+      : {},
   component: SignInPage,
 });
 function workspaceSearch(search: Record<string, unknown>): {

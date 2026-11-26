@@ -463,7 +463,7 @@ test("mobile control sizing, larger text, keyboard focus and logout cache cleari
   await page.getByRole("link", { name: "Account", exact: true }).click();
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
   await expect(
-    page.getByRole("button", { name: "Continue with Google" }),
+    page.getByRole("button", { name: "Sign in with Google" }),
   ).toBeVisible();
   await expect(
     page.getByRole("region", { name: "Attendance editor" }),

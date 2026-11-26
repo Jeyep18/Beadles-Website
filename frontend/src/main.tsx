@@ -1,3 +1,4 @@
+import "@fontsource-variable/geist";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
@@ -12,9 +13,12 @@ import {
 } from "@/features/attendance/gateway";
 import { captureInviteIntent } from "@/features/classes/invite-intent";
 import { readConfig } from "@/lib/config";
+import { initTheme } from "@/lib/theme";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { makeRouter } from "@/app/router";
 import "./styles.css";
+
+initTheme();
 
 const cache = new QueryClient({
   defaultOptions: {

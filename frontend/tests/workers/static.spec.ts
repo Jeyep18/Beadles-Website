@@ -53,5 +53,5 @@ test("the privacy link opens the public notice and survives a reload", async ({
   await expect(notice).toBeVisible();
   await page.reload();
   await expect(notice).toBeVisible();
-  await expect(page.getByRole("button", { name: "Continue with Google" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Sign in with Google" })).toHaveCount(0);
 });
