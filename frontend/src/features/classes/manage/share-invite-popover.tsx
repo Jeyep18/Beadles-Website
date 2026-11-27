@@ -254,7 +254,7 @@ export function ShareInvitePopover({
                     id={linkInputId}
                     readOnly
                     value={inviteUrl}
-                    className="font-mono text-xs"
+                    className="font-mono text-base [@media(pointer:fine)]:text-xs"
                     onFocus={(event) => event.currentTarget.select()}
                   />
                 </div>

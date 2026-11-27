@@ -316,12 +316,12 @@ export function AppShell() {
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-background text-foreground antialiased">
+    <div className="flex min-h-dvh flex-col overscroll-none bg-background text-foreground antialiased">
       <a href="#main" className="skip-link">
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-30 border-b border-border-subtle bg-card/85 backdrop-blur-md">
+      <header className="sticky top-0 z-30 border-b border-border-subtle bg-card/85 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
         <div
           className={cn(
             "flex items-center justify-between gap-3 py-1.5",

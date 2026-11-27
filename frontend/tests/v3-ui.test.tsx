@@ -654,7 +654,7 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
       const reyesRow = within(classListSection)
         .getByText("Reyes, Marco")
         .closest("tr")!;
-      expect(within(reyesRow).getByLabelText("Not linked")).toBeInTheDocument();
+      expect(within(reyesRow).getByText("Not linked")).toBeInTheDocument();
 
       // Edit student dialog -> rename_enrollment
       await user.click(
@@ -825,7 +825,7 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
       ).not.toBeInTheDocument();
 
       // Switch modality to Async and verify hint
-      await user.click(within(sheet).getByRole("radio", { name: "Async" }));
+      await user.click(within(sheet).getByRole("button", { name: "Async" }));
       expect(
         within(sheet).getByText("Async meetings record Present and Absent only."),
       ).toBeInTheDocument();
@@ -895,7 +895,7 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
       });
 
       await user.click(
-        within(sheet).getByRole("radio", { name: "Online sync" }),
+        within(sheet).getByRole("button", { name: "Online sync" }),
       );
       await user.click(
         within(sheet).getByRole("button", { name: "Start meeting" }),

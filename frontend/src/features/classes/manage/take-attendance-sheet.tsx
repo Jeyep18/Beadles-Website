@@ -206,7 +206,7 @@ function TakeAttendanceForm({
             Mode
           </span>
           <div
-            role="radiogroup"
+            role="group"
             aria-labelledby={`${fieldId}-mode-label`}
             className="grid grid-cols-3 gap-1 rounded-[var(--radius-inner)] bg-secondary p-1"
           >
@@ -216,8 +216,7 @@ function TakeAttendanceForm({
                 <button
                   key={option}
                   type="button"
-                  role="radio"
-                  aria-checked={selected}
+                  aria-pressed={selected}
                   onClick={() => setModality(option)}
                   className={cn(
                     "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[calc(var(--radius-inner)-3px)] px-2 py-1.5 text-center text-xs font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:text-sm",
@@ -339,6 +338,7 @@ function TakeAttendanceForm({
       )}
       {cmd.uncertain && (
         <Button
+          type="button"
           variant="outline"
           disabled={!cmd.online || cmd.busy}
           onClick={() => {

@@ -350,7 +350,7 @@ function ApprovedContactsCard({
                             value: event.target.value,
                           })
                         }
-                        className="text-sm"
+                        className="text-base [@media(pointer:fine)]:text-sm"
                       />
                     </div>
                   </div>
@@ -546,7 +546,7 @@ export function AccountPage({
                 readOnly
                 value={userId}
                 onFocus={(event) => event.currentTarget.select()}
-                className="font-mono text-xs tabular-nums"
+                className="font-mono text-base tabular-nums [@media(pointer:fine)]:text-xs"
               />
               <Button
                 type="button"

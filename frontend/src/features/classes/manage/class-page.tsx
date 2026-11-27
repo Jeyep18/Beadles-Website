@@ -477,10 +477,15 @@ function ManagerClassView({
               {students.length}
             </span>
             {pendingRequests.length > 0 && (
-              <span
-                aria-label={`${pendingRequests.length} pending join requests`}
-                className="size-2 shrink-0 rounded-full bg-primary"
-              />
+              <>
+                <span
+                  aria-hidden="true"
+                  className="size-2 shrink-0 rounded-full bg-primary"
+                />
+                <span className="sr-only">
+                  ({pendingRequests.length} pending join requests)
+                </span>
+              </>
             )}
           </TabsTrigger>
           <TabsTrigger
@@ -608,6 +613,7 @@ function ManagerClassView({
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <span
+                                    role="img"
                                     tabIndex={0}
                                     aria-label="Account linked"
                                     className="inline-flex size-8 items-center justify-center rounded-full text-present focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
@@ -623,12 +629,15 @@ function ManagerClassView({
                                 </TooltipContent>
                               </Tooltip>
                             ) : (
-                              <span
-                                aria-label="Not linked"
-                                className="text-sm text-muted-foreground/60"
-                              >
-                                —
-                              </span>
+                              <>
+                                <span
+                                  aria-hidden="true"
+                                  className="text-sm text-muted-foreground/60"
+                                >
+                                  —
+                                </span>
+                                <span className="sr-only">Not linked</span>
+                              </>
                             )}
                           </TableCell>
                           {!archived && (
