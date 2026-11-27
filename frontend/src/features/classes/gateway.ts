@@ -125,18 +125,33 @@ const commandMessages = new Map<string, string>([
     "Roster changed. Refresh before saving.",
     "Last eligible date must fall within the current enrollment dates.",
     "Enter your roster name.",
+    "Review 1 to 100 names, each at most 120 characters.",
+    "Verify the class list before creating the class.",
+    "You can save at most 5 contacts.",
   ].map((message): [string, string] => [message, message]),
   [
     "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
-    "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+    "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+  ],
+  [
+    "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+    "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
   ],
   [
     "Pilot invitation limit reached. Contact the operator; use the existing class channel.",
-    "Pilot invitation limit reached. Contact the operator; use the existing class channel.",
+    "Invitation limit reached. Contact the operator; use the existing class channel.",
+  ],
+  [
+    "Invitation limit reached. Contact the operator; use the existing class channel.",
+    "Invitation limit reached. Contact the operator; use the existing class channel.",
   ],
   [
     "Invitation unavailable. Ask the main beadle for a new link.",
     "This invitation is invalid, expired or revoked. Ask the main beadle for a new link.",
+  ],
+  [
+    "Class code already in use. Generate a new code.",
+    "That class code is already in use. Generate a new code.",
   ],
   [
     "Main-beadle permission required.",
@@ -152,19 +167,39 @@ const commandMessages = new Map<string, string>([
   ],
   [
     "One pilot class per main beadle.",
-    "Each pilot main beadle can manage one active class.",
+    "Each main beadle can manage one active class.",
   ],
   [
     "Three-class pilot limit reached.",
-    "All three active class slots are in use.",
+    "All active class slots are in use.",
   ],
   [
     "All 23 active class slots are in use.",
-    "All 23 active class slots are in use.",
+    "All active class slots are in use.",
+  ],
+  [
+    "Class limit reached.",
+    "Class limit reached. Archive a finished class before creating another.",
+  ],
+  [
+    "Invalid class details.",
+    "Check the class title, code, section, semester, school year and units.",
+  ],
+  [
+    "Invalid schedule pattern.",
+    "Check the schedule days and times before saving.",
+  ],
+  [
+    "Schedule days cannot overlap.",
+    "Schedule days cannot overlap. Assign each weekday to at most one time slot.",
   ],
   [
     "Pilot roster limit is 100 entries.",
-    "The pilot roster limit is 100 enrollments per class.",
+    "The roster limit is 100 enrollments per class.",
+  ],
+  [
+    "Roster limit is 100 entries.",
+    "The roster limit is 100 enrollments per class.",
   ],
   [
     "Account already has class access.",
@@ -183,8 +218,20 @@ const commandMessages = new Map<string, string>([
     "This enrollment is unavailable for linking. Refresh and review the correct enrollment.",
   ],
   [
+    "Enrollment already removed.",
+    "This student was already removed from the class list. Refresh to see the latest list.",
+  ],
+  [
     "Account already linked.",
     "This account already has a linked enrollment in this class.",
+  ],
+  [
+    "Invalid contact entry.",
+    "Check each contact type and value before saving.",
+  ],
+  [
+    "Invalid privacy notice version.",
+    "Privacy notice version could not be confirmed. Refresh and try again.",
   ],
 ]);
 export function createClassesGateway(client: SupabaseClient): ClassesGateway {
@@ -197,41 +244,81 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         throw new Error(
           "Class permission could not be checked. No change has been confirmed.",
         );
-      const [permission, classes, enrollments, requests, invites] =
-        await Promise.all([
-          client
-            .from("pilot_beadles")
-            .select("user_id,enabled")
-            .eq("user_id", userId),
-          client
-            .from("classes")
-            .select("id,main_beadle_id,title,code,section,term,timezone,archived_at,revision,roster_revision")
-            .order("created_at"),
-          client
-            .from("enrollments")
-            .select("id,class_id,roster_name,linked_user_id,eligible_from,eligible_until")
-            .order("created_at"),
-          client
-            .from("join_requests")
-            .select(
-              "id,class_id,user_id,roster_name,state,revision,enrollment_id",
-            )
-            .order("created_at"),
-          // Deliberately enumerate safe columns. Invitation hashes never reach the browser.
-          client
-            .from("class_invites")
-            .select("id,class_id,expires_at,revoked_at")
-            .order("created_at"),
-        ]);
+      const [
+        permission,
+        classes,
+        enrollments,
+        requests,
+        invites,
+        patterns,
+        summaries,
+        contacts,
+        consents,
+      ] = await Promise.all([
+        client
+          .from("pilot_beadles")
+          .select("user_id,enabled")
+          .eq("user_id", userId),
+        client
+          .from("classes")
+          .select(
+            "id,main_beadle_id,title,code,section,term,semester,school_year,units,timezone,archived_at,revision,roster_revision",
+          )
+          .order("created_at"),
+        client
+          .from("enrollments")
+          .select(
+            "id,class_id,roster_name,linked_user_id,eligible_from,eligible_until,removed_at",
+          )
+          .order("created_at"),
+        client
+          .from("join_requests")
+          .select(
+            "id,class_id,user_id,roster_name,state,revision,enrollment_id",
+          )
+          .order("created_at"),
+        // Deliberately enumerate safe columns. Invitation hashes never reach the browser.
+        client
+          .from("class_invites")
+          .select("id,class_id,expires_at,revoked_at")
+          .order("created_at"),
+        client
+          .from("class_schedule_patterns")
+          .select("id,class_id,weekdays,start_time,end_time,position")
+          .order("position"),
+        client.rpc("class_summaries"),
+        client
+          .from("beadle_contacts")
+          .select("id,kind,value,visible,position")
+          .eq("user_id", userId)
+          .order("position"),
+        client
+          .from("privacy_consents")
+          .select("notice_version,accepted_at")
+          .eq("user_id", userId)
+          .order("accepted_at", { ascending: false })
+          .limit(1),
+      ]);
       if (
-        [permission, classes, enrollments, requests, invites].some(
-          (result) => result.error,
-        )
+        [
+          permission,
+          classes,
+          enrollments,
+          requests,
+          invites,
+          patterns,
+          summaries,
+          contacts,
+          consents,
+        ].some((result) => result.error)
       ) {
         throw new Error(
-          "Class access could not be loaded. The M2 backend may not be available. No change has been confirmed.",
+          "Classes could not be loaded. Check your connection and try again. No change has been confirmed.",
         );
       }
+      const latestConsent = (
+        consents.data as { notice_version?: string }[] | null
+      )?.[0];
       return {
         canCreate:
           permission.data?.some((row) => row.enabled === true) ?? false,
@@ -239,12 +326,12 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         enrollments: (enrollments.data ?? []) as Enrollment[],
         requests: (requests.data ?? []) as JoinRequest[],
         invites: (invites.data ?? []) as Invite[],
-        // TODO(Neon-A): load from class_schedule_patterns, class_summaries(),
-        // beadle_contacts and privacy_consents once the V3 migration lands.
-        patterns: [],
-        summaries: [],
-        contacts: [],
-        consentVersion: null,
+        patterns: (patterns.data ?? []) as SchedulePattern[],
+        summaries: (Array.isArray(summaries.data)
+          ? summaries.data
+          : []) as ClassSummary[],
+        contacts: (contacts.data ?? []) as BeadleContact[],
+        consentVersion: latestConsent?.notice_version ?? null,
       };
     },
     async command(action, input, operationId) {

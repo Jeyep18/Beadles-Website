@@ -62,17 +62,29 @@ export function createAttendanceGateway(
       if (error) {
         if (
           error.code === "P0001" &&
-          error.message ===
-            "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process."
+          (error.message ===
+            "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process." ||
+            error.message ===
+              "Write limit reached. Pause changes and contact the operator; use the existing attendance process.")
         )
-          throw new AttendanceError("rejected", error.message);
+          throw new AttendanceError(
+            "rejected",
+            "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+          );
         if (error.code === "40001")
           throw new AttendanceError(
             "conflict",
             "Conflict. Refresh and compare the latest server draft, meeting and roster before continuing.",
           );
-        if (error.message?.startsWith("M3: "))
-          throw new AttendanceError("rejected", error.message.slice(4));
+        if (error.message?.startsWith("M3: ")) {
+          const raw = error.message.slice(4);
+          throw new AttendanceError(
+            "rejected",
+            raw === "Pilot meeting limit reached."
+              ? "Meeting limit reached."
+              : raw,
+          );
+        }
         throw new AttendanceError(
           "connection",
           "Connection error. The action is unconfirmed. Retry the same action to resolve a possibly lost response.",
