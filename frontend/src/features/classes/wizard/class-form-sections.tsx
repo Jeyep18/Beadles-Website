@@ -1,0 +1,804 @@
+import { useEffect, useId, useRef, useState } from "react";
+import { AlertCircle, AlertTriangle, Plus, Trash2, X } from "lucide-react";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { cn } from "@/lib/utils";
+import {
+  composeRosterName,
+  parsePastedNames,
+  ROSTER_LIMIT,
+  scheduleSummary,
+  semesterLabels,
+  validatePatterns,
+  WEEKDAYS,
+  weekdayLetter,
+  weekdayShort,
+  type Semester,
+  type Weekday,
+} from "../model";
+import {
+  isRowEmpty,
+  makePattern,
+  makeStudentRow,
+  type ClassDetailsDraft,
+  type DetailsErrors,
+  type EditablePattern,
+  type EditableStudentRow,
+  type StudentRowsAnalysis,
+} from "./wizard-helpers";
+
+function FieldError({ id, message }: { id: string; message?: string | undefined }) {
+  if (!message) return null;
+  return (
+    <p
+      id={id}
+      className="flex items-center gap-1.5 text-xs font-medium text-absent"
+    >
+      <AlertCircle className="size-3.5 shrink-0" aria-hidden="true" />
+      <span>{message}</span>
+    </p>
+  );
+}
+
+export function ClassDetailsFields({
+  details,
+  onChange,
+  schoolYears,
+  errors,
+  showAllErrors,
+  firstFieldRef,
+  disabled = false,
+}: {
+  details: ClassDetailsDraft;
+  onChange: (next: ClassDetailsDraft) => void;
+  schoolYears: readonly string[];
+  errors: DetailsErrors;
+  showAllErrors: boolean;
+  firstFieldRef?: React.RefObject<HTMLInputElement | null> | undefined;
+  disabled?: boolean | undefined;
+}) {
+  const idPrefix = useId();
+  const [touched, setTouched] = useState<{
+    title?: boolean | undefined;
+    code?: boolean | undefined;
+    section?: boolean | undefined;
+  }>({});
+
+  const titleError = (showAllErrors || touched.title) ? errors.title : undefined;
+  const codeError = (showAllErrors || touched.code) ? errors.code : undefined;
+  const sectionError =
+    (showAllErrors || touched.section) ? errors.section : undefined;
+
+  const titleId = `${idPrefix}-title`;
+  const titleErrorId = `${idPrefix}-title-error`;
+  const codeId = `${idPrefix}-code`;
+  const codeErrorId = `${idPrefix}-code-error`;
+  const sectionId = `${idPrefix}-section`;
+  const sectionErrorId = `${idPrefix}-section-error`;
+  const semesterId = `${idPrefix}-semester`;
+  const schoolYearId = `${idPrefix}-school-year`;
+
+  return (
+    <div className="grid gap-4">
+      {/* 1. Class title */}
+      <div className="grid gap-1.5">
+        <Label htmlFor={titleId}>Class title</Label>
+        <Input
+          ref={firstFieldRef}
+          id={titleId}
+          name="title"
+          value={details.title}
+          onChange={(event) =>
+            onChange({ ...details, title: event.target.value })
+          }
+          onBlur={() =>
+            setTouched((prev) => (prev.title ? prev : { ...prev, title: true }))
+          }
+          placeholder="e.g. Automata 1"
+          maxLength={120}
+          autoComplete="off"
+          enterKeyHint="next"
+          disabled={disabled}
+          aria-invalid={Boolean(titleError)}
+          aria-describedby={titleError ? titleErrorId : undefined}
+        />
+        <FieldError id={titleErrorId} message={titleError} />
+      </div>
+
+      {/* 2. Subject code & 3. Section */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <Label htmlFor={codeId}>Subject code</Label>
+          <Input
+            id={codeId}
+            name="code"
+            value={details.code}
+            onChange={(event) =>
+              onChange({ ...details, code: event.target.value })
+            }
+            onBlur={() =>
+              setTouched((prev) => (prev.code ? prev : { ...prev, code: true }))
+            }
+            placeholder="e.g. ITEC110"
+            maxLength={40}
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            autoComplete="off"
+            enterKeyHint="next"
+            disabled={disabled}
+            aria-invalid={Boolean(codeError)}
+            aria-describedby={codeError ? codeErrorId : undefined}
+          />
+          <FieldError id={codeErrorId} message={codeError} />
+        </div>
+
+        <div className="grid gap-1.5">
+          <Label htmlFor={sectionId}>Section</Label>
+          <Input
+            id={sectionId}
+            name="section"
+            value={details.section}
+            onChange={(event) =>
+              onChange({ ...details, section: event.target.value })
+            }
+            onBlur={() =>
+              setTouched((prev) =>
+                prev.section ? prev : { ...prev, section: true },
+              )
+            }
+            placeholder="e.g. ZC31Am"
+            maxLength={40}
+            autoCorrect="off"
+            spellCheck={false}
+            autoComplete="off"
+            enterKeyHint="next"
+            disabled={disabled}
+            aria-invalid={Boolean(sectionError)}
+            aria-describedby={sectionError ? sectionErrorId : undefined}
+          />
+          <FieldError id={sectionErrorId} message={sectionError} />
+        </div>
+      </div>
+
+      {/* 4. Semester dropdown & 5. School year select */}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <div className="grid gap-1.5">
+          <Label htmlFor={semesterId}>Semester</Label>
+          <Select
+            value={details.semester}
+            onValueChange={(val) =>
+              onChange({ ...details, semester: val as Semester })
+            }
+            disabled={disabled}
+          >
+            <SelectTrigger
+              id={semesterId}
+              className="min-h-11 w-full rounded-[var(--radius-inner)] border-input bg-card px-3.5 text-base shadow-2xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {(Object.keys(semesterLabels) as Semester[]).map((sem) => (
+                <SelectItem key={sem} value={sem} className="min-h-10">
+                  {semesterLabels[sem]}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <div className="grid gap-1.5">
+          <Label htmlFor={schoolYearId}>School year</Label>
+          <Select
+            value={details.school_year}
+            onValueChange={(val) =>
+              onChange({ ...details, school_year: val })
+            }
+            disabled={disabled}
+          >
+            <SelectTrigger
+              id={schoolYearId}
+              className="min-h-11 w-full rounded-[var(--radius-inner)] border-input bg-card px-3.5 text-base tabular-nums shadow-2xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {schoolYears.map((yr) => (
+                <SelectItem
+                  key={yr}
+                  value={yr}
+                  className="min-h-10 tabular-nums"
+                >
+                  {yr}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export function SchedulePatternsEditor({
+  units,
+  onUnitsChange,
+  patterns,
+  onPatternsChange,
+  showMissingDays,
+  firstFieldRef,
+  footerNote,
+  disabled = false,
+}: {
+  units: number;
+  onUnitsChange: (units: number) => void;
+  patterns: readonly EditablePattern[];
+  onPatternsChange: (patterns: EditablePattern[]) => void;
+  showMissingDays: boolean;
+  firstFieldRef?: React.RefObject<HTMLButtonElement | null> | undefined;
+  footerNote?: string | undefined;
+  disabled?: boolean | undefined;
+}) {
+  const idPrefix = useId();
+  const unitsId = `${idPrefix}-units`;
+
+  const issues = validatePatterns(patterns);
+  const summary = scheduleSummary(patterns);
+
+  const unitOptions = [1, 2, 3, 4, 5, 6];
+  if (units > 6 && !unitOptions.includes(units)) {
+    unitOptions.push(units);
+  }
+
+  function toggleWeekday(patternIndex: number, day: Weekday) {
+    const next = patterns.map((pattern, idx) => {
+      if (idx !== patternIndex) return pattern;
+      const exists = pattern.weekdays.includes(day);
+      const weekdays = exists
+        ? pattern.weekdays.filter((d) => d !== day)
+        : [...pattern.weekdays, day].sort((a, b) => a - b);
+      return { ...pattern, weekdays };
+    });
+    onPatternsChange(next);
+  }
+
+  function updatePatternTime(
+    patternIndex: number,
+    field: "start_time" | "end_time",
+    value: string,
+  ) {
+    const next = patterns.map((pattern, idx) =>
+      idx === patternIndex ? { ...pattern, [field]: value } : pattern,
+    );
+    onPatternsChange(next);
+  }
+
+  function removePattern(patternIndex: number) {
+    if (patterns.length <= 1) return;
+    onPatternsChange(patterns.filter((_, idx) => idx !== patternIndex));
+  }
+
+  function addPattern() {
+    onPatternsChange([...patterns, makePattern()]);
+  }
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div className="grid w-full gap-1.5 sm:w-44">
+          <Label htmlFor={unitsId}>Units</Label>
+          <Select
+            value={String(units)}
+            onValueChange={(val) => onUnitsChange(Number(val))}
+            disabled={disabled}
+          >
+            <SelectTrigger
+              ref={firstFieldRef}
+              id={unitsId}
+              className="min-h-11 w-full rounded-[var(--radius-inner)] border-input bg-card px-3.5 text-base tabular-nums shadow-2xs"
+            >
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              {unitOptions.map((u) => (
+                <SelectItem
+                  key={u}
+                  value={String(u)}
+                  className="min-h-10 tabular-nums"
+                >
+                  {u} {u === 1 ? "unit" : "units"}
+                </SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+        </div>
+
+        <p className="text-sm font-medium text-muted-foreground tabular-nums">
+          {units} {units === 1 ? "unit" : "units"} · {summary.meetings}{" "}
+          {summary.meetings === 1 ? "meeting" : "meetings"}/week ·{" "}
+          {summary.hours} h/week
+        </p>
+      </div>
+
+      <div className="grid gap-3">
+        {patterns.map((pattern, index) => {
+          const patternIssues = issues.filter((i) => i.index === index);
+          const overlapDays = new Set(
+            patternIssues
+              .filter((i) => i.kind === "overlap")
+              .map((i) => i.weekday),
+          );
+          const hasBadTime = patternIssues.some((i) => i.kind === "bad-time");
+          const hasNoDays =
+            showMissingDays && patternIssues.some((i) => i.kind === "no-days");
+
+          const startId = `${idPrefix}-start-${pattern.id}`;
+          const endId = `${idPrefix}-end-${pattern.id}`;
+          const timeErrorId = `${idPrefix}-time-err-${pattern.id}`;
+
+          return (
+            <div
+              key={pattern.id}
+              className="grid gap-3.5 rounded-[var(--radius-inner)] border border-border bg-card p-4 shadow-2xs"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-sm font-semibold text-foreground tabular-nums">
+                  {patterns.length > 1
+                    ? `Schedule ${index + 1}`
+                    : "Meeting schedule"}
+                </span>
+                {patterns.length > 1 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={disabled}
+                    aria-label={`Remove schedule ${index + 1}`}
+                    onClick={() => removePattern(index)}
+                  >
+                    <Trash2 className="size-4 text-muted-foreground" aria-hidden="true" />
+                  </Button>
+                )}
+              </div>
+
+              <fieldset className="grid gap-2" disabled={disabled}>
+                <legend className="text-xs font-medium text-muted-foreground">
+                  Weekdays
+                </legend>
+                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                  {WEEKDAYS.map((day) => {
+                    const checked = pattern.weekdays.includes(day);
+                    const isOverlap = overlapDays.has(day);
+                    return (
+                      <label
+                        key={day}
+                        className={cn(
+                          "relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-[var(--radius-inner)] border px-2.5 text-sm font-medium transition-colors select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
+                          disabled && "pointer-events-none opacity-50",
+                          checked
+                            ? isOverlap
+                              ? "border-absent bg-absent-surface text-absent"
+                              : "border-primary bg-primary text-primary-foreground"
+                            : "border-input bg-card text-foreground can-hover:hover:bg-secondary",
+                        )}
+                      >
+                        <input
+                          type="checkbox"
+                          className="sr-only"
+                          checked={checked}
+                          disabled={disabled}
+                          aria-label={`${weekdayShort[day]} (${weekdayLetter[day]})`}
+                          onChange={() => toggleWeekday(index, day)}
+                        />
+                        <span aria-hidden="true">{weekdayLetter[day]}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+                {hasNoDays && (
+                  <FieldError
+                    id={`${idPrefix}-days-err-${pattern.id}`}
+                    message="Select at least one weekday."
+                  />
+                )}
+                {overlapDays.size > 0 && (
+                  <FieldError
+                    id={`${idPrefix}-overlap-err-${pattern.id}`}
+                    message={`${[...overlapDays]
+                      .map((d) => weekdayShort[d])
+                      .join(", ")} cannot belong to two schedules.`}
+                  />
+                )}
+              </fieldset>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="grid gap-1.5">
+                  <Label htmlFor={startId}>Start time</Label>
+                  <Input
+                    id={startId}
+                    type="time"
+                    value={pattern.start_time}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      updatePatternTime(index, "start_time", event.target.value)
+                    }
+                    className="tabular-nums"
+                    aria-invalid={hasBadTime}
+                    aria-describedby={hasBadTime ? timeErrorId : undefined}
+                  />
+                </div>
+                <div className="grid gap-1.5">
+                  <Label htmlFor={endId}>End time</Label>
+                  <Input
+                    id={endId}
+                    type="time"
+                    value={pattern.end_time}
+                    disabled={disabled}
+                    onChange={(event) =>
+                      updatePatternTime(index, "end_time", event.target.value)
+                    }
+                    className="tabular-nums"
+                    aria-invalid={hasBadTime}
+                    aria-describedby={hasBadTime ? timeErrorId : undefined}
+                  />
+                </div>
+              </div>
+
+              {hasBadTime && (
+                <FieldError
+                  id={timeErrorId}
+                  message="End time must be after start time."
+                />
+              )}
+            </div>
+          );
+        })}
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled || patterns.length >= 7}
+          onClick={addPattern}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          Add schedule
+        </Button>
+
+        {footerNote && (
+          <p className="text-xs text-muted-foreground">{footerNote}</p>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export function StudentRowsEditor({
+  rows,
+  onRowsChange,
+  analysis,
+  showErrors,
+  firstFieldRef,
+  existingCount = 0,
+  disabled = false,
+}: {
+  rows: readonly EditableStudentRow[];
+  onRowsChange: (rows: EditableStudentRow[]) => void;
+  analysis: StudentRowsAnalysis;
+  showErrors: boolean;
+  firstFieldRef?: React.RefObject<HTMLInputElement | null> | undefined;
+  existingCount?: number | undefined;
+  disabled?: boolean | undefined;
+}) {
+  const idPrefix = useId();
+  const surnameRefs = useRef<Map<string, HTMLInputElement>>(new Map());
+  const givenRefs = useRef<Map<string, HTMLInputElement>>(new Map());
+  const pendingFocusSurnameId = useRef<string | null>(null);
+  const [touchedRows, setTouchedRows] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    const targetId = pendingFocusSurnameId.current;
+    if (!targetId) return;
+    pendingFocusSurnameId.current = null;
+    surnameRefs.current.get(targetId)?.focus();
+  }, [rows]);
+
+  const maxNewRows = Math.max(1, ROSTER_LIMIT - existingCount);
+  const displayedCount = existingCount + analysis.nonEmptyRows.length;
+
+  function markTouched(rowId: string) {
+    setTouchedRows((prev) => {
+      if (prev.has(rowId)) return prev;
+      const next = new Set(prev);
+      next.add(rowId);
+      return next;
+    });
+  }
+
+  function updateRow(
+    index: number,
+    patch: Partial<Pick<EditableStudentRow, "surname" | "given_name">>,
+  ) {
+    onRowsChange(
+      rows.map((row, idx) => (idx === index ? { ...row, ...patch } : row)),
+    );
+  }
+
+  function addRowAfter(index: number) {
+    if (rows.length >= maxNewRows) return;
+    const created = makeStudentRow();
+    pendingFocusSurnameId.current = created.id;
+    const next = [
+      ...rows.slice(0, index + 1),
+      created,
+      ...rows.slice(index + 1),
+    ];
+    onRowsChange(next);
+  }
+
+  function removeRow(index: number) {
+    if (rows.length <= 1) {
+      const only = rows[0];
+      if (only) {
+        onRowsChange([{ id: only.id, surname: "", given_name: "" }]);
+        pendingFocusSurnameId.current = only.id;
+      }
+      return;
+    }
+    onRowsChange(rows.filter((_, idx) => idx !== index));
+  }
+
+  function handlePasteSurname(
+    event: React.ClipboardEvent<HTMLInputElement>,
+    index: number,
+  ) {
+    const text = event.clipboardData.getData("text");
+    const row = rows[index];
+    if (!row) return;
+
+    const isMultiOrStructured =
+      /\r?\n|\t/.test(text) || (!row.given_name.trim() && text.includes(","));
+    if (!isMultiOrStructured) return;
+
+    const input = event.currentTarget;
+    const start = input.selectionStart ?? row.surname.length;
+    const end = input.selectionEnd ?? row.surname.length;
+    const mergedText =
+      row.surname.slice(0, start) + text + row.surname.slice(end);
+
+    const parsed = parsePastedNames(mergedText);
+    if (parsed.length === 0) return;
+
+    event.preventDefault();
+
+    const availableSlots = Math.max(
+      1,
+      maxNewRows - (rows.length - 1),
+    );
+    const limited = parsed.slice(0, availableSlots);
+    const first = limited[0];
+    if (!first) return;
+
+    const updatedCurrent: EditableStudentRow = {
+      id: row.id,
+      surname: first.surname,
+      given_name: row.given_name.trim() ? row.given_name : first.given_name,
+    };
+
+    const insertedRows = limited
+      .slice(1)
+      .map((item) => makeStudentRow(item));
+
+    const next = [
+      ...rows.slice(0, index),
+      updatedCurrent,
+      ...insertedRows,
+      ...rows.slice(index + 1),
+    ];
+    onRowsChange(next);
+
+    const lastInserted = insertedRows[insertedRows.length - 1];
+    if (lastInserted) {
+      pendingFocusSurnameId.current = lastInserted.id;
+    }
+  }
+
+  return (
+    <div className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-xs text-muted-foreground">
+          Surname first. Paste multiple lines into Surname to split into rows.
+        </p>
+        <Badge
+          variant={analysis.overLimit ? "destructive" : "secondary"}
+          className="tabular-nums"
+        >
+          {displayedCount} / {ROSTER_LIMIT} students
+        </Badge>
+      </div>
+
+      <div className="grid gap-2.5">
+        {rows.map((row, index) => {
+          const rowErr = analysis.rowErrors.get(row.id);
+          const showRowErr = showErrors || touchedRows.has(row.id);
+          const surnameError = showRowErr ? rowErr?.surname : undefined;
+          const givenError = showRowErr ? rowErr?.given_name : undefined;
+          const isDuplicate = analysis.duplicateRowIds.has(row.id);
+          const composed = !isRowEmpty(row) ? composeRosterName(row) : "";
+
+          const surnameId = `${idPrefix}-surname-${row.id}`;
+          const surnameErrId = `${idPrefix}-surname-err-${row.id}`;
+          const givenId = `${idPrefix}-given-${row.id}`;
+          const givenErrId = `${idPrefix}-given-err-${row.id}`;
+
+          return (
+            <div
+              key={row.id}
+              className={cn(
+                "grid gap-2 rounded-[var(--radius-inner)] border p-3 sm:border-0 sm:p-0",
+                isDuplicate
+                  ? "border-late/45 bg-late-surface/35 sm:rounded-[var(--radius-inner)] sm:border sm:p-2.5"
+                  : "border-border-subtle bg-card/60 sm:bg-transparent",
+              )}
+            >
+              <div className="grid grid-cols-1 items-start gap-2.5 sm:grid-cols-[1fr_1fr_auto]">
+                <div className="grid gap-1">
+                  <Label
+                    htmlFor={surnameId}
+                    className={index > 0 ? "sm:sr-only" : undefined}
+                  >
+                    Surname
+                  </Label>
+                  <Input
+                    ref={(node) => {
+                      if (node) {
+                        surnameRefs.current.set(row.id, node);
+                      } else {
+                        surnameRefs.current.delete(row.id);
+                      }
+                      if (index === 0 && firstFieldRef) {
+                        firstFieldRef.current = node;
+                      }
+                    }}
+                    id={surnameId}
+                    value={row.surname}
+                    disabled={disabled}
+                    placeholder="Dela Cruz"
+                    maxLength={80}
+                    autoComplete="off"
+                    enterKeyHint="next"
+                    onPaste={(event) => handlePasteSurname(event, index)}
+                    onChange={(event) =>
+                      updateRow(index, { surname: event.target.value })
+                    }
+                    onBlur={() => markTouched(row.id)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault();
+                        givenRefs.current.get(row.id)?.focus();
+                      }
+                    }}
+                    aria-invalid={Boolean(surnameError)}
+                    aria-describedby={surnameError ? surnameErrId : undefined}
+                  />
+                  <FieldError id={surnameErrId} message={surnameError} />
+                </div>
+
+                <div className="grid gap-1">
+                  <Label
+                    htmlFor={givenId}
+                    className={index > 0 ? "sm:sr-only" : undefined}
+                  >
+                    Given name
+                  </Label>
+                  <Input
+                    ref={(node) => {
+                      if (node) {
+                        givenRefs.current.set(row.id, node);
+                      } else {
+                        givenRefs.current.delete(row.id);
+                      }
+                    }}
+                    id={givenId}
+                    value={row.given_name}
+                    disabled={disabled}
+                    placeholder="Juan"
+                    maxLength={80}
+                    autoComplete="off"
+                    enterKeyHint="next"
+                    onChange={(event) =>
+                      updateRow(index, { given_name: event.target.value })
+                    }
+                    onBlur={() => markTouched(row.id)}
+                    onKeyDown={(event) => {
+                      if (
+                        event.key === "Enter" &&
+                        !event.nativeEvent.isComposing
+                      ) {
+                        event.preventDefault();
+                        addRowAfter(index);
+                      }
+                    }}
+                    aria-invalid={Boolean(givenError)}
+                    aria-describedby={givenError ? givenErrId : undefined}
+                  />
+                  <FieldError id={givenErrId} message={givenError} />
+                </div>
+
+                <div className={cn("flex justify-end", index === 0 && "sm:pt-6")}>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    disabled={
+                      disabled || (rows.length === 1 && isRowEmpty(row))
+                    }
+                    aria-label={
+                      composed
+                        ? `Remove ${composed}`
+                        : `Remove student row ${index + 1}`
+                    }
+                    onClick={() => removeRow(index)}
+                  >
+                    <X className="size-4 text-muted-foreground" aria-hidden="true" />
+                  </Button>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+
+      <div>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          disabled={disabled || rows.length >= maxNewRows}
+          onClick={() => addRowAfter(rows.length - 1)}
+        >
+          <Plus className="size-4" aria-hidden="true" />
+          Add student
+        </Button>
+      </div>
+
+      {analysis.duplicates.length > 0 && (
+        <Alert variant="warning" role="status">
+          <AlertDescription className="flex items-start gap-2.5">
+            <AlertTriangle className="mt-0.5 size-4 shrink-0" aria-hidden="true" />
+            <span>
+              Duplicate {analysis.duplicates.length === 1 ? "name" : "names"}:{" "}
+              {analysis.duplicates.join("; ")}. Keep both rows only if two
+              students share the same name.
+            </span>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {analysis.overLimit && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>
+            Each class supports up to {ROSTER_LIMIT} students. Remove extra rows
+            before continuing.
+          </AlertDescription>
+        </Alert>
+      )}
+    </div>
+  );
+}
