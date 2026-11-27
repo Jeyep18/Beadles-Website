@@ -1,3 +1,6 @@
+import type { SchedulePattern } from "@/features/classes/gateway";
+import type { ContactKind, Modality } from "@/features/classes/model";
+
 export type Mark = "P" | "A" | "L";
 export const markLabels = { P: "Present", A: "Absent", L: "Late" } satisfies Record<Mark, string>;
 export type Marks = Record<string, Mark>;
@@ -11,6 +14,10 @@ export interface Meeting {
   state: "draft" | "published" | "cancelled";
   revision: number;
   cancellation_reason: string | null;
+  /** V3. Null on legacy sessions created before the V3 migration. */
+  modality?: Modality | null;
+  /** V3. Null for make-up meetings and legacy sessions. */
+  pattern_id?: string | null;
 }
 export interface RosterRow {
   id: string;
@@ -58,7 +65,12 @@ export interface AttendanceData {
     enrollment_id: string;
     roster_name: string;
   }[];
+  /** Legacy per-class contact. V3 screens use `contacts`. */
   contact: Contact | null;
+  /** V3: the class manager's contacts marked visible to students. */
+  contacts?: { kind: ContactKind; value: string }[];
+  /** V3: the class's schedule patterns. */
+  patterns?: SchedulePattern[];
   rosterRevision: number;
   enrollments: {
     id: string;

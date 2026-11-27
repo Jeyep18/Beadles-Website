@@ -1,3 +1,10 @@
+/classes / 200
+/classes/* / 200
+/join / 200
+/account / 200
+/privacy / 200
+/guide / 200
+/about / 200
 /access / 200
 /access/classes / 200
 /access/account / 200

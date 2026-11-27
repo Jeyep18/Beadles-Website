@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ContactKind, Semester, Weekday } from "./model";
 
 export interface ClassRecord {
   id: string;
@@ -6,11 +7,46 @@ export interface ClassRecord {
   title: string;
   code: string;
   section: string;
+  /** Legacy display string, derived server-side from semester + school year. */
   term: string;
+  /** V3. Null or omitted on legacy classes created before the V3 migration. */
+  semester?: Semester | null;
+  /** "YYYY-YYYY". */
+  school_year?: string | null;
+  units?: number | null;
   timezone: string;
   archived_at: string | null;
   revision: number;
   roster_revision: number;
+}
+export interface SchedulePattern {
+  id: string;
+  class_id: string;
+  weekdays: Weekday[];
+  /** "HH:MM:SS" from Postgres time. */
+  start_time: string;
+  end_time: string;
+  position: number;
+}
+export interface BeadleContact {
+  id: string;
+  kind: ContactKind;
+  value: string;
+  visible: boolean;
+  position: number;
+}
+/** Per-class summary for the classes home (one row per class the user can read). */
+export interface ClassSummary {
+  class_id: string;
+  role: "manager" | "student";
+  /** Manager only: current (non-removed) class list size. */
+  student_count: number | null;
+  /** Manager only: pending join requests. */
+  pending_requests: number | null;
+  /** Student only: own published marks. */
+  present: number | null;
+  absent: number | null;
+  late: number | null;
 }
 export interface Enrollment {
   id: string;
@@ -19,6 +55,8 @@ export interface Enrollment {
   linked_user_id: string | null;
   eligible_from: string;
   eligible_until: string | null;
+  /** V3. Set when a beadle removes a student who already has published history. */
+  removed_at?: string | null;
 }
 export interface JoinRequest {
   id: string;
@@ -41,6 +79,13 @@ export interface WorkspaceData {
   enrollments: Enrollment[];
   requests: JoinRequest[];
   invites: Invite[];
+  /** V3 */
+  patterns?: SchedulePattern[];
+  summaries?: ClassSummary[];
+  /** The signed-in user's own contacts (account page). */
+  contacts?: BeadleContact[];
+  /** Latest privacy notice version this user accepted, or null. */
+  consentVersion?: string | null;
 }
 export type CommandAction =
   | "create_class"
@@ -48,11 +93,14 @@ export type CommandAction =
   | "archive_class"
   | "rename_enrollment"
   | "end_enrollment"
+  | "remove_enrollment"
   | "add_roster"
   | "create_invite"
   | "revoke_invite"
   | "request_join"
-  | "review_join";
+  | "review_join"
+  | "set_contacts"
+  | "accept_privacy";
 export interface CommandResult {
   id?: string;
   ids?: string[];
@@ -191,6 +239,12 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         enrollments: (enrollments.data ?? []) as Enrollment[],
         requests: (requests.data ?? []) as JoinRequest[],
         invites: (invites.data ?? []) as Invite[],
+        // TODO(Neon-A): load from class_schedule_patterns, class_summaries(),
+        // beadle_contacts and privacy_consents once the V3 migration lands.
+        patterns: [],
+        summaries: [],
+        contacts: [],
+        consentVersion: null,
       };
     },
     async command(action, input, operationId) {
