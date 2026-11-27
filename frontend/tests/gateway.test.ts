@@ -1,6 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { supabaseGateway, AuthConnectionError } from "@/features/auth/gateway";
+import {
+  createClassesGateway,
+  ClassCommandError,
+} from "@/features/classes/gateway";
+import {
+  createAttendanceGateway,
+  AttendanceError,
+} from "@/features/attendance/gateway";
 function setup() {
   const user = { id: "synthetic-user" } as User;
   const auth = {
@@ -116,5 +124,203 @@ describe("official-client auth boundary with mocked transport", () => {
     await expect(f.gateway.signOut()).rejects.toThrow(
       "Private views are locked",
     );
+  });
+});
+
+describe("V3 classes and attendance gateways with mocked transport", () => {
+  it("loads patterns, summaries, contacts, and latest consentVersion", async () => {
+    const tableRows: Record<string, unknown[]> = {
+      pilot_beadles: [{ user_id: "u1", enabled: true }],
+      classes: [
+        {
+          id: "c1",
+          main_beadle_id: "u1",
+          title: "Automata 1",
+          code: "CSMC313",
+          section: "ZC32Am",
+          term: "First semester 2026-2027",
+          semester: "first",
+          school_year: "2026-2027",
+          units: 3,
+          timezone: "Asia/Manila",
+          archived_at: null,
+          revision: 1,
+          roster_revision: 1,
+        },
+      ],
+      enrollments: [
+        {
+          id: "e1",
+          class_id: "c1",
+          roster_name: "Cruz, Amihan",
+          linked_user_id: null,
+          eligible_from: "-infinity",
+          eligible_until: null,
+          removed_at: null,
+        },
+      ],
+      join_requests: [],
+      class_invites: [],
+      class_schedule_patterns: [
+        {
+          id: "p1",
+          class_id: "c1",
+          weekdays: [1, 3],
+          start_time: "09:00:00",
+          end_time: "10:30:00",
+          position: 0,
+        },
+      ],
+      beadle_contacts: [
+        {
+          id: "bc1",
+          kind: "messenger",
+          value: "m.me/beadle1",
+          visible: true,
+          position: 0,
+        },
+      ],
+      privacy_consents: [
+        { notice_version: "2026-11-27", accepted_at: "2026-11-27T01:00:00Z" },
+      ],
+    };
+    const rpc = vi.fn(async (name: string) => {
+      if (name === "activate_pilot_permission") return { data: true, error: null };
+      if (name === "class_summaries") {
+        return {
+          data: [
+            {
+              class_id: "c1",
+              role: "manager",
+              student_count: 1,
+              pending_requests: 0,
+              present: null,
+              absent: null,
+              late: null,
+            },
+          ],
+          error: null,
+        };
+      }
+      return { data: null, error: null };
+    });
+    const from = vi.fn((table: string) => {
+      const response = Promise.resolve({
+        data: tableRows[table] ?? [],
+        error: null,
+      });
+      const chain = {
+        select: vi.fn(() => chain),
+        eq: vi.fn(() => chain),
+        order: vi.fn(() => chain),
+        limit: vi.fn(() => response),
+        then: response.then.bind(response),
+      };
+      return chain;
+    });
+
+    const gateway = createClassesGateway({
+      rpc,
+      from,
+    } as unknown as SupabaseClient);
+    const data = await gateway.load("u1");
+    expect(data.canCreate).toBe(true);
+    expect(data.patterns).toEqual(tableRows.class_schedule_patterns);
+    expect(data.contacts).toEqual(tableRows.beadle_contacts);
+    expect(data.consentVersion).toBe("2026-11-27");
+    expect(data.summaries).toEqual([
+      {
+        class_id: "c1",
+        role: "manager",
+        student_count: 1,
+        pending_requests: 0,
+        present: null,
+        absent: null,
+        late: null,
+      },
+    ]);
+  });
+
+  it("maps legacy and V3 class command errors without pilot phrasing", async () => {
+    const rpc = vi.fn();
+    const gateway = createClassesGateway({ rpc } as unknown as SupabaseClient);
+
+    for (const [serverMsg, expected] of [
+      [
+        "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+        "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+      ],
+      [
+        "Pilot invitation limit reached. Contact the operator; use the existing class channel.",
+        "Invitation limit reached. Contact the operator; use the existing class channel.",
+      ],
+      [
+        "Pilot roster limit is 100 entries.",
+        "The roster limit is 100 enrollments per class.",
+      ],
+      [
+        "Class limit reached.",
+        "Class limit reached. Archive a finished class before creating another.",
+      ],
+    ] as const) {
+      rpc.mockResolvedValueOnce({ data: null, error: { message: serverMsg } });
+      await expect(
+        gateway.command("create_class", {}, "op-1"),
+      ).rejects.toThrow(ClassCommandError);
+      rpc.mockResolvedValueOnce({ data: null, error: { message: serverMsg } });
+      await expect(
+        gateway.command("create_class", {}, "op-1"),
+      ).rejects.toThrow(expected);
+    }
+  });
+
+  it("classifies attendance errors and strips pilot wording cleanly", async () => {
+    const rpc = vi.fn();
+    const gateway = createAttendanceGateway({
+      rpc,
+    } as unknown as SupabaseClient);
+
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: {
+        code: "P0001",
+        message:
+          "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+      },
+    });
+    await expect(
+      gateway.command("save_draft", {}, "op-1"),
+    ).rejects.toMatchObject({
+      kind: "rejected",
+      message:
+        "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+    });
+
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "40001", message: "M3: Conflict. Draft changed." },
+    });
+    await expect(
+      gateway.command("save_draft", {}, "op-2"),
+    ).rejects.toMatchObject({ kind: "conflict" });
+
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "22023", message: "M3: Pilot meeting limit reached." },
+    });
+    await expect(
+      gateway.command("create_session", {}, "op-3"),
+    ).rejects.toMatchObject({
+      kind: "rejected",
+      message: "Meeting limit reached.",
+    });
+
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "50000", message: "transient" },
+    });
+    await expect(
+      gateway.command("publish", {}, "op-4"),
+    ).rejects.toBeInstanceOf(AttendanceError);
   });
 });
