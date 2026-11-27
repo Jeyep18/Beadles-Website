@@ -16,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
+import { modalityAllowsLate } from "@/features/classes/model";
 import type { AttendanceGateway } from "./gateway";
 import { useAttendanceCommand } from "./use-command";
 import { draftReducer, initialDraft } from "./reducer";
@@ -43,6 +44,7 @@ export function AttendanceEditor({
   draft,
   rosterRevision,
   onClose,
+  onPublished,
 }: {
   gateway: AttendanceGateway;
   userId: string;
@@ -50,6 +52,7 @@ export function AttendanceEditor({
   draft: Draft;
   rosterRevision: number;
   onClose?: () => void;
+  onPublished?: () => void;
 }) {
   const [state, dispatch] = useReducer(draftReducer, draft, initialDraft);
   const command = useAttendanceCommand(gateway);
@@ -172,7 +175,10 @@ export function AttendanceEditor({
         draft: result.draft,
         edit: submitted.edit,
       });
-      if (action === "publish") setPublished(true);
+      if (action === "publish") {
+        setPublished(true);
+        onPublished?.();
+      }
       void cache.invalidateQueries({
         queryKey: ["attendance", userId, meeting.class_id],
       });
@@ -200,7 +206,10 @@ export function AttendanceEditor({
         setReview(false);
         setChecked(false);
       } else dispatch({ type: "confirmed", draft: result.draft, edit });
-      if (result.session?.state === "published") setPublished(true);
+      if (result.session?.state === "published") {
+        setPublished(true);
+        onPublished?.();
+      }
       await verify(result.draft);
       void cache.invalidateQueries({
         queryKey: ["attendance", userId, meeting.class_id],
@@ -252,6 +261,8 @@ export function AttendanceEditor({
       (draft.revision > state.confirmed.revision &&
         !command.busy &&
         !command.uncertain));
+  const allowLate = modalityAllowsLate(meeting.modality);
+  const availableMarks: readonly Mark[] = allowLate ? ["P", "A", "L"] : ["P", "A"];
   const counts = totals(state.marks);
   const serverRosterIds = new Set(comparison?.roster.map((row) => row.id));
   const status = published
@@ -325,12 +336,14 @@ export function AttendanceEditor({
             >
               Absent {counts.A}
             </span>
-            <span
-              data-mark="L"
-              className="inline-flex items-center rounded-[var(--radius-pill)] bg-[var(--mark-fill)] px-2.5 py-0.5 text-[var(--mark-ink)]"
-            >
-              Late {counts.L}
-            </span>
+            {allowLate && (
+              <span
+                data-mark="L"
+                className="inline-flex items-center rounded-[var(--radius-pill)] bg-[var(--mark-fill)] px-2.5 py-0.5 text-[var(--mark-ink)]"
+              >
+                Late {counts.L}
+              </span>
+            )}
             <span className="inline-flex items-center rounded-[var(--radius-pill)] bg-secondary px-2.5 py-0.5 text-muted-foreground">
               Eligible {state.confirmed.roster.length}
             </span>
@@ -360,11 +373,39 @@ export function AttendanceEditor({
               Review before publishing
             </h4>
             <p className="text-sm text-muted-foreground">
-              Confirm every mark across the eligible roster before committing this
-              meeting.
+              Confirm every mark across the eligible class list before committing
+              this meeting.
             </p>
           </div>
-          <AttendanceTotals counts={counts} />
+          {allowLate ? (
+            <AttendanceTotals counts={counts} />
+          ) : (
+            <dl
+              className="grid grid-cols-2 gap-2"
+              aria-label="Attendance totals"
+            >
+              {(["P", "A"] as const).map((mark) => (
+                <div
+                  key={mark}
+                  data-mark={mark}
+                  className="grid min-w-0 content-start gap-1 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-3 py-2.5 text-[var(--mark-ink)]"
+                >
+                  <dt className="flex items-center gap-1.5 text-xs font-semibold">
+                    <span
+                      aria-hidden="true"
+                      className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--mark-ink)] text-[10px] font-bold text-[var(--mark-solid-ink)]"
+                    >
+                      {mark}
+                    </span>
+                    <span>{labels[mark]}</span>
+                  </dt>
+                  <dd className="text-2xl leading-tight font-bold tabular-nums">
+                    {counts[mark]}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
           <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-[var(--radius-inner)] border border-border bg-card p-3.5 text-sm leading-snug font-medium select-none has-[:checked]:border-primary has-[:checked]:bg-brand-tint/45">
             <input
               type="checkbox"
@@ -613,8 +654,13 @@ export function AttendanceEditor({
               </Button>
             </div>
           </div>
-          <div className="grid w-full min-w-0 grid-cols-3 gap-1.5">
-            {(["P", "A", "L"] as const).map((mark) => {
+          <div
+            className={cn(
+              "grid w-full min-w-0 gap-1.5",
+              allowLate ? "grid-cols-3" : "grid-cols-2",
+            )}
+          >
+            {availableMarks.map((mark) => {
               const MarkIcon = markIcons[mark];
               return (
                 <Button
@@ -644,55 +690,57 @@ export function AttendanceEditor({
             })}
           </div>
         </div>
-        <details className="beadle-disclosure">
-          <summary className="flex items-center gap-2 text-sm">
-            <Clock
-              aria-hidden="true"
-              className="size-4 shrink-0 text-muted-foreground"
-            />
-            Record observed arrival
-          </summary>
-          <form
-            className="flex flex-col gap-3 p-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              try {
-                if (!arrival.trim()) throw new Error("Enter observed minutes.");
-                const mark = observedArrival(Number(arrival));
-                dispatch({ type: "mark", ids: state.selected, mark });
-                setChecked(false);
-                setArrivalError("");
-              } catch {
-                setArrivalError("Enter nonnegative observed arrival minutes.");
-              }
-            }}
-          >
-            <label className="grid gap-1 text-sm font-medium">
-              Observed arrival minutes for selected members
-              <input
-                className={inputStyle}
-                type="number"
-                min="0"
-                step="any"
-                value={arrival}
-                onChange={(e) => setArrival(e.target.value)}
+        {allowLate && (
+          <details className="beadle-disclosure">
+            <summary className="flex items-center gap-2 text-sm">
+              <Clock
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground"
               />
-            </label>
-            <Button
-              type="submit"
-              variant="outline"
-              className="self-start"
-              disabled={!canEdit || !hasSelection}
+              Record observed arrival
+            </summary>
+            <form
+              className="flex flex-col gap-3 p-4"
+              onSubmit={(event) => {
+                event.preventDefault();
+                try {
+                  if (!arrival.trim()) throw new Error("Enter observed minutes.");
+                  const mark = observedArrival(Number(arrival));
+                  dispatch({ type: "mark", ids: state.selected, mark });
+                  setChecked(false);
+                  setArrivalError("");
+                } catch {
+                  setArrivalError("Enter nonnegative observed arrival minutes.");
+                }
+              }}
             >
-              Apply observed arrival
-            </Button>
-            {arrivalError && (
-              <Alert role="alert" variant="destructive">
-                {arrivalError}
-              </Alert>
-            )}
-          </form>
-        </details>
+              <label className="grid gap-1 text-sm font-medium">
+                Observed arrival minutes for selected students
+                <input
+                  className={inputStyle}
+                  type="number"
+                  min="0"
+                  step="any"
+                  value={arrival}
+                  onChange={(e) => setArrival(e.target.value)}
+                />
+              </label>
+              <Button
+                type="submit"
+                variant="outline"
+                className="self-start"
+                disabled={!canEdit || !hasSelection}
+              >
+                Apply observed arrival
+              </Button>
+              {arrivalError && (
+                <Alert role="alert" variant="destructive">
+                  {arrivalError}
+                </Alert>
+              )}
+            </form>
+          </details>
+        )}
       </div>
       <div className="flex flex-col gap-2">
         {filteredRoster.map((row) => {
@@ -719,10 +767,13 @@ export function AttendanceEditor({
               </label>
               <fieldset
                 aria-label={`Attendance for ${row.name}`}
-                className="grid min-w-0 grid-cols-3 gap-1.5"
+                className={cn(
+                  "grid min-w-0 gap-1.5",
+                  allowLate ? "grid-cols-3" : "grid-cols-2",
+                )}
                 disabled={!canEdit}
               >
-                {(["P", "A", "L"] as const).map((mark) => {
+                {availableMarks.map((mark) => {
                   const MarkIcon = markIcons[mark];
                   return (
                     <label
@@ -773,9 +824,11 @@ export function AttendanceEditor({
         <details className="beadle-disclosure">
           <summary className="text-sm">Draft and marking guidance</summary>
           <p className="px-4 py-3 text-sm text-muted-foreground">
-            Drafts are private. Check every eligible member, including those
-            without an account. Present is the starting mark. Record Late for
-            observed arrivals after 15 minutes.
+            Drafts are private. Check every eligible student, including those
+            without an account. Present is the starting mark.
+            {allowLate
+              ? " Record Late for observed arrivals after 15 minutes."
+              : " Async meetings record Present and Absent only."}
           </p>
         </details>
       </div>
