@@ -100,7 +100,7 @@ export function ClassDetailsForm({
           <p className="text-sm text-muted-foreground">
             {current
               ? "Update the subject title, code, section, or academic term."
-              : "Set up a class workspace for synthetic roster and attendance records."}
+              : "Set up a class workspace for class list and attendance records."}
           </p>
         </div>
         <div className="grid gap-4 sm:grid-cols-2">

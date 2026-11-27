@@ -285,7 +285,9 @@ export function AppShell() {
   const [mobileOpenPath, setMobileOpenPath] = useState<string | null>(null);
 
   const isSignedIn = state.status === "pending-access";
-  const mobileOpen = isSignedIn && !isDesktop && mobileOpenPath === pathname;
+  const showSidebar =
+    isSignedIn && pathname !== "/" && pathname !== "/auth/callback";
+  const mobileOpen = showSidebar && !isDesktop && mobileOpenPath === pathname;
   const sidebarExpanded = isDesktop ? desktopOpen : mobileOpen;
 
   function handleToggleSidebar() {
@@ -327,7 +329,7 @@ export function AppShell() {
           )}
         >
           <div className="flex min-w-0 items-center gap-1.5">
-            {isSignedIn && (
+            {showSidebar && (
               <Button
                 type="button"
                 variant="ghost"
@@ -508,7 +510,7 @@ export function AppShell() {
         </div>
       </header>
 
-      {isSignedIn && !isDesktop && (
+      {showSidebar && !isDesktop && (
         <Sheet
           open={mobileOpen}
           onOpenChange={(next) => setMobileOpenPath(next ? pathname : null)}
@@ -545,7 +547,7 @@ export function AppShell() {
           isSignedIn && "mx-auto w-full max-w-[90rem]",
         )}
       >
-        {isSignedIn && isDesktop && desktopOpen && (
+        {showSidebar && isDesktop && desktopOpen && (
           <aside className="sticky top-[3.55rem] flex h-[calc(100dvh-3.55rem)] w-64 shrink-0 flex-col overflow-y-auto border-r border-border-subtle bg-card/50 p-3.5">
             <SidebarNav
               userId={state.userId}

@@ -75,10 +75,10 @@ describe("local UI", () => {
     expect(
       screen.getByRole("button", { name: "Sign in with Google" }),
     ).toBeDisabled();
-    expect(screen.getByRole("complementary", { name: "Sample attendance register" })).toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "Attendance register preview" })).toBeInTheDocument();
     expect(screen.getByText(/Student sign-in is optional/)).toBeInTheDocument();
-    expect(screen.getByRole("link", { name: "Privacy" }))
-      .toHaveAttribute("href", "/help#privacy");
+    expect(screen.getAllByRole("link", { name: "Privacy" })[0])
+      .toHaveAttribute("href", "/privacy");
     expect(
       screen.queryByText("Signed in. Class access is pending."),
     ).not.toBeInTheDocument();
@@ -102,13 +102,13 @@ describe("local UI", () => {
     expect(screen.getByRole("button")).toBeDisabled();
   });
   it("provides the privacy notice without signing in", async () => {
-    show(new AuthController(null, new QueryClient()), "/help#privacy");
+    show(new AuthController(null, new QueryClient()), "/privacy");
     const notice = await screen.findByRole("region", {
       name: "Privacy and data use",
     });
     expect(notice).toHaveAttribute("id", "privacy");
     expect(
-      screen.getByText(/Declining it does not count as an absence/),
+      screen.getByText(/Student sign-in is optional/),
     ).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Sign in with Google" }))
       .not.toBeInTheDocument();
@@ -136,11 +136,11 @@ describe("local UI", () => {
   });
   it("navigation works with keyboard activation", async () => {
     show(new AuthController(null, new QueryClient()));
-    const link = await screen.findByRole("link", { name: "Pilot information" });
+    const link = (await screen.findAllByRole("link", { name: "Privacy" }))[0]!;
     link.focus();
     await userEvent.keyboard("{Enter}");
     expect(
-      await screen.findByRole("heading", { name: "Pilot information" }),
+      await screen.findByRole("heading", { name: "Privacy and data use" }),
     ).toBeInTheDocument();
   });
   it("renders safe auth failure text and a session-clearing action", async () => {
@@ -196,10 +196,7 @@ describe("local UI", () => {
     await controller.refresh();
     show(controller, "/access");
     expect(
-      await screen.findByRole("heading", { name: "No class access yet" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/No class-management permission has been granted/),
+      await screen.findByText(/Class access is unavailable/),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Create class/ }),
@@ -225,8 +222,8 @@ describe("local UI", () => {
     ).toBeInTheDocument();
     expect(classesGateway.load).toHaveBeenCalledWith("synthetic-user");
     expect(
-      screen.getByRole("link", { name: "Continue to workspace" }),
-    ).toHaveAttribute("href", "/access/classes");
+      screen.getByRole("link", { name: "Continue to classes" }),
+    ).toHaveAttribute("href", "/classes");
   });
 
   it("shows the developer contact notice when beadle access is denied", async () => {
@@ -290,45 +287,45 @@ describe("local UI", () => {
     captureInviteIntent(new URL(`http://localhost/#join=${token}`), vi.fn());
     const controller = new AuthController(signedInGateway(), new QueryClient());
     await controller.refresh();
-    show(controller, "/", { load: vi.fn(), command: vi.fn() });
-    expect(await screen.findByText(/Suggested · Invite ready/)).toBeInTheDocument();
+    show(controller, "/", {
+      load: vi.fn(async () => emptyWorkspace(false)),
+      command: vi.fn(),
+    });
+    expect(await screen.findByText(/Invite ready/)).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Student/ }));
     expect(
       await screen.findByRole("heading", { name: "Student workspace" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Continue to classes" }),
-    ).toHaveAttribute("href", "/access/classes");
+      screen.getByRole("link", { name: "Continue to join class" }),
+    ).toHaveAttribute("href", "/join");
     expect(readInviteIntent()).toBe(token);
     clearInviteIntent();
   });
 
-  it("skips the role chooser after first sign-in and reopens it from the Account page", async () => {
+  it("skips the role chooser after first sign-in and exposes guide from Account", async () => {
     clearInviteIntent();
     clearOnboardingSeen();
     const controller = new AuthController(signedInGateway(), new QueryClient());
     await controller.refresh();
     markOnboardingSeen("synthetic-user");
 
-    // Returning visit to / skips the chooser and goes directly to the workspace.
+    // Returning visit to / skips the chooser and goes directly to /classes.
     const returning = show(controller, "/");
     expect(
-      await screen.findByRole("heading", { name: "Class access pending" }),
+      await screen.findByText(/Class access is unavailable/),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: "How will you use Beadle?" }),
     ).not.toBeInTheDocument();
     returning.unmount();
 
-    // Account page exposes the feature guide link, which reopens the chooser.
+    // Account page exposes the feature guide link.
     show(controller, "/access/account");
     const guideLink = await screen.findByRole("link", {
-      name: "View feature guide",
+      name: /Feature guide/i,
     });
-    await userEvent.click(guideLink);
-    expect(
-      await screen.findByRole("heading", { name: "How will you use Beadle?" }),
-    ).toBeInTheDocument();
+    expect(guideLink).toHaveAttribute("href", "/guide");
     clearOnboardingSeen();
   });
 });

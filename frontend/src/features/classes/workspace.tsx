@@ -750,13 +750,13 @@ function RosterEditor({
               Before adding names
             </h3>
             <p className="text-muted-foreground">
-              Use invented names in this preview. Before using real records,
-              confirm you may store them here and give classmates the privacy
-              notice, including anyone who will not sign in. Keep roster and
-              invitation details private. Correct errors and report disclosures.
+              Confirm you may store student names here and give classmates the
+              privacy notice, including anyone who will not sign in. Keep class
+              list and invitation details private. Correct errors and report
+              disclosures.
             </p>
             <a
-              href="/help#privacy"
+              href="/privacy"
               className="inline-flex min-h-11 w-fit items-center font-medium text-brand-text underline"
               onClick={(event) => {
                 if (!allowAttendanceNavigation()) event.preventDefault();
@@ -774,12 +774,12 @@ function RosterEditor({
                   setReviewed(false);
                 }}
               />
-              I have read and will follow the roster rules.
+              I have read and will follow the class list rules.
             </label>
           </div>
           <div className="grid gap-1.5">
             <Label htmlFor={textareaId}>
-              Add or paste synthetic roster names
+              Add or paste student names
             </Label>
             <Textarea
               id={textareaId}

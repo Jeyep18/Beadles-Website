@@ -99,9 +99,9 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
     render(f.view("manager-a"));
     await openManagement("Roster");
     const roster = await screen.findByLabelText(
-      "Add or paste synthetic roster names",
+      "Add or paste student names",
     );
-    await userEvent.click(screen.getByLabelText("I have read and will follow the roster rules."));
+    await userEvent.click(screen.getByLabelText("I have read and will follow the class list rules."));
     await userEvent.type(roster, "Unsaved synthetic roster");
     vi.mocked(f.gateway.load).mockRejectedValueOnce(
       new Error("Synthetic connection failure"),
@@ -110,7 +110,7 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
       await f.cache.invalidateQueries({ queryKey: ["classes", "manager-a"] });
     });
     expect(await screen.findByText(/Class refresh failed/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Add or paste synthetic roster names")).toBe(
+    expect(screen.getByLabelText("Add or paste student names")).toBe(
       roster,
     );
     expect(roster).toHaveValue("Unsaved synthetic roster");
@@ -129,20 +129,20 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
     });
     render(f.view("manager-a"));
     await openManagement("Roster");
-    await userEvent.click(screen.getByLabelText("I have read and will follow the roster rules."));
-    await userEvent.type(screen.getByLabelText("Add or paste synthetic roster names"), "Unsaved class A name");
+    await userEvent.click(screen.getByLabelText("I have read and will follow the class list rules."));
+    await userEvent.type(screen.getByLabelText("Add or paste student names"), "Unsaved class A name");
     await userEvent.click(screen.getByRole("button", { name: "Back to classes" }));
     const other = within(screen.getByRole("heading", { name: "Synthetic Class B" }).closest("article")!);
     expect(other.getByText("Student")).toBeInTheDocument();
     expect(other.queryByRole("button", { name: "Manage class" })).not.toBeInTheDocument();
     await userEvent.click(other.getByRole("button", { name: "Open attendance" }));
     expect(screen.getByRole("heading", { name: "Synthetic Class B" })).toBeInTheDocument();
-    expect(screen.queryByLabelText("Add or paste synthetic roster names")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Add or paste student names")).not.toBeInTheDocument();
     await userEvent.selectOptions(screen.getByLabelText("Switch class"), "class-a");
     expect(screen.getByRole("heading", { name: "Synthetic Class A" })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Class list" }));
     await openManagement("Roster");
-    expect(screen.getByLabelText("Add or paste synthetic roster names")).toHaveValue("");
+    expect(screen.getByLabelText("Add or paste student names")).toHaveValue("");
   });
   it("shows student access without roster, management or creation controls", async () => {
     const f = fixture();
@@ -162,11 +162,11 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
     render(f.view("manager-a"));
     await openManagement("Roster");
     const field = await screen.findByLabelText(
-      "Add or paste synthetic roster names",
+      "Add or paste student names",
     );
     expect(field).toBeDisabled();
     expect(screen.getByRole("button", { name: "Review names" })).toBeDisabled();
-    await userEvent.click(screen.getByLabelText("I have read and will follow the roster rules."));
+    await userEvent.click(screen.getByLabelText("I have read and will follow the class list rules."));
     await userEvent.type(field, "Amihan Cruz\nTomas Cruz\nAmihan Cruz");
     expect(f.gateway.command).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Review names" }));
