@@ -27,9 +27,10 @@ test("nested route refresh and public navigation", async ({ page }) => {
   await expect(
     page.getByRole("heading", { name: "Sign in to Beadle" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Pilot information" }).click();
+  await page.getByRole("link", { name: "Privacy", exact: true }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
   await expect(
-    page.getByRole("heading", { name: "Pilot information" }),
+    page.getByRole("heading", { name: "Privacy and data use" }),
   ).toBeVisible();
   await page.goto("/missing");
   await expect(
