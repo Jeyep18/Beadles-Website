@@ -8,6 +8,7 @@ import { makeRouter } from "@/app/router";
 import { ConsentGate } from "@/features/account/consent-gate";
 import {
   AttendanceContext,
+  AttendanceError,
   type AttendanceGateway,
 } from "@/features/attendance/gateway";
 import { localToday, type AttendanceData } from "@/features/attendance/model";
@@ -611,6 +612,48 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
       return { workspace, attendance };
     }
 
+    it("retries an unconfirmed reasonless excuse with the original operation ID", async () => {
+      const user = userEvent.setup();
+      const { workspace, attendance } = managerFixture();
+      attendance.snapshots = [
+        { session_id: "sess-pub-1", enrollment_id: "enr-1", roster_name: "Cruz, Amihan" },
+      ];
+      const command = vi.fn<AttendanceGateway["command"]>()
+        .mockRejectedValueOnce(new AttendanceError("connection", "Response lost"))
+        .mockResolvedValueOnce({ id: "sess-pub-1" });
+      await renderRoute({
+        path: "/classes/cls-1/meetings/sess-pub-1",
+        workspace,
+        attendance,
+        onAttendanceCommand: command,
+      });
+
+      const published = await screen.findByRole("region", { name: "Published attendance" });
+      expect(within(published).getByRole("button", { name: "Create report" })).toBeVisible();
+      await user.click(within(published).getByRole("button", { name: "Mark excused" }));
+      const dialog = screen.getByRole("dialog");
+      expect(within(dialog).queryByRole("textbox")).not.toBeInTheDocument();
+      const save = within(dialog).getByRole("button", { name: "Save excused" });
+      await user.click(save);
+      const retry = await within(dialog).findByRole("button", { name: "Retry same operation" });
+      expect(save).toBeDisabled();
+      await user.click(retry);
+
+      expect(command.mock.calls[0]).toEqual([
+        "excuse_absence",
+        {
+          class_id: "cls-1",
+          session_id: "sess-pub-1",
+          revision: 1,
+          enrollment_id: "enr-1",
+          excused: true,
+        },
+        expect.any(String),
+      ]);
+      expect(command.mock.calls[1]).toEqual(command.mock.calls[0]);
+      await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    });
+
     it("shows class list stats, verified icon, Edit/Remove student dialog, no Update enrollment dates, and Join requests at bottom", async () => {
       const user = userEvent.setup();
       const { workspace, attendance } = managerFixture();
@@ -1099,8 +1142,20 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
         ],
         records: [
           { session_id: "s-present", enrollment_id: "enr-own", mark: "P" },
-          { session_id: "s-absent", enrollment_id: "enr-own", mark: "A" },
-          { session_id: "s-absent", enrollment_id: "enr-other", mark: "A" },
+          {
+            session_id: "s-absent",
+            enrollment_id: "enr-own",
+            mark: "A",
+            excused: true,
+            excuse_reason: "Supporting letter verified",
+          },
+          {
+            session_id: "s-absent",
+            enrollment_id: "enr-other",
+            mark: "A",
+            excused: true,
+            excuse_reason: "Other student's private reason",
+          },
           { session_id: "s-present", enrollment_id: "enr-other", mark: "L" },
         ],
         drafts: [
@@ -1158,11 +1213,14 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
         screen.queryByRole("button", { name: /November 20, 2026/ }),
       ).not.toBeInTheDocument();
 
-      // Clicking absent day opens detail/contact panel showing beadle's visible contacts
+      // Clicking absent day opens detail/contact panel showing Excused tag without reason text
       await user.click(absentDayBtn);
       expect(
-        await screen.findByText("Think this is wrong? Contact your beadle"),
+        await screen.findByText("Send an excuse letter or report a mistake"),
       ).toBeInTheDocument();
+      expect(screen.getAllByText("Excused").length).toBeGreaterThanOrEqual(1);
+      expect(screen.queryByText("Supporting letter verified")).not.toBeInTheDocument();
+      expect(screen.queryByText("Other student's private reason")).not.toBeInTheDocument();
       expect(screen.getByText("https://m.me/beadle.class")).toBeInTheDocument();
       expect(screen.getByText("09171234567")).toBeInTheDocument();
       expect(

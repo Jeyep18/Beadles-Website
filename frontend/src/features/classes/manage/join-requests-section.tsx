@@ -182,7 +182,7 @@ function JoinRequestRow({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap">
+        <div className="flex min-w-0 items-center gap-2">
           <Select
             value={effectiveSelectedId}
             onValueChange={setSelectedId}
@@ -190,7 +190,7 @@ function JoinRequestRow({
           >
             <SelectTrigger
               aria-label={`Match student for ${request.roster_name}`}
-              className="min-h-11 w-full min-w-0 rounded-[var(--radius-inner)] bg-card sm:w-56"
+              className="min-h-11 min-w-0 flex-1 rounded-full bg-card px-4 sm:w-56 sm:flex-none"
             >
               <SelectValue
                 placeholder={
@@ -209,7 +209,7 @@ function JoinRequestRow({
             </SelectContent>
           </Select>
 
-          <div className="flex items-center gap-1.5">
+          <div className="flex shrink-0 items-center gap-1.5">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button

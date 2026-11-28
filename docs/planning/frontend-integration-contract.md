@@ -110,6 +110,32 @@ Observed arrival at or before 15 minutes is Present, after 15 is Late. A clock t
 
 Students can view their own published history and switch approved classes, including a manager acting as a student elsewhere. Pending joiners cannot browse the roster. Show approved contact only to its authorized audience. Report an attendance issue offers copyable meeting ID/date/time/timezone/published revision/own mark and space for observations. Clipboard failure exposes selectable text. The user manually sends the message. Do not add an inbox or automatic email/Messenger action.
 
+### V3/V4 excused absences (reasonless)
+
+Students use the beadle's approved contacts to send supporting documents outside Beadles++. The main beadle uses `m3_command` with `excuse_absence`, passing `{ class_id, session_id, revision, enrollment_id, excused }` (boolean, no excuse reason field). Keeping the explanation in the existing private communication among student, beadle, and instructor avoids storing free-text excuse reasons in the database.
+
+The command uses the existing receipt and revision checks. The audit event records the enrollment, revision, and before and after `excused` boolean values. A correction away from Absent clears the excused flag and audits that change. Historical `excuse_reason` rows are preserved untouched until a separate scoped deletion decision is made, and are not rendered in the UI or exports. Attendance totals still count the mark as Absent. Report previews and PDF exports show the Excused tag without any reason text, and remind the beadle to share reports only with the instructor or an explicitly authorized recipient over an agreed private channel.
+
+### V4 Beadles++ release additions (pending collaborator review)
+
+- `private.manager_access_open()` reads the global cohort gate. The public RPC with the same name returns the caller's effective gate. A closed global gate can allow only the independently configured verified owner to preview, and every manager operation still requires the caller's enabled manager permission.
+
+- Public landing at `/` presents **Beadles++** with **Apply for the beadle beta** (primary) and **Student sign-in** (secondary), and new `/apply` route (with `/apply / 200` in `frontend/public/_redirects`).
+- `m2_command` adds `submit_beadle_application` (`applicant_name`, optional `referral_source`, `notice_version`). `ClassesGateway.load()` calls `manager_access_open()` and reads the caller's own `beadle_applications` row, returning `managerAccessOpen` and `application`. `canCreate` is `true` only when both `managerAccessOpen` is `true` and the caller has an enabled approval in `pilot_beadles`.
+- `public.class_summaries()` is a `SECURITY INVOKER` wrapper over `private.class_summaries()` and omits managed classes when manager access is closed or revoked (while preserving student memberships in other classes).
+- `frontend/public/_headers` detaches `Cache-Control` (`! Cache-Control`) under `/assets/*` before setting `public, max-age=31536000, immutable`.
+- Public favicon, OG preview image, and compressed mascot assets live under `frontend/public/`.
+
+### Closed-beta review, feedback, and progress (reserved local slice, pending collaborator review)
+
+Shared-file reservation for this slice covers `app-shell.tsx`, `router.tsx`, `pages.tsx`, `landing-page.tsx`, `info-pages.tsx`, `main.tsx`, `_redirects`, and `_headers` in the existing V4 checkout, plus the localized status and sign-in edits in `apply-page.tsx`, `controller.ts` and `google-sign-in.tsx`. New UI lives under `features/beta` and `features/feedback`. Review the routes, return from sign-in, feedback form, and responsive progress layout with the frontend collaborator before integration.
+
+- `/beta-review/$applicationId` accepts a UUID, uses the existing Google callback, and resumes the requested review after sign-in. Opening or preloading the route does not activate class permissions or record a decision. The read uses GET `get_beta_application`. The explicit decision uses POST `decide_beta_application` with `approved` or `denied`. Both RPCs verify the configured operator against current Google Auth records. The only application fields returned are name, verified-at-submission email, optional referral source, submission time, and status. A second decision returns a conflict and the UI reloads the decision.
+- Automated applicant emails (`receipt`, `ready`, `paused`, `declined`) default to off via `private.beta_settings.applicant_emails_enabled = false`, so only operator-bound alerts (`operator` and `feedback`) queue and send while John replies to applicants manually from Gmail.
+- `/feedback` is an authenticated route (with `/feedback / 200` in `frontend/public/_redirects`) reachable from **Send feedback** in the signed-in profile dropdown for all `@adnu.edu.ph` users, including students and beadles. It calls `submit_beta_feedback({ p_input })` with `operation_id`, `category` (`bug` | `suggestion` | `general`), optional `context_note` (up to 200 chars), `message` (10 to 2,000 chars), and `notice_version`. Submissions are stored privately in `private.beta_feedback`, capped at 5 per user per 24 hours, deduplicated via `mutation_receipts`, and queued for delivery to the operator email with `reply_to` set to the sender's verified `@adnu.edu.ph` address. Attendance mark disputes stay separate through the manual copy flow on the student class page.
+- The manager gate remains authoritative. `/apply` shows the stored decision and whether approved access is active, paused or unavailable. Email status does not drive either view.
+- The landing page reads `approved_testers`, `practice_sessions_published`, `improvements_shipped`, and `updated_at` from `beta_progress_snapshot`. Anonymous callers can read these columns. An empty result shows the first-round message. A failed request leaves the page usable and preserves a successfully loaded snapshot in the current query cache.
+
 ## Verification contract
 
 Reuse the 24-person invented fixture in `docs/planning/fixtures/synthetic-pilot-a.json`, including Ñ/ñ, shared names, stable IDs and unregistered entries. Reuse existing component gateway injection and browser network fixtures; keep them test-only. Required UI states include zero/one/multiple classes, no sessions, pending/denied joins, both roles, missing contact/mark, cancelled/future meetings, stale/retired drafts, clipboard denial and quota refusal.

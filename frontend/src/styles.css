@@ -90,9 +90,12 @@
   --elevation-modal:
     0 0 0 1px oklch(0 0 0 / 0.07),
     0 16px 40px -8px oklch(0 0 0 / 0.18);
-  --radius-outer: 14px;
-  --radius-inner: 9px;
+  --radius-outer: 18px;
+  --radius-inner: 12px;
   --radius-pill: 999px;
+  --ease-out-expo: cubic-bezier(0.19, 1, 0.22, 1);
+  --ease-out-quad: cubic-bezier(0.25, 0.46, 0.45, 0.94);
+  --ease-vaul: cubic-bezier(0.32, 0.72, 0, 1);
   color-scheme: light;
   font-family: "Geist Variable", ui-sans-serif, system-ui, sans-serif;
   font-synthesis: none;
@@ -168,8 +171,13 @@
     text-wrap: balance;
   }
 
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
   p {
-    line-height: 1.65;
+    line-height: 1.6;
   }
 
   a {
@@ -212,9 +220,158 @@
   transition: none !important;
 }
 
+/* Subtle React Bits-inspired minimalist hero atmosphere (inert decorative backdrop) */
+.hero-ambient {
+  position: relative;
+  isolation: isolate;
+}
+.hero-ambient::before {
+  content: "";
+  position: absolute;
+  inset: -2rem -1rem 0;
+  z-index: -1;
+  pointer-events: none;
+  background:
+    radial-gradient(
+      65% 55% at 50% 24%,
+      color-mix(in oklch, var(--primary) 11%, transparent) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      circle at 1px 1px,
+      color-mix(in oklch, var(--foreground) 9%, transparent) 1px,
+      transparent 0
+    );
+  background-size: 100% 100%, 24px 24px;
+  mask-image: radial-gradient(75% 70% at 50% 35%, #000 15%, transparent 78%);
+}
+.dark .hero-ambient::before {
+  background:
+    radial-gradient(
+      65% 55% at 50% 24%,
+      color-mix(in oklch, var(--primary) 18%, transparent) 0%,
+      transparent 72%
+    ),
+    radial-gradient(
+      circle at 1px 1px,
+      color-mix(in oklch, var(--foreground) 12%, transparent) 1px,
+      transparent 0
+    );
+  background-size: 100% 100%, 24px 24px;
+}
+
+.mascot-wrap-float {
+  shape-outside: circle(48%);
+  shape-margin: 0.5rem;
+}
+
 .page-frame {
   width: min(100% - 2rem, 68rem);
+  min-width: 0;
   margin-inline: auto;
+}
+
+/* Guard CSS Grid / Flex primitives so 320px viewports never expand horizontally */
+[data-slot="card"],
+[data-slot="card-header"],
+[data-slot="card-content"],
+[data-slot="alert"],
+[data-slot="tabs"],
+[data-slot="tabs-list"],
+[data-slot="tabs-trigger"],
+[data-slot="tabs-content"],
+[data-slot="table-container"] {
+  min-width: 0;
+}
+
+[data-slot="table-container"] {
+  max-width: 100%;
+}
+
+@keyframes beadle-page-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes beadle-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.beadle-page-enter {
+  animation: beadle-page-in 200ms var(--ease-out-expo) backwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .beadle-page-enter {
+    animation: beadle-fade-in 160ms ease backwards;
+  }
+}
+
+/* Themed subtle scrollbars for dialogs, sheets, sidebars, and table scrollers */
+.beadle-scroll,
+[data-slot="dialog-content"],
+[data-slot="dialog-content"] *,
+[data-slot="sheet-content"],
+[data-slot="sheet-content"] * {
+  scrollbar-width: thin;
+  scrollbar-color: var(--border) transparent;
+}
+
+.beadle-scroll::-webkit-scrollbar,
+[data-slot="dialog-content"]::-webkit-scrollbar,
+[data-slot="dialog-content"] *::-webkit-scrollbar,
+[data-slot="sheet-content"]::-webkit-scrollbar,
+[data-slot="sheet-content"] *::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.beadle-scroll::-webkit-scrollbar-track,
+[data-slot="dialog-content"]::-webkit-scrollbar-track,
+[data-slot="dialog-content"] *::-webkit-scrollbar-track,
+[data-slot="sheet-content"]::-webkit-scrollbar-track,
+[data-slot="sheet-content"] *::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.beadle-scroll::-webkit-scrollbar-thumb,
+[data-slot="dialog-content"]::-webkit-scrollbar-thumb,
+[data-slot="dialog-content"] *::-webkit-scrollbar-thumb,
+[data-slot="sheet-content"]::-webkit-scrollbar-thumb,
+[data-slot="sheet-content"] *::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 999px;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.beadle-scroll::-webkit-scrollbar-thumb:hover,
+[data-slot="dialog-content"]::-webkit-scrollbar-thumb:hover,
+[data-slot="dialog-content"] *::-webkit-scrollbar-thumb:hover,
+[data-slot="sheet-content"]::-webkit-scrollbar-thumb:hover,
+[data-slot="sheet-content"] *::-webkit-scrollbar-thumb:hover {
+  background: var(--muted-foreground);
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+.beadle-scroll::-webkit-scrollbar-corner,
+[data-slot="dialog-content"]::-webkit-scrollbar-corner,
+[data-slot="dialog-content"] *::-webkit-scrollbar-corner,
+[data-slot="sheet-content"]::-webkit-scrollbar-corner,
+[data-slot="sheet-content"] *::-webkit-scrollbar-corner {
+  background: transparent;
 }
 
 .brand-mark {
@@ -379,15 +536,6 @@
 /* =========================================================
    SHEET / DIALOG / DROPDOWN KEYFRAMES (ease-out, reduced-motion safe)
    ========================================================= */
-@keyframes beadle-fade-in {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-
 @keyframes beadle-fade-out {
   from {
     opacity: 1;
@@ -493,11 +641,13 @@
 }
 
 .beadle-sheet-content[data-side="bottom"][data-state="open"],
-.beadle-sheet-content[data-side="responsive"][data-state="open"] {
+.beadle-sheet-content[data-side="responsive"][data-state="open"],
+.beadle-sheet-content[data-side="responsive-dialog"][data-state="open"] {
   animation: beadle-sheet-up 240ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 .beadle-sheet-content[data-side="bottom"][data-state="closed"],
-.beadle-sheet-content[data-side="responsive"][data-state="closed"] {
+.beadle-sheet-content[data-side="responsive"][data-state="closed"],
+.beadle-sheet-content[data-side="responsive-dialog"][data-state="closed"] {
   animation: beadle-sheet-down 180ms cubic-bezier(0.32, 0.72, 0, 1);
 }
 
@@ -522,6 +672,12 @@
   .beadle-sheet-content[data-side="responsive"][data-state="closed"] {
     animation: beadle-drawer-right-out 180ms cubic-bezier(0.32, 0.72, 0, 1);
   }
+  .beadle-sheet-content[data-side="responsive-dialog"][data-state="open"] {
+    animation: beadle-dialog-in 200ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
+  .beadle-sheet-content[data-side="responsive-dialog"][data-state="closed"] {
+    animation: beadle-dialog-out 150ms cubic-bezier(0.32, 0.72, 0, 1);
+  }
 }
 
 .beadle-dialog-content[data-state="open"] {
@@ -543,14 +699,16 @@
 
 @media (prefers-reduced-motion: reduce) {
   .beadle-overlay[data-state="open"],
-  .beadle-overlay[data-state="closed"],
   .beadle-sheet-content[data-state="open"],
-  .beadle-sheet-content[data-state="closed"],
   .beadle-dialog-content[data-state="open"],
+  .beadle-dropdown-content[data-state="open"] {
+    animation: beadle-fade-in 120ms ease;
+  }
+  .beadle-overlay[data-state="closed"],
+  .beadle-sheet-content[data-state="closed"],
   .beadle-dialog-content[data-state="closed"],
-  .beadle-dropdown-content[data-state="open"],
   .beadle-dropdown-content[data-state="closed"] {
-    animation: none;
+    animation: beadle-fade-out 100ms ease;
   }
   .role-choice-card {
     transition: none;

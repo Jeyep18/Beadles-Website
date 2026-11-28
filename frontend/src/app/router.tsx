@@ -2,13 +2,16 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  Link,
   redirect,
 } from "@tanstack/react-router";
 import { AppShell } from "./app-shell";
 import { SignInPage, CallbackPage } from "./pages";
+import { NotFoundPage } from "./not-found-page";
 import { RequireAuth } from "./require-auth";
 import { AboutPage, GuidePage, PrivacyPage } from "./info-pages";
+import { ApplyPage } from "@/features/apply/apply-page";
+import { BetaReviewPage } from "@/features/beta/review-page";
+import { FeedbackPage } from "@/features/feedback/feedback-page";
 import { ClassesHomePage } from "@/features/classes/home/classes-home";
 import { CreateClassPage } from "@/features/classes/wizard/create-class-page";
 import { JoinPage } from "@/features/classes/join/join-page";
@@ -21,18 +24,35 @@ const root = createRootRoute({
   component: AppShell,
   pendingComponent: () => <p role="status">Loading…</p>,
   errorComponent: () => (
-    <section role="alert" className="grid gap-2">
-      <h1>Page unavailable</h1>
-      <p>No action has been confirmed.</p>
-      <a href="/classes">Back to classes</a>
+    <section
+      role="alert"
+      className="mx-auto my-auto grid w-full max-w-lg gap-3 rounded-[var(--radius-outer)] border border-border bg-surface-raised p-6 shadow-raised"
+    >
+      <h1 className="text-xl font-semibold tracking-tight">
+        Beadles++ page unavailable
+      </h1>
+      <p className="text-sm text-muted-foreground">
+        No action has been confirmed. If you are taking attendance during class,
+        record marks on your approved paper sheet or restricted spreadsheet and
+        reconcile by enrollment once Beadles++ recovers.
+      </p>
+      <div className="flex flex-wrap gap-2 pt-1">
+        <a
+          href="/classes"
+          className="inline-flex min-h-11 items-center rounded-full bg-primary px-5 text-sm font-semibold text-primary-foreground"
+        >
+          Back to classes
+        </a>
+        <a
+          href="/"
+          className="inline-flex min-h-11 items-center rounded-full border border-border px-5 text-sm font-semibold text-foreground"
+        >
+          Return to Beadles++
+        </a>
+      </div>
     </section>
   ),
-  notFoundComponent: () => (
-    <section className="grid gap-2">
-      <h1>Page not found</h1>
-      <Link to="/classes">Back to classes</Link>
-    </section>
-  ),
+  notFoundComponent: NotFoundPage,
 });
 
 const home = createRoute({
@@ -59,12 +79,14 @@ const createClass = createRoute({
     <RequireAuth>{(auth) => <CreateClassPage userId={auth.userId} />}</RequireAuth>
   ),
 });
-export type ClassView = "class" | "meetings";
+export type ClassView = "class" | "meetings" | "my-attendance";
 const classPage = createRoute({
   getParentRoute: () => root,
   path: "/classes/$classId",
   validateSearch: (search: Record<string, unknown>): { view?: ClassView } =>
-    search.view === "meetings" ? { view: "meetings" } : {},
+    search.view === "meetings" || search.view === "my-attendance"
+      ? { view: search.view }
+      : {},
   component: function ClassRoute() {
     const { classId } = classPage.useParams();
     const { view } = classPage.useSearch();
@@ -129,6 +151,15 @@ const account = createRoute({
     </RequireAuth>
   ),
 });
+const feedback = createRoute({
+  getParentRoute: () => root,
+  path: "/feedback",
+  component: () => (
+    <RequireAuth>
+      {(auth) => <FeedbackPage key={auth.userId} email={auth.email} />}
+    </RequireAuth>
+  ),
+});
 const privacy = createRoute({
   getParentRoute: () => root,
   path: "/privacy",
@@ -143,6 +174,19 @@ const about = createRoute({
   getParentRoute: () => root,
   path: "/about",
   component: AboutPage,
+});
+const apply = createRoute({
+  getParentRoute: () => root,
+  path: "/apply",
+  component: ApplyPage,
+});
+const betaReview = createRoute({
+  getParentRoute: () => root,
+  path: "/beta-review/$applicationId",
+  component: function BetaReviewRoute() {
+    const { applicationId } = betaReview.useParams();
+    return <BetaReviewPage applicationId={applicationId} />;
+  },
 });
 const callback = createRoute({
   getParentRoute: () => root,
@@ -200,9 +244,12 @@ export function makeRouter() {
       meeting,
       join,
       account,
+      feedback,
       privacy,
       guide,
       about,
+      apply,
+      betaReview,
       callback,
       legacyAccess,
       legacyClasses,

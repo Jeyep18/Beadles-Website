@@ -38,6 +38,7 @@ export type StudentStatus = Mark | "Cancelled" | "Unknown";
 export interface StudentMeetingEntry {
   meeting: Meeting;
   status: StudentStatus;
+  excused: boolean;
   corrections: Correction[];
   onSnapshot: boolean;
 }
@@ -245,6 +246,7 @@ export function resolveStudentProjection(
     return {
       meeting,
       status,
+      excused: Boolean(record?.mark === "A" && record.excused),
       corrections,
       onSnapshot: meeting.state === "published" && inOwnSnapshot,
     };

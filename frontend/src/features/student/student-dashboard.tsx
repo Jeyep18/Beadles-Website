@@ -222,6 +222,11 @@ function ScannableMeetingList({
                 </span>
                 <span className="flex shrink-0 items-center gap-1.5">
                   <MarkBadge mark={entry.status} />
+                  {entry.excused && (
+                    <Badge variant="brand" className="text-[11px]">
+                      Excused
+                    </Badge>
+                  )}
                   <ChevronRight
                     aria-hidden="true"
                     className="size-4 text-muted-foreground"
@@ -273,9 +278,11 @@ function ScannableMeetingList({
 export function StudentDashboard({
   userId,
   classId,
+  embedded = false,
 }: {
   userId: string;
   classId: string;
+  embedded?: boolean | undefined;
 }) {
   const classesQuery = useClassesData(userId);
   const attendanceQuery = useAttendanceQuery(userId, classId);
@@ -353,7 +360,8 @@ export function StudentDashboard({
 
   return (
     <section className="flex min-w-0 flex-col gap-4" data-class={classId}>
-      <header className="flex items-start justify-between gap-2">
+      {!embedded && (
+        <header className="flex items-start justify-between gap-2">
         <div className="flex min-w-0 items-start gap-2">
           <Button
             variant="ghost"
@@ -430,6 +438,7 @@ export function StudentDashboard({
           />
         </Button>
       </header>
+      )}
 
       {hasFatalError ? (
         <Alert variant="destructive" role="alert" className="grid gap-3">
@@ -473,38 +482,40 @@ export function StudentDashboard({
 
           <MetricTiles metrics={projection.metrics} />
 
-          <StudentMonthCalendar
-            month={displayedMonth}
-            onMonthChange={(next) => {
-              setSelection(null);
-              setCustomMonth(next);
-            }}
-            todayKey={todayKey}
-            byDate={projection.byDate}
-            hasUnknown={projection.hasUnknown}
-            isDesktop={isDesktop}
-            selection={selection}
-            onSelect={(next) => setSelection(next)}
-            onClearSelection={() => setSelection(null)}
-            classTitle={classTitle}
-            contacts={projection.contacts}
-            legacyContact={projection.legacyContact}
-          />
+          <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:items-start">
+            <StudentMonthCalendar
+              month={displayedMonth}
+              onMonthChange={(next) => {
+                setSelection(null);
+                setCustomMonth(next);
+              }}
+              todayKey={todayKey}
+              byDate={projection.byDate}
+              hasUnknown={projection.hasUnknown}
+              isDesktop={isDesktop}
+              selection={selection}
+              onSelect={(next) => setSelection(next)}
+              onClearSelection={() => setSelection(null)}
+              classTitle={classTitle}
+              contacts={projection.contacts}
+              legacyContact={projection.legacyContact}
+            />
 
-          <ScannableMeetingList
-            flaggedEntries={projection.flaggedEntries}
-            allEntries={projection.entries}
-            isDesktop={isDesktop}
-            selection={selection}
-            onSelectEntry={(next, entryDate) => {
-              setCustomMonth(startOfMonth(parseLocalDate(entryDate)));
-              setSelection(next);
-            }}
-            onClearSelection={() => setSelection(null)}
-            classTitle={classTitle}
-            contacts={projection.contacts}
-            legacyContact={projection.legacyContact}
-          />
+            <ScannableMeetingList
+              flaggedEntries={projection.flaggedEntries}
+              allEntries={projection.entries}
+              isDesktop={isDesktop}
+              selection={selection}
+              onSelectEntry={(next, entryDate) => {
+                setCustomMonth(startOfMonth(parseLocalDate(entryDate)));
+                setSelection(next);
+              }}
+              onClearSelection={() => setSelection(null)}
+              classTitle={classTitle}
+              contacts={projection.contacts}
+              legacyContact={projection.legacyContact}
+            />
+          </div>
 
           <MobileDetailDrawer
             open={!isDesktop && selection !== null}

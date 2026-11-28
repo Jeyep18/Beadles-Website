@@ -167,36 +167,37 @@ it("clears a confirmed form message when contact fields are edited again", async
     within(form).queryByText("Saved. Server confirmed."),
   ).not.toBeInTheDocument();
 });
-function attendanceMark(name: string, mark: string) {
+function attendanceMark(name: string, mark: "Absent" | "Late") {
   return within(screen.getByRole("group", { name: `Attendance for ${name}` }))
-    .getByRole("radio", { name: mark });
+    .getByRole("button", { name: mark });
+}
+
+function expectPresent(name: string) {
+  expect(attendanceMark(name, "Absent")).toHaveAttribute("aria-pressed", "false");
+  expect(attendanceMark(name, "Late")).toHaveAttribute("aria-pressed", "false");
 }
 
 async function ready() {
   await screen.findByText(/Draft saved at/);
 }
-it("has explicit list controls, separate selection, batch Undo and focus on publication review", async () => {
+it("has direct per-student mark toggles, Undo and focus on publication review", async () => {
   const f = fixture();
   render(f.view());
   await ready();
-  await userEvent.click(screen.getByLabelText("Cruz, Tomas"));
-  expect(screen.getByText("1 selected")).toBeInTheDocument();
-  await userEvent.click(
-    screen.getByRole("button", { name: "Set selected Absent" }),
+  await userEvent.click(attendanceMark("Cruz, Tomas", "Absent"));
+  expect(attendanceMark("Cruz, Tomas", "Absent")).toHaveAttribute(
+    "aria-pressed",
+    "true",
   );
-  expect(attendanceMark("Cruz, Tomas", "Absent")).toBeChecked();
-  expect(attendanceMark("Cruz, Amihan", "Present")).toBeChecked();
+  expectPresent("Cruz, Amihan");
   await userEvent.click(screen.getByRole("button", { name: "Undo" }));
-  expect(attendanceMark("Cruz, Tomas", "Present")).toBeChecked();
-  await userEvent.click(
-    screen.getByRole("button", { name: "Clear selection" }),
-  );
-  expect(screen.getByText("0 selected")).toBeInTheDocument();
+  expectPresent("Cruz, Tomas");
   await userEvent.click(
     screen.getByRole("button", { name: "Review publication" }),
   );
-  const review = screen.getByRole("region", { name: "Review publication" });
-  expect(review).toHaveFocus();
+  const review = screen.getByRole("dialog", {
+    name: "Review before publishing",
+  });
   const publish = within(review).getByRole("button", {
     name: "Publish attendance",
   });
@@ -234,7 +235,10 @@ it("keeps disconnected edits only in the page, blocks publication and warns befo
     window.dispatchEvent(new Event("offline"));
   });
   await userEvent.click(attendanceMark("Cruz, Tomas", "Absent"));
-  expect(attendanceMark("Cruz, Tomas", "Absent")).toBeChecked();
+  expect(attendanceMark("Cruz, Tomas", "Absent")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   expect(
     screen.getByRole("button", { name: "Review publication" }),
   ).toBeDisabled();
@@ -245,7 +249,7 @@ it("keeps disconnected edits only in the page, blocks publication and warns befo
   vi.restoreAllMocks();
   render(f.view());
   await ready();
-  expect(attendanceMark("Cruz, Tomas", "Present")).toBeChecked();
+  expectPresent("Cruz, Tomas");
   expect(f.gateway.command).not.toHaveBeenCalled();
 });
 it("retries an uncertain save with the exact operation ID and frozen input", async () => {
@@ -290,7 +294,10 @@ it("detects a changed server revision on reconnect and never silently replays st
     screen.getByRole("button", { name: "Restore latest server draft" }),
   );
   await ready();
-  expect(attendanceMark("Cruz, Amihan", "Late")).toBeChecked();
+  expect(attendanceMark("Cruz, Amihan", "Late")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });
 it("shows Unknown and excludes private/future/cancelled marks from student totals", () => {
   const data: AttendanceData = {
@@ -390,8 +397,8 @@ it("restores a complete reconciled roster when its committed response was lost",
     screen.getByRole("button", { name: "Retry connection / same operation" }),
   );
   await ready();
-  expect(attendanceMark("Added, Synthetic", "Present")).toBeChecked();
-  for (const count of ["Present 3", "Absent 0", "Late 0", "Eligible 3"]) {
+  expectPresent("Added, Synthetic");
+  for (const count of ["Present 3", "Absent 0", "Late 0", "3 eligible"]) {
     expect(screen.getByText(count, { exact: true })).toBeInTheDocument();
   }
   const calls = vi.mocked(f.gateway.command).mock.calls;
@@ -423,7 +430,10 @@ it("pins the open meeting across background refresh while edits are unsaved", as
     await cache.invalidateQueries({ queryKey: ["attendance", "u", "c"] });
   });
   expect(screen.getByLabelText("Choose meeting")).toHaveValue("s");
-  expect(attendanceMark("Cruz, Tomas", "Absent")).toBeChecked();
+  expect(attendanceMark("Cruz, Tomas", "Absent")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
 });
 it("uses refreshed server time rather than a frozen device clock for new publication", () => {
   const f = fixture();
@@ -481,7 +491,10 @@ it("keeps unsaved local marks visible as a conflict when another device retires 
     await cache.invalidateQueries({ queryKey: ["attendance", "u", "c"] });
   });
   expect(await screen.findByText("Conflict")).toBeInTheDocument();
-  expect(attendanceMark("Cruz, Tomas", "Absent")).toBeChecked();
+  expect(attendanceMark("Cruz, Tomas", "Absent")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
   expect(attendanceMark("Cruz, Tomas", "Absent")).toBeDisabled();
   expect(f.gateway.command).not.toHaveBeenCalled();
 });

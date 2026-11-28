@@ -86,8 +86,14 @@ describe("local UI", () => {
   it("protects the pending-access route when signed out", async () => {
     show(new AuthController(null, new QueryClient()), "/access");
     expect(
-      await screen.findByRole("heading", { name: "Sign in to Beadle" }),
+      await screen.findByRole("heading", { name: "Sign in to Beadles++" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Apply for the beadle beta" }),
+    ).toHaveAttribute("href", "/apply");
+    expect(
+      screen.getByRole("button", { name: "Continue with student sign-in" }),
+    ).toBeDisabled();
     expect(
       screen.queryByRole("heading", { name: /Signed in/ }),
     ).not.toBeInTheDocument();
@@ -214,7 +220,7 @@ describe("local UI", () => {
     };
     show(controller, "/", classesGateway);
     expect(
-      await screen.findByRole("heading", { name: "How will you use Beadle?" }),
+      await screen.findByRole("heading", { name: "How will you use Beadles++?" }),
     ).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: /Beadle/ }));
     expect(
@@ -226,7 +232,7 @@ describe("local UI", () => {
     ).toHaveAttribute("href", "/classes");
   });
 
-  it("shows the developer contact notice when beadle access is denied", async () => {
+  it("shows the beta application link when beadle access is not yet granted", async () => {
     clearInviteIntent();
     clearOnboardingSeen();
     const gateway = signedInGateway("student.synthetic@adnu.edu.ph");
@@ -243,7 +249,9 @@ describe("local UI", () => {
       await screen.findByRole("heading", { name: "Beadle access required" }),
     ).toBeInTheDocument();
     expect(screen.getByText(/John Francis Espiritu/)).toBeInTheDocument();
-    expect(screen.getByText(/Facebook/)).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Apply for the beadle beta" }),
+    ).toHaveAttribute("href", "/apply");
     await userEvent.click(
       screen.getByRole("button", { name: "Continue as student" }),
     );
@@ -255,6 +263,63 @@ describe("local UI", () => {
       await screen.findByRole("button", { name: "Use another account" }),
     );
     expect(signOutSpy).toHaveBeenCalledOnce();
+  });
+
+  it("lets a verified user submit a private beadle beta application on /apply", async () => {
+    const user = userEvent.setup();
+    const controller = new AuthController(
+      signedInGateway("applicant.synthetic@adnu.edu.ph"),
+      new QueryClient(),
+    );
+    await controller.refresh();
+    let submitted = false;
+    const classesGateway: ClassesGateway = {
+      load: vi.fn(async () => ({
+        ...emptyWorkspace(false),
+        managerAccessOpen: false,
+        application: submitted
+          ? {
+              id: "app-1",
+              user_id: "synthetic-user",
+              applicant_email: "applicant.synthetic@adnu.edu.ph",
+              applicant_name: "Cruz, Amihan",
+              referral_source: "Classmate",
+              status: "pending" as const,
+              notice_version: "2026-11-27",
+              submitted_at: "2026-11-28T03:00:00Z",
+              reviewed_at: null,
+            }
+          : null,
+      })),
+      command: vi.fn(async (action) => {
+        if (action === "submit_beadle_application") submitted = true;
+        return { id: "app-1", state: "pending" };
+      }),
+    };
+    show(controller, "/apply", classesGateway);
+    expect(
+      await screen.findByDisplayValue("applicant.synthetic@adnu.edu.ph"),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Full name/i), "Cruz, Amihan");
+    await user.type(
+      screen.getByLabelText(/How did you hear about Beadles\+\+/i),
+      "Classmate",
+    );
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(
+      screen.getByRole("button", { name: /Submit beta application/i }),
+    );
+    expect(classesGateway.command).toHaveBeenCalledWith(
+      "submit_beadle_application",
+      expect.objectContaining({
+        applicant_name: "Cruz, Amihan",
+        referral_source: "Classmate",
+      }),
+      expect.any(String),
+    );
+    expect(
+      await screen.findByRole("heading", { name: /Pending review/i }),
+    ).toBeInTheDocument();
   });
 
   it("distinguishes permission check failure from denial and supports retry", async () => {
@@ -316,7 +381,7 @@ describe("local UI", () => {
       await screen.findByText(/Class access is unavailable/),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "How will you use Beadle?" }),
+      screen.queryByRole("heading", { name: "How will you use Beadles++?" }),
     ).not.toBeInTheDocument();
     returning.unmount();
 

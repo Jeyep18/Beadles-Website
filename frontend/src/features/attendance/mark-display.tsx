@@ -43,25 +43,19 @@ export function MarkBadge({ mark }: { mark: Mark | "Unknown" | "Cancelled" }) {
 export function AttendanceTotals({ counts }: { counts: Record<Mark, number> }) {
   return (
     <dl
-      className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,6.25rem),1fr))] gap-2"
+      className="grid grid-cols-3 gap-2"
       aria-label="Attendance totals"
     >
       {marks.map((mark) => (
         <div
           key={mark}
           data-mark={mark}
-          className="grid min-w-0 content-start gap-1 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-3 py-2.5 text-[var(--mark-ink)]"
+          className="grid min-w-0 content-start gap-1 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-2.5 py-2 text-[var(--mark-ink)] sm:px-3 sm:py-2.5"
         >
-          <dt className="flex items-center gap-1.5 text-xs font-semibold break-words">
-            <span
-              aria-hidden="true"
-              className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--mark-ink)] text-[10px] font-bold text-[var(--mark-solid-ink)]"
-            >
-              {mark}
-            </span>
-            <span>{markLabels[mark]}</span>
+          <dt className="truncate text-[11px] font-semibold sm:text-xs">
+            {markLabels[mark]}
           </dt>
-          <dd className="text-2xl leading-tight font-bold tabular-nums">
+          <dd className="text-xl leading-tight font-bold tabular-nums sm:text-2xl">
             {counts[mark]}
           </dd>
         </div>

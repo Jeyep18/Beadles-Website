@@ -37,6 +37,10 @@ export interface AttendanceRecord {
   session_id: string;
   enrollment_id: string;
   mark: Mark;
+  /** True when the beadle verified an excuse for an Absent record. Still counts as Absent in metrics. */
+  excused?: boolean;
+  /** Optional legacy field; UI and exports read only the boolean excused status. */
+  excuse_reason?: string | null;
 }
 export interface Correction {
   id: string;

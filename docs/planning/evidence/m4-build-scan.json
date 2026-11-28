@@ -1,10 +1,16 @@
 {
-  "checkedAt": "2026-11-26T16:15:07.843Z",
+  "checkedAt": "2026-11-28T03:13:47.406Z",
   "result": "PASS",
+  "totalDecodedJsBytes": 1161167,
+  "jsAssetCount": 1,
   "assets": [
     {
       "path": "dist\\404.html",
-      "bytes": 360
+      "bytes": 3029
+    },
+    {
+      "path": "dist\\apple-touch-icon.png",
+      "bytes": 4668
     },
     {
       "path": "dist\\assets\\geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
@@ -27,33 +33,63 @@
       "bytes": 8004
     },
     {
-      "path": "dist\\assets\\index-BzW0Pem5.js",
-      "bytes": 899647
+      "path": "dist\\assets\\index-BABH1dRn.css",
+      "bytes": 103665
     },
     {
-      "path": "dist\\assets\\index-DjK5JHpR.css",
-      "bytes": 53006
+      "path": "dist\\assets\\index-D7cq18zD.js",
+      "bytes": 1161167
+    },
+    {
+      "path": "dist\\favicon-32.png",
+      "bytes": 1362
+    },
+    {
+      "path": "dist\\favicon.ico",
+      "bytes": 3186
     },
     {
       "path": "dist\\index.html",
-      "bytes": 509
+      "bytes": 2492
+    },
+    {
+      "path": "dist\\mascot\\kiko-empty.png",
+      "bytes": 14002
+    },
+    {
+      "path": "dist\\mascot\\kiko-error.png",
+      "bytes": 14740
+    },
+    {
+      "path": "dist\\mascot\\kiko-hero.png",
+      "bytes": 19381
+    },
+    {
+      "path": "dist\\mascot\\kiko-mark.png",
+      "bytes": 3437
+    },
+    {
+      "path": "dist\\og-preview.png",
+      "bytes": 93234
     },
     {
       "path": "dist\\_headers",
-      "bytes": 477
+      "bytes": 496
     },
     {
       "path": "dist\\_redirects",
-      "bytes": 91
+      "bytes": 204
     }
   ],
   "checks": [
     "no default source maps",
     "no fixture records",
+    "no dev-preview harness or fictional preview markers",
     "no secret-key/JWT-shaped build values",
     "no app console logging",
     "no persistent attendance storage",
-    "exact dependency pins match lockfile"
+    "exact dependency pins match lockfile",
+    "decoded JS bundle size recorded"
   ],
   "limits": "Pattern scan only; not proof against every secret encoding or provider/browser cache behavior."
 }

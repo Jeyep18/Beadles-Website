@@ -179,10 +179,21 @@ function BeadleContactBox({
 
   return (
     <div className="grid gap-2.5 rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/45 p-3">
-      <div className="flex items-center justify-between gap-2">
-        <p className="text-xs font-semibold text-foreground">
-          Think this is wrong? Contact your beadle
-        </p>
+      <div className="flex items-start justify-between gap-2">
+        <div className="grid gap-0.5">
+          <p className="text-xs font-semibold text-foreground">
+            {entry.status === "A"
+              ? "Send an excuse letter or report a mistake"
+              : "Think this is wrong? Contact your beadle"}
+          </p>
+          {entry.status === "A" && (
+            <p className="text-[11px] leading-relaxed text-muted-foreground">
+              Send excuse explanations or supporting documents privately
+              through your beadle&apos;s contact below. Beadles++ stores only
+              the Excused status tag on the Absent mark.
+            </p>
+          )}
+        </div>
         <Button
           type="button"
           variant="outline"
@@ -293,8 +304,27 @@ function SingleMeetingDetail({
             </Badge>
           )}
         </div>
-        <MarkBadge mark={status} />
+        <div className="flex flex-wrap items-center gap-1.5">
+          <MarkBadge mark={status} />
+          {entry.excused && (
+            <Badge variant="brand" className="text-[11px]">
+              Excused
+            </Badge>
+          )}
+        </div>
       </div>
+
+      {entry.excused && (
+        <div className="rounded-[var(--radius-inner)] border border-primary/25 bg-brand-tint/40 px-3 py-2 text-xs">
+          <span className="font-semibold text-brand-text">
+            Excused absence
+          </span>
+          <p className="mt-0.5 leading-relaxed text-muted-foreground">
+            Explanations and supporting documents stay in private communication
+            with your beadle and instructor.
+          </p>
+        </div>
+      )}
 
       {meeting.state === "cancelled" && meeting.cancellation_reason && (
         <p className="rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/50 px-3 py-2 text-xs text-muted-foreground break-words">

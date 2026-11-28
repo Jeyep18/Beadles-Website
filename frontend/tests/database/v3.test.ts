@@ -62,7 +62,7 @@ async function m3(
 
 beforeAll(async () => {
   await db.exec(`
-    create role anon; create role authenticated; create role supabase_auth_admin;
+    create role anon; create role authenticated; create role supabase_auth_admin; create role service_role;
     create schema auth;
     create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,
       raw_app_meta_data jsonb,raw_user_meta_data jsonb,is_anonymous boolean default false,banned_until timestamptz);
@@ -99,6 +99,7 @@ beforeAll(async () => {
     "insert into public.pilot_beadles(user_id) values($1),($2)",
     [uid(1), uid(2)],
   );
+  await db.query("select private.set_manager_access_open(true)");
 }, 30000);
 
 afterAll(async () => {
@@ -186,7 +187,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
       term: string;
       semester: string;
       school_year: string;
-      units: number;
+      units: string | number;
       roster_verified_at: string | null;
       pilot_slot: number | null;
     }>(
@@ -198,9 +199,9 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
       term: "First semester 2026-2027",
       semester: "first",
       school_year: "2026-2027",
-      units: 3,
       pilot_slot: null,
     });
+    expect(Number(cls!.units)).toBe(3);
     expect(cls!.roster_verified_at).toBeTruthy();
 
     const patterns = await asUser<{
@@ -471,6 +472,72 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
       revision: makeup.session!.revision,
       reason: "Cleanup draft before edit test",
     });
+  });
+
+  it("audits reasonless excuse changes, preserves the absence, and hides excuse_reason", async () => {
+    const [meeting] = await asUser<{ id: string; revision: number }>(
+      1,
+      "select id, revision from public.class_sessions where class_id = $1 and modality = 'async' and state = 'published'",
+      [mainClassId],
+    );
+    const input = {
+      class_id: mainClassId,
+      session_id: meeting!.id,
+      revision: meeting!.revision,
+      enrollment_id: enrollmentIds[0],
+      excused: true,
+    };
+    await expect(m3(3, "excuse_absence", input)).rejects.toThrow(
+      "Main-beadle permission required",
+    );
+    await expect(
+      m3(1, "excuse_absence", { ...input, reason: "Not accepted in V4" }),
+    ).rejects.toThrow("Invalid attendance input");
+    await expect(
+      m3(1, "excuse_absence", { ...input, enrollment_id: enrollmentIds[1] }),
+    ).rejects.toThrow("Only an Absent record");
+
+    const operation = { ...input, operation_id: op() };
+    const saved = await m3(1, "excuse_absence", operation);
+    expect(saved.session?.revision).toBe(input.revision + 1);
+    expect(await m3(1, "excuse_absence", operation)).toEqual(saved);
+    await expect(m3(1, "excuse_absence", input)).rejects.toThrow(/Conflict/);
+
+    const loadRecords = async (user: number) => {
+      const [row] = await asUser<{ result: AttendanceData }>(
+        user,
+        "select public.m3_workspace($1) as result",
+        [mainClassId],
+      );
+      return row!.result.records.filter((record) => record.session_id === input.session_id);
+    };
+    const studentRecords = await loadRecords(3);
+    expect(studentRecords).toEqual([
+      expect.objectContaining({ mark: "A", excused: true }),
+    ]);
+    expect("excuse_reason" in studentRecords[0]!).toBe(false);
+    expect(await loadRecords(5)).toEqual([]);
+
+    const removed = await m3(1, "excuse_absence", {
+      ...input,
+      revision: saved.session!.revision,
+      excused: false,
+    });
+    expect(await loadRecords(3)).toEqual([
+      expect.objectContaining({ mark: "A", excused: false }),
+    ]);
+    const audit = await asUser<{ details: unknown }>(
+      1,
+      "select details from public.audit_events where operation = 'm3_excuse_absence' and entity_id = $1 order by (details->>'revision')::int",
+      [input.session_id],
+    );
+    const before = { excused: false };
+    const after = { excused: true };
+    expect(audit).toEqual([
+      { details: { enrollment_id: input.enrollment_id, revision: saved.session!.revision, before, after } },
+      { details: { enrollment_id: input.enrollment_id, revision: removed.session!.revision, before: after, after: before } },
+    ]);
+    expect(await asUser(3, "select id from public.audit_events where entity_id = $1", [input.session_id])).toEqual([]);
   });
 
   it("replaces schedule patterns on edit_class without losing existing session times", async () => {
@@ -768,7 +835,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
         .filter((f) => f.endsWith(".sql"))
         .sort();
       const v3File = files.find((f) => f.endsWith("_v3_class_flow.sql"))!;
-      for (const file of files.filter((f) => f !== v3File)) {
+      for (const file of files.filter((f) => f < v3File)) {
         await upgradeDb.exec(
           await readFile(`../backend/supabase/migrations/${file}`, "utf8"),
         );

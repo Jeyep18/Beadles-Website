@@ -6,6 +6,7 @@ import {
   Ban,
   Check,
   Clock,
+  FileText,
   Pencil,
   RefreshCw,
   Search,
@@ -33,14 +34,6 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Tooltip,
@@ -72,6 +65,9 @@ import {
 } from "./model";
 import { allowAttendanceNavigation } from "./navigation";
 import { useAttendanceQuery } from "./queries";
+import { AttendanceReportDialog } from "./report-dialog";
+import type { ClassRecord, SchedulePattern } from "@/features/classes/gateway";
+import { patternsFor } from "@/features/classes/queries";
 import { useAttendanceCommand } from "./use-command";
 
 const sessionStateLabels: Record<Meeting["state"], string> = {
@@ -188,7 +184,7 @@ export function MeetingPage({
         <CardHeader>
           <CardTitle className="text-xl">Meeting not found</CardTitle>
           <CardDescription>
-            This meeting doesn’t exist or you don’t have access to it.
+            This meeting does not exist or you do not have access to it.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -234,6 +230,8 @@ export function MeetingPage({
         gateway={gateway}
         userId={userId}
         classId={classId}
+        cls={cls}
+        patterns={patternsFor(classesData, cls.id)}
         classTitle={cls.title}
         archived={Boolean(cls.archived_at)}
         attendance={attendance}
@@ -248,6 +246,8 @@ function MeetingContent({
   gateway,
   userId,
   classId,
+  cls,
+  patterns,
   classTitle,
   archived,
   attendance,
@@ -257,6 +257,8 @@ function MeetingContent({
   gateway: AttendanceGateway;
   userId: string;
   classId: string;
+  cls: ClassRecord;
+  patterns: readonly SchedulePattern[];
   classTitle: string;
   archived: boolean;
   attendance: AttendanceData;
@@ -270,6 +272,7 @@ function MeetingContent({
   );
   const [publishedLocally, setPublishedLocally] = useState(false);
   const [cancelOpen, setCancelOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
 
   const showDraftEditor =
     !archived &&
@@ -278,75 +281,64 @@ function MeetingContent({
 
   return (
     <section
-      className="flex min-w-0 flex-col gap-5"
+      className="flex min-w-0 flex-col gap-4 sm:gap-5"
       aria-label={`${classTitle} meeting`}
     >
-      <header className="beadle-card grid gap-3">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div className="flex min-w-0 items-start gap-2.5">
-            <Tooltip>
-              <TooltipTrigger asChild>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="-ml-2 shrink-0"
-                  asChild
-                  aria-label="Back to meetings"
-                >
-                  <Link
-                    to="/classes/$classId"
-                    params={{ classId }}
-                    search={{ view: "meetings" }}
-                  >
-                    <ArrowLeft aria-hidden="true" className="size-4" />
-                  </Link>
-                </Button>
-              </TooltipTrigger>
-              <TooltipContent sideOffset={6}>Back to meetings</TooltipContent>
-            </Tooltip>
+      <div className="flex min-w-0 items-center">
+        <Link
+          to="/classes/$classId"
+          params={{ classId }}
+          search={{ view: "meetings" }}
+          aria-label="Back to meetings"
+          className="inline-flex min-h-11 -ml-2 max-w-full items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-muted-foreground transition-colors can-hover:hover:bg-secondary can-hover:hover:text-foreground"
+        >
+          <ArrowLeft aria-hidden="true" className="size-4 shrink-0" />
+          <span className="truncate">{classTitle}</span>
+        </Link>
+      </div>
 
-            <div className="grid min-w-0 gap-1">
-              <p className="text-xs font-medium text-muted-foreground [overflow-wrap:anywhere]">
-                {classTitle}
-              </p>
-              <h1 className="text-xl font-semibold tracking-tight tabular-nums sm:text-2xl">
-                {formatMeetingDate(session.local_date)}
-              </h1>
-              <div className="flex flex-wrap items-center gap-2 pt-0.5 text-sm text-muted-foreground tabular-nums">
-                <span>
-                  {formatMeetingTime(session.scheduled_time)} ·{" "}
-                  {session.duration_minutes} min
-                </span>
-                {session.modality && (
-                  <Badge variant="secondary" className="font-medium">
-                    {modalityLabels[session.modality]}
-                  </Badge>
-                )}
-                <Badge
-                  variant={
-                    session.state === "cancelled"
-                      ? "destructive"
-                      : session.state === "published"
-                        ? "default"
-                        : "brand"
-                  }
-                >
-                  {sessionStateLabels[session.state]}
+      <header className="beadle-card grid gap-3">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+          <div className="grid min-w-0 gap-1.5">
+            <h1 className="text-xl font-semibold tracking-tight tabular-nums sm:text-2xl">
+              {formatMeetingDate(session.local_date)}
+            </h1>
+            <div className="flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground tabular-nums sm:text-sm">
+              <span>
+                {formatMeetingTime(session.scheduled_time)} ·{" "}
+                {session.duration_minutes} min
+              </span>
+              {session.modality && (
+                <Badge variant="secondary" className="font-medium">
+                  {modalityLabels[session.modality]}
                 </Badge>
-              </div>
+              )}
+              <Badge
+                variant={
+                  session.state === "cancelled"
+                    ? "destructive"
+                    : session.state === "published"
+                      ? "default"
+                      : "brand"
+                }
+              >
+                {sessionStateLabels[session.state]}
+              </Badge>
             </div>
           </div>
 
           {!archived && session.state !== "cancelled" && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="text-absent border-absent/30 can-hover:hover:bg-absent-surface can-hover:hover:text-absent"
-              onClick={() => setCancelOpen(true)}
-            >
-              <Ban aria-hidden="true" className="size-4" />
-              Cancel meeting
-            </Button>
+            <div className="flex justify-end sm:shrink-0">
+              <Button
+                variant="ghost"
+                size="sm"
+                className="min-h-10 px-3 text-xs font-medium text-absent/90 can-hover:hover:bg-absent-surface can-hover:hover:text-absent"
+                onClick={() => setCancelOpen(true)}
+              >
+                <Ban aria-hidden="true" className="size-3.5" />
+                Cancel meeting
+              </Button>
+            </div>
           )}
         </div>
       </header>
@@ -383,6 +375,7 @@ function MeetingContent({
           attendance={attendance}
           session={session}
           archived={archived}
+          onCreateReport={() => setReportOpen(true)}
         />
       )}
 
@@ -411,6 +404,17 @@ function MeetingContent({
         </Card>
       )}
 
+      {reportOpen && (
+        <AttendanceReportDialog
+          open={reportOpen}
+          onOpenChange={setReportOpen}
+          cls={cls}
+          patterns={patterns}
+          attendance={attendance}
+          singleSessionId={session.id}
+        />
+      )}
+
       <CancelMeetingDialog
         key={`cancel-${session.id}-${session.revision}-${cancelOpen ? "open" : "closed"}`}
         gateway={gateway}
@@ -432,6 +436,7 @@ function PublishedMeetingSection({
   attendance,
   session,
   archived,
+  onCreateReport,
 }: {
   gateway: AttendanceGateway;
   userId: string;
@@ -439,6 +444,7 @@ function PublishedMeetingSection({
   attendance: AttendanceData;
   session: Meeting;
   archived: boolean;
+  onCreateReport: () => void;
 }) {
   const [search, setSearch] = useState("");
   const [correcting, setCorrecting] = useState<{
@@ -446,18 +452,34 @@ function PublishedMeetingSection({
     roster_name: string;
     currentMark: Mark | "Unknown";
   } | null>(null);
+  const [excusing, setExcusing] = useState<{
+    enrollment_id: string;
+    roster_name: string;
+    excused: boolean;
+  } | null>(null);
 
   const allowLate = modalityAllowsLate(session.modality);
 
-  const recordsByEnrollment = useMemo(() => {
-    const map = new Map<string, Mark>();
+  const recordDetailsByEnrollment = useMemo(() => {
+    const map = new Map<string, { mark: Mark; excused: boolean }>();
     for (const record of attendance.records) {
       if (record.session_id === session.id) {
-        map.set(record.enrollment_id, record.mark);
+        map.set(record.enrollment_id, {
+          mark: record.mark,
+          excused: Boolean(record.mark === "A" && record.excused),
+        });
       }
     }
     return map;
   }, [attendance.records, session.id]);
+
+  const recordsByEnrollment = useMemo(() => {
+    const map = new Map<string, Mark>();
+    for (const [id, detail] of recordDetailsByEnrollment.entries()) {
+      map.set(id, detail.mark);
+    }
+    return map;
+  }, [recordDetailsByEnrollment]);
 
   const snapshots = useMemo(
     () =>
@@ -501,18 +523,30 @@ function PublishedMeetingSection({
   }, [attendance.enrollments, snapshots]);
 
   return (
-    <div className="grid gap-5">
+    <div className="grid min-w-0 gap-5">
       <section
         aria-label="Published attendance"
-        className="beadle-card grid gap-4 overflow-hidden"
+        className="beadle-card grid min-w-0 gap-4 overflow-hidden"
       >
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-semibold tracking-tight">
-            Published attendance
-          </h2>
-          <Badge variant="brand" className="tabular-nums">
-            Revision {session.revision}
-          </Badge>
+          <div className="flex min-w-0 items-center gap-2">
+            <h2 className="text-base font-semibold tracking-tight">
+              Published attendance
+            </h2>
+            <Badge variant="brand" className="shrink-0 tabular-nums">
+              Revision {session.revision}
+            </Badge>
+          </div>
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            className="ml-auto shrink-0"
+            onClick={onCreateReport}
+          >
+            <FileText aria-hidden="true" className="size-4" />
+            Create report
+          </Button>
         </div>
 
         {allowLate ? (
@@ -523,18 +557,12 @@ function PublishedMeetingSection({
               <div
                 key={mark}
                 data-mark={mark}
-                className="grid min-w-0 content-start gap-1 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-3 py-2.5 text-[var(--mark-ink)]"
+                className="grid min-w-0 content-start gap-1 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-2.5 py-2 text-[var(--mark-ink)] sm:px-3 sm:py-2.5"
               >
-                <dt className="flex items-center gap-1.5 text-xs font-semibold">
-                  <span
-                    aria-hidden="true"
-                    className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--mark-ink)] text-[10px] font-bold text-[var(--mark-solid-ink)]"
-                  >
-                    {mark}
-                  </span>
-                  <span>{markLabels[mark]}</span>
+                <dt className="text-[11px] font-semibold sm:text-xs">
+                  {markLabels[mark]}
                 </dt>
-                <dd className="text-2xl leading-tight font-bold tabular-nums">
+                <dd className="text-xl leading-tight font-bold tabular-nums sm:text-2xl">
                   {counts[mark]}
                 </dd>
               </div>
@@ -542,19 +570,36 @@ function PublishedMeetingSection({
           </dl>
         )}
 
-        <div className="relative">
-          <Search
-            aria-hidden="true"
-            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-          />
-          <Input
-            type="search"
-            aria-label="Filter students"
-            placeholder="Search students…"
-            className="pl-10"
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-          />
+        <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+          <p className="hidden text-xs font-medium text-muted-foreground tabular-nums md:block">
+            {search.trim().length > 0
+              ? `Showing ${filteredSnapshots.length} of ${snapshots.length} students`
+              : `${snapshots.length} ${snapshots.length === 1 ? "student" : "students"} recorded`}
+          </p>
+          <div className="relative min-w-0 md:ml-auto md:w-72 lg:w-80">
+            <Search
+              aria-hidden="true"
+              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+            />
+            <Input
+              type="search"
+              aria-label="Filter students"
+              placeholder="Search students..."
+              className="h-10 rounded-full pr-10 pl-10 text-base shadow-2xs [@media(pointer:fine)]:text-sm [&::-webkit-search-cancel-button]:hidden"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+            />
+            {search.length > 0 && (
+              <button
+                type="button"
+                aria-label="Clear student search"
+                onClick={() => setSearch("")}
+                className="absolute top-1/2 right-0.5 inline-flex size-9 min-h-0 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors can-hover:hover:text-foreground"
+              >
+                <X className="size-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
 
         {snapshots.length === 0 ? (
@@ -563,74 +608,113 @@ function PublishedMeetingSection({
           </p>
         ) : filteredSnapshots.length === 0 ? (
           <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
-            No students match “{search}”.
+            No students match &quot;{search}&quot;.
           </p>
         ) : (
-          <div className="-mx-4 sm:-mx-6">
-            <Table>
-              <TableHeader>
-                <TableRow className="border-border-subtle hover:bg-transparent">
-                  <TableHead className="pl-4 text-xs font-medium text-muted-foreground sm:pl-6">
-                    Student
-                  </TableHead>
-                  <TableHead className="w-28 text-xs font-medium text-muted-foreground">
-                    Mark
-                  </TableHead>
-                  {!archived && (
-                    <TableHead className="w-14 pr-3 text-right text-xs font-medium text-muted-foreground sm:pr-5">
-                      <span className="sr-only">Correct</span>
-                    </TableHead>
-                  )}
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredSnapshots.map((row) => {
-                  const mark =
-                    recordsByEnrollment.get(row.enrollment_id) ?? "Unknown";
-                  return (
-                    <TableRow
-                      key={row.enrollment_id}
-                      className="border-border-subtle can-hover:hover:bg-secondary/45"
-                    >
-                      <TableCell className="pl-4 font-medium whitespace-normal text-foreground [overflow-wrap:anywhere] sm:pl-6">
-                        {row.roster_name}
-                      </TableCell>
-                      <TableCell>
-                        <MarkBadge mark={mark} />
-                      </TableCell>
-                      {!archived && (
-                        <TableCell className="py-1 pr-2 text-right sm:pr-4">
-                          <Tooltip>
-                            <TooltipTrigger asChild>
-                              <Button
-                                variant="ghost"
-                                size="icon"
-                                aria-label={`Correct attendance for ${row.roster_name}`}
-                                onClick={() =>
-                                  setCorrecting({
-                                    enrollment_id: row.enrollment_id,
-                                    roster_name: row.roster_name,
-                                    currentMark: mark,
-                                  })
-                                }
-                              >
-                                <Pencil
-                                  aria-hidden="true"
-                                  className="size-4 text-muted-foreground"
-                                />
-                              </Button>
-                            </TooltipTrigger>
-                            <TooltipContent sideOffset={6}>
-                              Correct mark
-                            </TooltipContent>
-                          </Tooltip>
-                        </TableCell>
-                      )}
-                    </TableRow>
-                  );
-                })}
-              </TableBody>
-            </Table>
+          <div className="-mx-4 border-t border-border-subtle sm:-mx-6">
+            <div
+              aria-hidden="true"
+              className={cn(
+                "hidden border-b border-border-subtle bg-secondary/25 px-6 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase md:grid md:items-center md:gap-3",
+                archived
+                  ? "md:grid-cols-[minmax(0,1fr)_7.5rem_6.5rem]"
+                  : "md:grid-cols-[minmax(0,1fr)_7.5rem_12.5rem_2.5rem]",
+              )}
+            >
+              <span>Student</span>
+              <span>Status</span>
+              <span>Excuse</span>
+              {!archived && <span className="text-right">Edit</span>}
+            </div>
+
+            <ul
+              aria-label="Published student marks"
+              className="divide-y divide-border-subtle"
+            >
+              {filteredSnapshots.map((row) => {
+                const detail = recordDetailsByEnrollment.get(row.enrollment_id);
+                const mark = detail?.mark ?? "Unknown";
+                const isExcused = Boolean(detail?.excused);
+                return (
+                  <li
+                    key={row.enrollment_id}
+                    className={cn(
+                      "flex min-w-0 flex-wrap items-center justify-between gap-x-2.5 gap-y-2 px-4 py-2.5 transition-colors can-hover:hover:bg-secondary/45 sm:px-6 sm:py-3 md:grid md:items-center md:gap-3",
+                      archived
+                        ? "md:grid-cols-[minmax(0,1fr)_7.5rem_6.5rem]"
+                        : "md:grid-cols-[minmax(0,1fr)_7.5rem_12.5rem_2.5rem]",
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 text-sm leading-snug font-medium text-foreground [overflow-wrap:anywhere] md:flex-none">
+                      {row.roster_name}
+                    </span>
+
+                    <div className="flex shrink-0 items-center md:justify-start">
+                      <MarkBadge mark={mark} />
+                    </div>
+
+                    {(isExcused || (!archived && mark === "A")) ? (
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5 md:min-w-0 md:flex-nowrap md:gap-2">
+                        {isExcused && (
+                          <Badge variant="brand" className="shrink-0 text-[11px]">
+                            Excused
+                          </Badge>
+                        )}
+                        {!archived && mark === "A" && (
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            className="h-8 min-h-0 px-2.5 text-[11px] sm:h-9 sm:px-3 sm:text-xs"
+                            onClick={() =>
+                              setExcusing({
+                                enrollment_id: row.enrollment_id,
+                                roster_name: row.roster_name,
+                                excused: isExcused,
+                              })
+                            }
+                          >
+                            {isExcused ? "Edit excuse" : "Mark excused"}
+                          </Button>
+                        )}
+                      </div>
+                    ) : (
+                      <div aria-hidden="true" className="hidden md:block" />
+                    )}
+
+                    {!archived && (
+                      <div className="ml-auto flex shrink-0 justify-end md:ml-0">
+                        <Tooltip>
+                          <TooltipTrigger asChild>
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              className="size-9 min-h-0 shrink-0 md:size-10"
+                              aria-label={`Correct attendance for ${row.roster_name}`}
+                              onClick={() =>
+                                setCorrecting({
+                                  enrollment_id: row.enrollment_id,
+                                  roster_name: row.roster_name,
+                                  currentMark: mark,
+                                })
+                              }
+                            >
+                              <Pencil
+                                aria-hidden="true"
+                                className="size-4 text-muted-foreground"
+                              />
+                            </Button>
+                          </TooltipTrigger>
+                          <TooltipContent sideOffset={6}>
+                            Correct mark
+                          </TooltipContent>
+                        </Tooltip>
+                      </div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
           </div>
         )}
       </section>
@@ -655,35 +739,48 @@ function PublishedMeetingSection({
             No corrections have been recorded for this meeting.
           </p>
         ) : (
-          <ol className="grid gap-2.5 border-l-2 border-border pl-3.5">
+          <ol
+            className={cn(
+              "grid gap-2.5",
+              corrections.length > 1 && "md:grid-cols-2",
+            )}
+          >
             {corrections.map((row) => {
               const studentName =
                 nameByEnrollment.get(row.enrollment_id) ?? "Student";
               return (
                 <li
                   key={row.id}
-                  className="grid gap-1.5 rounded-[var(--radius-inner)] border border-border-subtle bg-card px-3.5 py-3 text-sm"
+                  className="grid gap-2 rounded-[var(--radius-inner)] border border-border-subtle bg-card p-3.5 text-sm"
                 >
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <span className="font-medium text-foreground [overflow-wrap:anywhere]">
+                  <div className="flex min-w-0 items-center justify-between gap-2">
+                    <span className="min-w-0 truncate font-semibold text-foreground">
                       {studentName}
                     </span>
-                    <div className="flex items-center gap-1.5">
-                      <MarkBadge mark={row.before_mark} />
-                      <span
-                        aria-hidden="true"
-                        className="text-xs text-muted-foreground"
-                      >
-                        →
-                      </span>
-                      <MarkBadge mark={row.after_mark} />
-                    </div>
+                    <Badge
+                      variant="secondary"
+                      className="shrink-0 text-[11px] tabular-nums"
+                    >
+                      Rev {row.revision}
+                    </Badge>
                   </div>
-                  <p className="text-sm text-foreground [overflow-wrap:anywhere]">
+
+                  <div className="flex flex-wrap items-center gap-1.5">
+                    <MarkBadge mark={row.before_mark} />
+                    <span
+                      aria-hidden="true"
+                      className="text-xs text-muted-foreground"
+                    >
+                      →
+                    </span>
+                    <MarkBadge mark={row.after_mark} />
+                  </div>
+
+                  <p className="rounded-[calc(var(--radius-inner)-3px)] bg-secondary/45 px-2.5 py-2 text-xs leading-relaxed text-foreground/90 [overflow-wrap:anywhere] sm:text-sm">
                     {row.reason}
                   </p>
-                  <p className="text-xs text-muted-foreground tabular-nums">
-                    Revision {row.revision} ·{" "}
+
+                  <p className="text-[11px] text-muted-foreground tabular-nums">
                     {new Date(row.changed_at).toLocaleString("en-PH", {
                       timeZone: "Asia/Manila",
                     })}{" "}
@@ -711,7 +808,158 @@ function PublishedMeetingSection({
           }}
         />
       )}
+
+      {excusing && (
+        <ExcuseAbsenceDialog
+          key={`excuse-${excusing.enrollment_id}-${session.revision}`}
+          gateway={gateway}
+          userId={userId}
+          classId={classId}
+          session={session}
+          student={excusing}
+          open={Boolean(excusing)}
+          onOpenChange={(open) => {
+            if (!open) setExcusing(null);
+          }}
+        />
+      )}
     </div>
+  );
+}
+
+function ExcuseAbsenceDialog({
+  gateway,
+  userId,
+  classId,
+  session,
+  student,
+  open,
+  onOpenChange,
+}: {
+  gateway: AttendanceGateway;
+  userId: string;
+  classId: string;
+  session: Meeting;
+  student: {
+    enrollment_id: string;
+    roster_name: string;
+    excused: boolean;
+  };
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const cache = useQueryClient();
+  const cmd = useAttendanceCommand(gateway);
+
+  function handleExcuseChange(excused: boolean) {
+    if (cmd.uncertain) return;
+    void submitExcuse({
+      class_id: classId,
+      session_id: session.id,
+      revision: session.revision,
+      enrollment_id: student.enrollment_id,
+      excused,
+    });
+  }
+
+  async function submitExcuse(input: Record<string, unknown>) {
+    const result = await cmd.run("excuse_absence", input);
+    if (result) {
+      void cache.invalidateQueries({
+        queryKey: ["attendance", userId, classId],
+      });
+      onOpenChange(false);
+    }
+  }
+
+  return (
+    <Dialog open={open} onOpenChange={(next) => !cmd.busy && onOpenChange(next)}>
+      <DialogContent>
+        <DialogHeader>
+          <DialogTitle>
+            {student.excused
+              ? "Manage excused absence"
+              : "Mark absence as excused"}
+          </DialogTitle>
+          <DialogDescription>
+            {student.roster_name} remains counted as Absent in attendance
+            totals, with an Excused status tag once you verify their excuse.
+          </DialogDescription>
+        </DialogHeader>
+
+        <div className="grid gap-4">
+          <div className="rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/45 p-3.5 text-sm leading-relaxed text-muted-foreground">
+            Keep excuse explanations and supporting documents in your existing
+            private conversation with the student and instructor. Beadles++
+            stores only the Excused status on the Absent mark.
+          </div>
+
+          {!cmd.online && (
+            <Alert variant="warning" role="status">
+              <AlertDescription>
+                Offline. Reconnect before updating the excused status.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {cmd.error && (
+            <Alert variant="destructive" role="alert">
+              <AlertDescription>{cmd.error.message}</AlertDescription>
+            </Alert>
+          )}
+
+          {cmd.uncertain && (
+            <Button
+              type="button"
+              variant="outline"
+              disabled={!cmd.online || cmd.busy}
+              onClick={() => {
+                const attempt = cmd.pending.current;
+                if (attempt) void submitExcuse(attempt.input);
+              }}
+            >
+              <RefreshCw aria-hidden="true" className="size-4" />
+              Retry same operation
+            </Button>
+          )}
+
+          <DialogFooter className="flex-row flex-wrap items-center justify-between gap-2 sm:justify-between">
+            {student.excused ? (
+              <Button
+                type="button"
+                variant="outline"
+                disabled={cmd.busy || cmd.uncertain || !cmd.online}
+                onClick={() => handleExcuseChange(false)}
+                className="border-absent/30 text-absent can-hover:hover:bg-absent-surface"
+              >
+                Remove excused tag
+              </Button>
+            ) : (
+              <span />
+            )}
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="outline"
+                disabled={cmd.busy}
+                onClick={() => onOpenChange(false)}
+              >
+                Cancel
+              </Button>
+              {!student.excused && (
+                <Button
+                  type="button"
+                  disabled={cmd.busy || cmd.uncertain || !cmd.online}
+                  onClick={() => handleExcuseChange(true)}
+                >
+                  {cmd.busy ? "Saving..." : "Save excused"}
+                </Button>
+              )}
+            </div>
+          </DialogFooter>
+        </div>
+      </DialogContent>
+    </Dialog>
   );
 }
 
@@ -754,6 +1002,8 @@ function CorrectionDialog({
   const [mark, setMark] = useState<Mark>(defaultNextMark);
   const [reason, setReason] = useState("");
   const [confirmed, setConfirmed] = useState(false);
+  const isSameMark =
+    student.currentMark !== "Unknown" && mark === student.currentMark;
 
   async function submitCorrection(input: Record<string, unknown>) {
     const result = await cmd.run("correct", input);
@@ -767,7 +1017,7 @@ function CorrectionDialog({
 
   function handleSubmit(event: React.FormEvent) {
     event.preventDefault();
-    if (!confirmed || !reason.trim()) return;
+    if (!confirmed || !reason.trim() || isSameMark) return;
     void submitCorrection({
       class_id: classId,
       session_id: session.id,
@@ -820,20 +1070,26 @@ function CorrectionDialog({
               >
                 {availableMarks.map((option) => {
                   const Icon = markIcons[option];
-                  const checked = mark === option;
+                  const isCurrent = student.currentMark === option;
+                  const checked = mark === option && !isCurrent;
                   return (
                     <button
                       key={option}
                       type="button"
                       role="radio"
                       aria-checked={checked}
+                      disabled={isCurrent}
                       data-mark={option}
-                      onClick={() => setMark(option)}
+                      onClick={() => {
+                        if (!isCurrent) setMark(option);
+                      }}
                       className={cn(
-                        "flex min-h-11 cursor-pointer items-center justify-center gap-1.5 rounded-[var(--radius-inner)] border px-2.5 py-1.5 text-sm font-medium transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                        checked
-                          ? "border-[var(--mark-ink)] bg-[var(--mark-ink)] text-[var(--mark-solid-ink)]"
-                          : "border-border bg-card text-foreground can-hover:hover:bg-secondary",
+                        "flex min-h-11 items-center justify-center gap-1.5 rounded-full border px-2.5 py-1.5 text-sm font-medium transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                        isCurrent
+                          ? "cursor-not-allowed border-border-subtle bg-secondary/45 text-muted-foreground/50 line-through"
+                          : checked
+                            ? "cursor-pointer border-[var(--mark-ink)] bg-[var(--mark-ink)] text-[var(--mark-solid-ink)]"
+                            : "cursor-pointer border-border bg-card text-foreground can-hover:hover:bg-secondary",
                       )}
                     >
                       <Icon
@@ -913,7 +1169,8 @@ function CorrectionDialog({
                 cmd.busy ||
                 cmd.uncertain ||
                 !confirmed ||
-                !reason.trim()
+                !reason.trim() ||
+                isSameMark
               }
             >
               {cmd.busy ? "Saving…" : "Save correction"}

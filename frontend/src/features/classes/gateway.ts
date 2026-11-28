@@ -73,8 +73,24 @@ export interface Invite {
   expires_at: string;
   revoked_at: string | null;
 }
+export type BeadleApplicationStatus = "pending" | "approved" | "denied";
+export interface BeadleApplication {
+  id: string;
+  user_id: string;
+  applicant_email: string;
+  applicant_name: string;
+  referral_source: string | null;
+  status: BeadleApplicationStatus;
+  notice_version: string;
+  submitted_at: string;
+  reviewed_at: string | null;
+}
 export interface WorkspaceData {
   canCreate: boolean;
+  /** V4: whether operator has globally opened beadle approvals. */
+  managerAccessOpen?: boolean;
+  /** V4: the signed-in user's own beadle beta application, if any. */
+  application?: BeadleApplication | null;
   classes: ClassRecord[];
   enrollments: Enrollment[];
   requests: JoinRequest[];
@@ -100,7 +116,8 @@ export type CommandAction =
   | "request_join"
   | "review_join"
   | "set_contacts"
-  | "accept_privacy";
+  | "accept_privacy"
+  | "submit_beadle_application";
 export interface CommandResult {
   id?: string;
   ids?: string[];
@@ -233,11 +250,31 @@ const commandMessages = new Map<string, string>([
     "Invalid privacy notice version.",
     "Privacy notice version could not be confirmed. Refresh and try again.",
   ],
+  [
+    "Enter your full name.",
+    "Enter your name (up to 120 characters) before submitting.",
+  ],
+  [
+    "Referral note must be 200 characters or fewer.",
+    "Keep how you heard about Beadles++ to 200 characters or fewer.",
+  ],
+  [
+    "Application already submitted.",
+    "You already have a beadle beta application on file. Review your status below.",
+  ],
+  [
+    "Your account already has approved beadle access.",
+    "This account already has approved beadle access.",
+  ],
+  [
+    "Beadle approvals are currently closed during review.",
+    "Beadle manager access is currently closed during faculty review.",
+  ],
 ]);
 export function createClassesGateway(client: SupabaseClient): ClassesGateway {
   return {
     async load(userId) {
-      const { error: activationError } = await client.rpc(
+      const { data: activationData, error: activationError } = await client.rpc(
         "activate_pilot_permission",
       );
       if (activationError)
@@ -246,6 +283,8 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         );
       const [
         permission,
+        accessOpen,
+        applicationRes,
         classes,
         enrollments,
         requests,
@@ -259,6 +298,14 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
           .from("pilot_beadles")
           .select("user_id,enabled")
           .eq("user_id", userId),
+        client.rpc("manager_access_open"),
+        client
+          .from("beadle_applications")
+          .select(
+            "id,user_id,applicant_email,applicant_name,referral_source,status,notice_version,submitted_at,reviewed_at",
+          )
+          .eq("user_id", userId)
+          .limit(1),
         client
           .from("classes")
           .select(
@@ -302,6 +349,8 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
       if (
         [
           permission,
+          accessOpen,
+          applicationRes,
           classes,
           enrollments,
           requests,
@@ -319,9 +368,21 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
       const latestConsent = (
         consents.data as { notice_version?: string }[] | null
       )?.[0];
+      const managerAccessOpen =
+        typeof accessOpen.data === "boolean" ? accessOpen.data : true;
+      const permissionEnabled =
+        permission.data?.some((row) => row.enabled === true) ?? false;
+      const canCreate =
+        typeof activationData === "boolean"
+          ? activationData && managerAccessOpen
+          : permissionEnabled && managerAccessOpen;
+      const appRow = Array.isArray(applicationRes.data)
+        ? ((applicationRes.data[0] as BeadleApplication | undefined) ?? null)
+        : ((applicationRes.data as BeadleApplication | null) ?? null);
       return {
-        canCreate:
-          permission.data?.some((row) => row.enabled === true) ?? false,
+        canCreate,
+        managerAccessOpen,
+        application: appRow,
         classes: (classes.data ?? []) as ClassRecord[],
         enrollments: (enrollments.data ?? []) as Enrollment[],
         requests: (requests.data ?? []) as JoinRequest[],

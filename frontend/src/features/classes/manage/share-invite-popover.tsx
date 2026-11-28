@@ -190,7 +190,8 @@ export function ShareInvitePopover({
       </Tooltip>
 
       <PopoverContent
-        align="end"
+        align="center"
+        collisionPadding={16}
         sideOffset={8}
         className="w-[min(22rem,calc(100vw-2rem))] rounded-[var(--radius-outer)] border-border bg-surface-overlay p-4 shadow-modal"
       >

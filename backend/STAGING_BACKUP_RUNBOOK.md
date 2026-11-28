@@ -5,7 +5,7 @@ John owns backup custody, export, verification, and recovery decisions for the s
 ## When to back up
 
 - Take a verified snapshot before a staging database change and after each staging session that changes attendance. Pause staging writes during export so the schema and data files describe the same state.
-- Retain the latest three verified snapshots in John's approved encrypted local backup location outside the repository. Review expiry manually after verifying the replacement. John chose local-only staging custody due to equipment availability. Loss of the PC or its drive could also lose every retained snapshot.
+- Retain the latest three verified snapshots in John's approved encrypted local backup location outside the repository. Review expiry manually after verifying the replacement. John chose local-only staging custody due to equipment availability. Loss of the PC or its drive could also lose every retained snapshot unless off-PC encrypted custody below is maintained.
 - Record the snapshot time, latest hosted migration, and whether the latest known attendance changes are included. A missed backup increases the possible loss window to the age of the last usable snapshot. This manual cadence has no guaranteed recovery point.
 
 ## Export and verify
@@ -23,8 +23,45 @@ John owns backup custody, export, verification, and recovery decisions for the s
 
 The snapshot covers application data and schema, including attendance, audit events, receipts, and the migration ledger. Hosted Auth accounts and sessions, provider configuration, and project secrets are outside this scope. A local application restore can verify the backup while hosted Auth and provider accounts remain a separate disaster-recovery dependency. If an incident requires recovery, pause app writes, preserve current evidence, and choose the restore target separately. Never overwrite the hosted database during a drill.
 
+## Local Docker verification commands
+
+Run native PostgreSQL, pgTAP, and isolated restore checks sequentially from the repository root against the authorized local Beadle Docker stack on API port `55421` and PostgreSQL port `55422` in container `supabase_db_Beadle_WebApp`. These suites refuse nonempty class or synthetic Auth state and never touch hosted Supabase data. Do not reset an existing shared database to make them pass.
+
+```powershell
+# Confirm the local Beadle Supabase stack is running without copying printed keys into logs
+node node_modules/supabase/dist/supabase.js status --workdir backend
+
+# Run transactional pgTAP identity and grant assertions in backend/supabase/tests
+npm run test:db --workspace @beadle/backend
+
+# Run sequential native PostgreSQL and PostgREST API, RLS, and concurrency suites
+npm run test:m2-native
+npm run test:m3-native
+
+# Inspect local catalog grants, RLS policies, security-definer functions, and migration ledger
+npm run check:m4-local
+
+# Run the disposable-database upgrade, pg_dump, and pg_restore verification drill
+npm run test:m4-recovery
+```
+
+## Off-PC disaster recovery
+
+Local Windows DPAPI snapshots under `%LOCALAPPDATA%\BeadleRecovery` decrypt only under John's current Windows account on this PC. If John's PC or drive fails, follow this recovery plan from a replacement machine.
+
+1. **Encrypted off-PC backup custody.** After each verified snapshot, package `schema.sql`, `data.sql`, and the SHA-256 manifest into a portable client-encrypted archive using 7-Zip AES-256 or `age` before uploading to John's separate off-PC encrypted storage. Keep the decryption passphrase in John's hardware-independent password manager, never inside the archive, repository, or chat logs. Test decrypting the archive on arrival so corrupted uploads are caught immediately.
+2. **GitHub and provider access recovery.** Store MFA recovery codes and backup passkeys for GitHub, Cloudflare, Supabase, and Google Cloud in John's password manager and a printed offline copy. On a replacement machine, install Git and Node `24.14.0` with npm `11.9.0`, sign in to GitHub to clone `Jeyep18/Beadles-Website`, run `npm ci` from the repository root, and authenticate `supabase` and `wrangler` CLI sessions.
+3. **Supabase Auth and Google OAuth configuration recovery.** SQL dumps do not export Auth secrets, Google client secrets, or dashboard settings. Maintain a private configuration sheet outside Git listing Supabase project `riuqcidncnxfmlfnhrnx`, Google-only sign-in with email, phone, anonymous, and manual-linking disabled, the `private.before_user_created` Auth hook grant, and the Google Cloud project `beadle-m1-staging` client ID. Keep the exact OAuth redirect URI inventory intact:
+   - Google Cloud Console authorized redirect URI: `https://riuqcidncnxfmlfnhrnx.supabase.co/auth/v1/callback`
+   - Supabase Auth site URL: `https://beadle-app.pages.dev`
+   - Supabase Auth allowed redirect URL: `https://beadle-app.pages.dev/auth/callback`
+   If recovering into a replacement Supabase project, register the new project's `/auth/v1/callback` URI in Google Cloud Console, paste the Google client ID and rotated client secret into Supabase Auth, re-enable `private.before_user_created`, restore `schema.sql` and `data.sql`, and remap `profiles`, `pilot_beadles`, `beadle_applications`, and `enrollments.linked_user_id` if replacement Google sign-ins assign new Auth UUIDs.
+4. **Cloudflare Pages settings and separating frontend rollback from database recovery.** Cloudflare Pages project `beadle-app` serves static assets at `https://beadle-app.pages.dev` using public build variables `VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, and `VITE_APP_ORIGIN=https://beadle-app.pages.dev`. Rolling back Cloudflare Pages swaps only static HTML, CSS, and JavaScript files and leaves Supabase tables untouched. Restoring Supabase schema or data leaves the active Cloudflare Pages bundle untouched. On a replacement machine, pause app writes first, verify migration compatibility between the target Pages deployment and the database ledger, and run Pages rollback and Supabase database recovery as separate explicit steps.
+
 ## Verified staging evidence
 
 On November 22, 2026, the post-M4 staging export restored locally. All 17 checked table digests matched the source snapshot, both hosted M4 migrations were present, and 32 foreign keys validated. The restore database was removed. The export and verification report are stored in John's restricted backup location. The pre-M4 recovery point is retained separately.
 
-Staging proceeds with local-only custody. A provider-compatible full-project restore remains unverified. No scheduled job or expiry automation is active.
+On November 27, 2026, two additional isolated restores verified the V3 staging release under local Windows DPAPI encryption. The pre-reset export matched all 17 checked tables and validated 32 foreign keys before applying `20261127120000_v3_class_flow.sql`, and the post-release export matched all 20 checked tables and validated 36 foreign keys while preserving seven Google accounts and four enabled beadle approvals. Both disposable restore databases were dropped after verification.
+
+Staging currently uses local custody on John's PC. Off-PC portable encrypted custody and a provider-compatible full-project restore remain required before relying on Beadles++ for live semester records. No scheduled job or expiry automation is active.

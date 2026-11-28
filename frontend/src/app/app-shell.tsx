@@ -1,4 +1,4 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { Link, Outlet, useBlocker, useLocation } from "@tanstack/react-router";
 import {
   ArrowLeftRight,
@@ -6,7 +6,7 @@ import {
   Info,
   LayoutGrid,
   LogOut,
-  Monitor,
+  MessageSquare,
   Moon,
   PanelLeft,
   Plus,
@@ -22,12 +22,7 @@ import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
   DropdownMenuSeparator,
-  DropdownMenuSub,
-  DropdownMenuSubContent,
-  DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import {
@@ -40,9 +35,10 @@ import {
 import { Toaster } from "@/components/ui/sonner";
 import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useAuth } from "@/features/auth/context";
+import { BETA_REVIEW_PREFIX } from "@/features/beta/review-intent";
 import type { ClassRecord } from "@/features/classes/gateway";
 import { classRole, useClassesData } from "@/features/classes/queries";
-import { type ThemePreference, useTheme } from "@/lib/theme";
+import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
 const SIDEBAR_STORAGE_KEY = "beadle-sidebar-open";
@@ -224,23 +220,24 @@ function SidebarNav({
           {canCreate && (
             <Button
               asChild
+              variant="secondary"
               size="sm"
               className="w-full justify-start"
             >
               <Link to="/classes/new" onClick={onNavigate}>
-                <Plus aria-hidden="true" className="size-4" />
+                <Plus aria-hidden="true" className="size-4 text-brand-text" />
                 <span>Create class</span>
               </Link>
             </Button>
           )}
           <Button
             asChild
-            variant={canCreate ? "outline" : "secondary"}
+            variant="outline"
             size="sm"
             className="w-full justify-start"
           >
             <Link to="/join" onClick={onNavigate}>
-              <UserPlus aria-hidden="true" className="size-4" />
+              <UserPlus aria-hidden="true" className="size-4 text-muted-foreground" />
               <span>Join a class</span>
             </Link>
           </Button>
@@ -270,6 +267,44 @@ function SidebarNav({
   );
 }
 
+function pageTitleForPath(pathname: string): string {
+  if (pathname === "/") return "Beadles++ | Class attendance for university beadles";
+  if (pathname === "/apply") return "Apply for the beadle beta | Beadles++";
+  if (pathname.startsWith(BETA_REVIEW_PREFIX)) return "Review beta application | Beadles++";
+  if (pathname === "/privacy") return "Privacy notice | Beadles++";
+  if (pathname === "/guide") return "Feature guide | Beadles++";
+  if (pathname === "/about") return "About Beadles++";
+  if (pathname === "/classes") return "Classes | Beadles++";
+  if (pathname === "/classes/new") return "Create class | Beadles++";
+  if (pathname === "/join") return "Join a class | Beadles++";
+  if (pathname === "/account") return "Account | Beadles++";
+  if (pathname === "/feedback") return "Send feedback | Beadles++";
+  if (pathname === "/auth/callback") return "Signing in | Beadles++";
+  if (pathname.startsWith("/classes/")) return "Class workspace | Beadles++";
+  return "Beadles++";
+}
+
+function BrandMark() {
+  const [failed, setFailed] = useState(false);
+  if (failed) {
+    return (
+      <span aria-hidden="true" className="brand-mark">
+        B+
+      </span>
+    );
+  }
+  return (
+    <img
+      src="/mascot/kiko-mark.png"
+      alt=""
+      width={28}
+      height={28}
+      onError={() => setFailed(true)}
+      className="size-7 shrink-0 rounded-[var(--radius-sm)] object-cover"
+    />
+  );
+}
+
 export function AppShell() {
   useBlocker({
     shouldBlockFn: () => !allowAttendanceNavigation(),
@@ -278,7 +313,7 @@ export function AppShell() {
 
   const { state, controller } = useAuth();
   const pathname = useLocation({ select: (loc) => loc.pathname });
-  const { preference, resolvedTheme, setThemePreference, toggle } = useTheme();
+  const { resolvedTheme, toggle } = useTheme();
   const isDesktop = useIsDesktop();
 
   const [desktopOpen, setDesktopOpen] = useState<boolean>(readStoredSidebarOpen);
@@ -286,9 +321,17 @@ export function AppShell() {
 
   const isSignedIn = state.status === "pending-access";
   const showSidebar =
-    isSignedIn && pathname !== "/" && pathname !== "/auth/callback";
+    isSignedIn &&
+    pathname !== "/" &&
+    pathname !== "/apply" &&
+    !pathname.startsWith(BETA_REVIEW_PREFIX) &&
+    pathname !== "/auth/callback";
   const mobileOpen = showSidebar && !isDesktop && mobileOpenPath === pathname;
   const sidebarExpanded = isDesktop ? desktopOpen : mobileOpen;
+
+  useEffect(() => {
+    document.title = pageTitleForPath(pathname);
+  }, [pathname]);
 
   function handleToggleSidebar() {
     if (isDesktop) {
@@ -325,7 +368,9 @@ export function AppShell() {
         <div
           className={cn(
             "flex items-center justify-between gap-3 py-1.5",
-            isSignedIn ? "mx-auto w-full max-w-[90rem] px-3 sm:px-5" : "page-frame",
+            isSignedIn
+              ? "min-h-14 w-full px-3 sm:px-5"
+              : "mx-auto w-full max-w-[68rem] px-4 sm:px-6 lg:min-h-16 lg:px-8",
           )}
         >
           <div className="flex min-w-0 items-center gap-1.5">
@@ -346,22 +391,32 @@ export function AppShell() {
 
             <Link
               to={isSignedIn ? "/classes" : "/"}
-              className="inline-flex min-h-11 items-center gap-2.5 rounded-[var(--radius-inner)] px-1.5 font-semibold tracking-tight text-foreground transition-colors can-hover:hover:text-primary"
+              className={cn(
+                "inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-inner)] px-1.5 font-semibold tracking-tight text-foreground transition-colors can-hover:hover:text-primary",
+                !isSignedIn && "lg:gap-2.5 lg:text-[1.0625rem]",
+              )}
             >
-              <span aria-hidden="true" className="brand-mark">
-                B
-              </span>
-              <span>Beadle</span>
+              <BrandMark />
+              <span>Beadles++</span>
             </Link>
           </div>
 
           <div className="flex items-center gap-1">
             {!isSignedIn ? (
               <>
-                <nav aria-label="Public navigation">
+                <nav
+                  aria-label="Public navigation"
+                  className="flex items-center gap-0.5 lg:gap-1"
+                >
+                  <Link
+                    to="/apply"
+                    className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-brand-text transition-colors can-hover:hover:bg-brand-tint/60 sm:px-3.5 lg:px-4 lg:text-[0.9375rem]"
+                  >
+                    Apply
+                  </Link>
                   <Link
                     to="/privacy"
-                    className="inline-flex min-h-11 items-center rounded-[var(--radius-inner)] px-3 text-sm font-medium text-muted-foreground transition-colors can-hover:hover:bg-secondary can-hover:hover:text-foreground"
+                    className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors can-hover:hover:bg-secondary can-hover:hover:text-foreground sm:px-3.5 lg:px-4 lg:text-[0.9375rem]"
                   >
                     Privacy
                   </Link>
@@ -426,41 +481,34 @@ export function AppShell() {
                     </Link>
                   </DropdownMenuItem>
 
-                  <DropdownMenuSub>
-                    <DropdownMenuSubTrigger>
-                      {preference === "dark" ? (
+                  <DropdownMenuItem
+                    onSelect={(event) => {
+                      event.preventDefault();
+                      toggle();
+                    }}
+                    className="justify-between"
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      {resolvedTheme === "dark" ? (
                         <Moon aria-hidden="true" className="size-4" />
-                      ) : preference === "light" ? (
-                        <Sun aria-hidden="true" className="size-4" />
                       ) : (
-                        <Monitor aria-hidden="true" className="size-4" />
+                        <Sun aria-hidden="true" className="size-4" />
                       )}
                       <span>Appearance</span>
-                    </DropdownMenuSubTrigger>
-                    <DropdownMenuSubContent>
-                      <DropdownMenuRadioGroup
-                        value={preference}
-                        onValueChange={(value) =>
-                          setThemePreference(value as ThemePreference)
-                        }
-                      >
-                        <DropdownMenuRadioItem value="system">
-                          <Monitor aria-hidden="true" className="size-4" />
-                          <span>System</span>
-                        </DropdownMenuRadioItem>
-                        <DropdownMenuRadioItem value="light">
-                          <Sun aria-hidden="true" className="size-4" />
-                          <span>Light</span>
-                        </DropdownMenuRadioItem>
-                        <DropdownMenuRadioItem value="dark">
-                          <Moon aria-hidden="true" className="size-4" />
-                          <span>Dark</span>
-                        </DropdownMenuRadioItem>
-                      </DropdownMenuRadioGroup>
-                    </DropdownMenuSubContent>
-                  </DropdownMenuSub>
+                    </span>
+                    <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                      {resolvedTheme === "dark" ? "Dark" : "Light"}
+                    </span>
+                  </DropdownMenuItem>
 
                   <DropdownMenuSeparator />
+
+                  <DropdownMenuItem asChild>
+                    <Link to="/feedback">
+                      <MessageSquare aria-hidden="true" className="size-4" />
+                      <span>Send feedback</span>
+                    </Link>
+                  </DropdownMenuItem>
 
                   <DropdownMenuItem asChild>
                     <Link to="/guide">
@@ -479,7 +527,7 @@ export function AppShell() {
                   <DropdownMenuItem asChild>
                     <Link to="/about">
                       <Info aria-hidden="true" className="size-4" />
-                      <span>About Beadle</span>
+                      <span>About Beadles++</span>
                     </Link>
                   </DropdownMenuItem>
 
@@ -521,10 +569,8 @@ export function AppShell() {
           >
             <SheetHeader className="border-b border-border-subtle pb-3">
               <SheetTitle className="flex items-center gap-2 text-base">
-                <span aria-hidden="true" className="brand-mark">
-                  B
-                </span>
-                <span>Beadle</span>
+                <BrandMark />
+                <span>Beadles++</span>
               </SheetTitle>
               <SheetDescription className="sr-only">
                 Navigate your classes, create a class, or join with a class code.
@@ -541,14 +587,9 @@ export function AppShell() {
         </Sheet>
       )}
 
-      <div
-        className={cn(
-          "flex min-w-0 flex-1",
-          isSignedIn && "mx-auto w-full max-w-[90rem]",
-        )}
-      >
+      <div className="flex w-full min-w-0 flex-1">
         {showSidebar && isDesktop && desktopOpen && (
-          <aside className="sticky top-[3.55rem] flex h-[calc(100dvh-3.55rem)] w-64 shrink-0 flex-col overflow-y-auto border-r border-border-subtle bg-card/50 p-3.5">
+          <aside className="beadle-scroll sticky top-14 flex h-[calc(100dvh-3.5rem)] w-64 shrink-0 flex-col overflow-y-auto border-r border-border-subtle bg-card/50 p-3.5">
             <SidebarNav
               userId={state.userId}
               pathname={pathname}
@@ -560,10 +601,14 @@ export function AppShell() {
         <main
           id="main"
           tabIndex={-1}
-          className="page-frame flex min-w-0 flex-1 flex-col py-5 sm:py-8"
+          className="flex min-w-0 flex-1 flex-col px-4 py-5 sm:px-6 sm:py-8 lg:px-8"
         >
-          <ConnectionStatus />
-          <Outlet />
+          <div className="mx-auto flex w-full max-w-[68rem] flex-1 flex-col">
+            <ConnectionStatus />
+            <div key={pathname} className="beadle-page-enter flex min-w-0 flex-1 flex-col">
+              <Outlet />
+            </div>
+          </div>
         </main>
       </div>
 

@@ -1,0 +1,98 @@
+# Beadles++ continuous integration workflow.
+# Uses fictional synthetic fixtures only, with read-only repository contents permission and zero deployment secrets.
+# Native PostgreSQL, pgTAP, and isolated restore checks run separately against the authorized local Docker Supabase stack:
+#   npm run test:db --workspace @beadle/backend
+#   npm run test:m2-native
+#   npm run test:m3-native
+#   npm run check:m4-local
+#   npm run test:m4-recovery
+# Branch-protection proposal: require `verify` on `main` first, then add `browser` once runner timing is stable.
+# Applying GitHub branch-protection rules changes provider settings and requires repository owner authorization.
+
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 24.14.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.14.0"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Lint workspaces
+        run: npm run lint
+
+      - name: Typecheck frontend
+        run: npm run typecheck
+
+      - name: Run unit, component, and embedded DB tests
+        run: npm test
+
+      - name: Build production frontend
+        run: npm run build
+
+      - name: Scan production build and bundle size
+        run: npm run check:m4-build
+
+  browser:
+    name: browser
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node 24.14.0
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24.14.0"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build production frontend
+        run: npm run build
+
+      - name: Run foundation E2E browser tests
+        run: npm run test:e2e
+
+      - name: Run M2 class and joining browser tests
+        run: npm run test:m2-browser
+
+      - name: Run M3 attendance and recovery browser tests
+        run: npm run test:m3-browser
+
+      - name: Run static Workers routing and header tests
+        run: npm run test:workers
+
+      - name: Upload Playwright report on failure
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: playwright-report
+          path: |
+            frontend/playwright-report/
+            frontend/test-results/
+          retention-days: 7
+          if-no-files-found: ignore

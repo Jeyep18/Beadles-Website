@@ -2,6 +2,8 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { AuthGateway } from "./gateway";
 import { isEligibleUser, AuthConnectionError } from "./gateway";
 import { oauthCallbackMessage } from "./policy";
+import { clearApplyIntent } from "@/features/apply/apply-intent";
+import { clearReviewIntent } from "@/features/beta/review-intent";
 import { clearInviteIntent } from "@/features/classes/invite-intent";
 
 export type AuthState =
@@ -122,8 +124,10 @@ export class AuthController {
     try {
       const user = await this.gateway.getUser();
       if (generation !== this.generation) return;
-      if (this.lastVerifiedUserId && this.lastVerifiedUserId !== user?.id)
+      if (this.lastVerifiedUserId && this.lastVerifiedUserId !== user?.id) {
         clearInviteIntent();
+        clearApplyIntent();
+      }
       this.lastVerifiedUserId = user?.id;
       if (!user) {
         this.clearPrivateState();
@@ -181,8 +185,10 @@ export class AuthController {
       }
     }
   }
-  async signIn() {
+  async signIn(beforeSignIn?: () => void) {
     if (!this.gateway) return;
+    clearReviewIntent();
+    beforeSignIn?.();
     this.locked = false;
     ++this.generation;
     this.clearPrivateState();
@@ -199,6 +205,8 @@ export class AuthController {
   async signOut() {
     if (!this.gateway) return;
     clearInviteIntent();
+    clearApplyIntent();
+    clearReviewIntent();
     this.lastVerifiedUserId = undefined;
     this.locked = true;
     ++this.generation;

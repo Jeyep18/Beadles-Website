@@ -3,18 +3,26 @@ import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   AlertTriangle,
-  Check,
   Clock,
   Info,
   RefreshCw,
   Search,
   Undo2,
+  WifiOff,
   X,
 } from "lucide-react";
-import { Alert } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import {
+  Sheet,
+  SheetContent,
+  SheetDescription,
+  SheetFooter,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
 import { cn } from "@/lib/utils";
 import { modalityAllowsLate } from "@/features/classes/model";
 import type { AttendanceGateway } from "./gateway";
@@ -24,19 +32,12 @@ import { AttendanceTotals, MarkBadge } from "./mark-display";
 import {
   localTime,
   markLabels as labels,
-  observedArrival,
   totals,
   type Draft,
   type Mark,
   type Meeting,
 } from "./model";
 
-const inputStyle = "beadle-field";
-const markIcons: Record<Mark, typeof Check> = {
-  P: Check,
-  A: X,
-  L: Clock,
-};
 export function AttendanceEditor({
   gateway,
   userId,
@@ -65,8 +66,6 @@ export function AttendanceEditor({
     "ready" | "checking" | "conflict" | "connection"
   >("checking");
   const [published, setPublished] = useState(false);
-  const [arrival, setArrival] = useState("");
-  const [arrivalError, setArrivalError] = useState("");
   const [comparison, setComparison] = useState<Draft | null>(null);
   const latest = useRef(state);
   useEffect(() => {
@@ -74,7 +73,6 @@ export function AttendanceEditor({
   }, [state]);
   const alive = useRef(true);
   const verification = useRef(0);
-  const reviewRef = useRef<HTMLElement>(null);
   const dirty = state.edit !== state.savedEdit;
   const frozen =
     command.busy || command.uncertain || gate !== "ready" || published;
@@ -153,9 +151,6 @@ export function AttendanceEditor({
       window.removeEventListener("beadle-attendance-navigation", navigate);
     };
   }, [dirty, command.uncertain, command.busy]);
-  useEffect(() => {
-    if (review) reviewRef.current?.focus();
-  }, [review]);
 
   async function saveOrPublish(action: "save_draft" | "publish") {
     const submitted = latest.current;
@@ -169,13 +164,17 @@ export function AttendanceEditor({
       ...(action === "publish" ? { roster_checked: checked } : {}),
     };
     const result = await command.run(action, input);
-    if (result?.draft) {
-      dispatch({
-        type: "confirmed",
-        draft: result.draft,
-        edit: submitted.edit,
-      });
-      if (action === "publish") {
+    if (result) {
+      if (result.draft) {
+        dispatch({
+          type: "confirmed",
+          draft: result.draft,
+          edit: submitted.edit,
+        });
+      }
+      if (action === "publish" || result.session?.state === "published") {
+        setReview(false);
+        setChecked(false);
         setPublished(true);
         onPublished?.();
       }
@@ -200,17 +199,25 @@ export function AttendanceEditor({
     }
     const edit = latest.current.edit;
     const result = await command.run(attempt.action, attempt.input);
-    if (result?.draft) {
-      if (attempt.action === "reconcile_draft") {
-        dispatch({ type: "restore", draft: result.draft });
+    if (result) {
+      if (result.draft) {
+        if (attempt.action === "reconcile_draft") {
+          dispatch({ type: "restore", draft: result.draft });
+          setReview(false);
+          setChecked(false);
+        } else dispatch({ type: "confirmed", draft: result.draft, edit });
+      }
+      if (
+        attempt.action === "publish" ||
+        result.session?.state === "published"
+      ) {
         setReview(false);
         setChecked(false);
-      } else dispatch({ type: "confirmed", draft: result.draft, edit });
-      if (result.session?.state === "published") {
         setPublished(true);
         onPublished?.();
+      } else if (result.draft) {
+        await verify(result.draft);
       }
-      await verify(result.draft);
       void cache.invalidateQueries({
         queryKey: ["attendance", userId, meeting.class_id],
       });
@@ -262,7 +269,6 @@ export function AttendanceEditor({
         !command.busy &&
         !command.uncertain));
   const allowLate = modalityAllowsLate(meeting.modality);
-  const availableMarks: readonly Mark[] = allowLate ? ["P", "A", "L"] : ["P", "A"];
   const counts = totals(state.marks);
   const serverRosterIds = new Set(comparison?.roster.map((row) => row.id));
   const status = published
@@ -288,7 +294,6 @@ export function AttendanceEditor({
     !conflict &&
     !published &&
     gate !== "checking";
-  const hasSelection = state.selected.length > 0;
   const filteredRoster = state.confirmed.roster.filter((row) =>
     row.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   );
@@ -305,157 +310,221 @@ export function AttendanceEditor({
             dirty
           ? "bg-late"
           : "bg-present";
+
+  function toggleStudentMark(studentId: string, target: "A" | "L") {
+    if (!canEdit) return;
+    const current = state.marks[studentId] ?? "P";
+    const next: Mark = current === target ? "P" : target;
+    setChecked(false);
+    dispatch({ type: "mark", ids: [studentId], mark: next });
+  }
+
   return (
-    <section className="flex min-w-0 flex-col gap-4" aria-label="Attendance editor">
-      <header className="attendance-toolbar sticky top-16 z-20 grid gap-3 rounded-[var(--radius-outer)] bg-surface-raised p-3.5 shadow-sticky sm:grid-cols-[1fr_auto] sm:items-center sm:px-5 sm:py-4">
-        <div className="grid min-w-0 gap-1.5">
-          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <h4 id="attendance-editor" tabIndex={-1} className="text-base font-semibold tracking-tight sm:text-lg">
+    <section
+      className="flex min-w-0 flex-col gap-3.5"
+      aria-label="Attendance editor"
+    >
+      <header className="attendance-toolbar sticky top-[4.25rem] z-20 grid gap-2 rounded-[var(--radius-outer)] bg-surface-raised px-3.5 py-3 shadow-sticky sm:px-5 sm:py-3.5">
+        <div className="flex min-w-0 items-center justify-between gap-2">
+          <div className="grid min-w-0 gap-0.5">
+            <h4
+              id="attendance-editor"
+              tabIndex={-1}
+              className="text-base font-semibold tracking-tight sm:text-lg"
+            >
               Mark attendance
             </h4>
-          </div>
-          <div className="flex min-w-0 items-center gap-2">
-            <span
-              aria-hidden="true"
-              className={cn("size-2 shrink-0 rounded-full", statusDotClass)}
-            />
-            <p className="min-w-0 break-words text-sm font-medium text-muted-foreground" role="status">
-              {status}
-            </p>
-          </div>
-          <p className="flex flex-wrap items-center gap-1.5 text-xs font-semibold tabular-nums">
-            <span
-              data-mark="P"
-              className="inline-flex items-center rounded-[var(--radius-pill)] bg-[var(--mark-fill)] px-2.5 py-0.5 text-[var(--mark-ink)]"
-            >
-              Present {counts.P}
-            </span>
-            <span
-              data-mark="A"
-              className="inline-flex items-center rounded-[var(--radius-pill)] bg-[var(--mark-fill)] px-2.5 py-0.5 text-[var(--mark-ink)]"
-            >
-              Absent {counts.A}
-            </span>
-            {allowLate && (
+            <div className="flex min-w-0 items-center gap-1.5">
               <span
-                data-mark="L"
-                className="inline-flex items-center rounded-[var(--radius-pill)] bg-[var(--mark-fill)] px-2.5 py-0.5 text-[var(--mark-ink)]"
+                aria-hidden="true"
+                className={cn("size-2 shrink-0 rounded-full", statusDotClass)}
+              />
+              <p
+                className="min-w-0 truncate text-xs font-medium text-muted-foreground"
+                role="status"
               >
-                Late {counts.L}
-              </span>
-            )}
-            <span className="inline-flex items-center rounded-[var(--radius-pill)] bg-secondary px-2.5 py-0.5 text-muted-foreground">
-              Eligible {state.confirmed.roster.length}
-            </span>
-          </p>
-        </div>
-        <Button
-          className="w-full sm:w-auto sm:justify-self-end"
-          disabled={!canEdit || review || gate !== "ready" || !command.online}
-          onClick={() => {
-            setReview(true);
-            setChecked(false);
-          }}
-        >
-          Review publication
-        </Button>
-      </header>
-      {review && (
-        <section
-          ref={reviewRef}
-          tabIndex={-1}
-          aria-label="Review publication"
-          className="attendance-review grid gap-4 rounded-[var(--radius-outer)] bg-surface-raised p-4 shadow-modal ring-2 ring-primary sm:p-5"
-        >
-          <div className="grid gap-1.5">
-            <Badge variant="brand">Final review</Badge>
-            <h4 className="text-lg font-semibold tracking-tight">
-              Review before publishing
-            </h4>
-            <p className="text-sm text-muted-foreground">
-              Confirm every mark across the eligible class list before committing
-              this meeting.
-            </p>
+                {status}
+              </p>
+            </div>
           </div>
-          {allowLate ? (
-            <AttendanceTotals counts={counts} />
-          ) : (
-            <dl
-              className="grid grid-cols-2 gap-2"
-              aria-label="Attendance totals"
-            >
-              {(["P", "A"] as const).map((mark) => (
-                <div
-                  key={mark}
-                  data-mark={mark}
-                  className="grid min-w-0 content-start gap-1 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-3 py-2.5 text-[var(--mark-ink)]"
-                >
-                  <dt className="flex items-center gap-1.5 text-xs font-semibold">
-                    <span
-                      aria-hidden="true"
-                      className="inline-flex size-5 shrink-0 items-center justify-center rounded-full bg-[var(--mark-ink)] text-[10px] font-bold text-[var(--mark-solid-ink)]"
-                    >
-                      {mark}
-                    </span>
-                    <span>{labels[mark]}</span>
-                  </dt>
-                  <dd className="text-2xl leading-tight font-bold tabular-nums">
-                    {counts[mark]}
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          )}
-          <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-[var(--radius-inner)] border border-border bg-card p-3.5 text-sm leading-snug font-medium select-none has-[:checked]:border-primary has-[:checked]:bg-brand-tint/45">
-            <input
-              type="checkbox"
-              className="size-5 shrink-0 accent-primary"
-              checked={checked}
-              onChange={(e) => setChecked(e.target.checked)}
-            />
-            I checked every eligible roster member against observed attendance.
-          </label>
-          <div className="flex flex-wrap items-center gap-2">
+          {state.undo.length > 0 && (
             <Button
-              className="flex-1 sm:flex-initial"
-              disabled={
-                !canEdit || !checked || !command.online || gate !== "ready"
-              }
-              onClick={() => void saveOrPublish("publish")}
-            >
-              Publish attendance
-            </Button>
-            <Button
+              type="button"
               variant="outline"
+              size="icon"
+              aria-label="Undo"
+              title="Undo"
+              className="size-10 min-h-0 shrink-0"
+              disabled={!canEdit}
               onClick={() => {
-                setReview(false);
                 setChecked(false);
+                dispatch({ type: "undo" });
               }}
             >
-              Keep editing
+              <Undo2 aria-hidden="true" className="size-4" />
             </Button>
+          )}
+        </div>
+
+        <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tabular-nums sm:text-xs">
+          <span
+            data-mark="P"
+            className="inline-flex items-center rounded-full bg-[var(--mark-fill)] px-2.5 py-0.5 text-[var(--mark-ink)]"
+          >
+            Present {counts.P}
+          </span>
+          <span
+            data-mark="A"
+            className="inline-flex items-center rounded-full bg-[var(--mark-fill)] px-2.5 py-0.5 text-[var(--mark-ink)]"
+          >
+            Absent {counts.A}
+          </span>
+          {allowLate && (
+            <span
+              data-mark="L"
+              className="inline-flex items-center rounded-full bg-[var(--mark-fill)] px-2.5 py-0.5 text-[var(--mark-ink)]"
+            >
+              Late {counts.L}
+            </span>
+          )}
+          <span className="ml-auto text-[11px] font-medium text-muted-foreground">
+            {state.confirmed.roster.length} eligible
+          </span>
+        </p>
+      </header>
+      {!command.online && !command.uncertain && (
+        <Alert
+          role="status"
+          variant="warning"
+          className="grid min-w-0 gap-2 shadow-raised"
+        >
+          <div className="flex items-start gap-2.5">
+            <WifiOff aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <div className="grid min-w-0 gap-1">
+              <AlertTitle className="mb-0 text-sm font-semibold">
+                Offline. Disconnected edits stay only in this open tab
+              </AlertTitle>
+              <AlertDescription className="grid gap-1 text-xs leading-relaxed">
+                <p>
+                  Last confirmed server save: revision {state.confirmed.revision}{" "}
+                  at {localTime(state.confirmed.saved_at)} Asia/Manila.
+                  Disconnected edits remain only in this open tab and may be
+                  lost if closed.
+                </p>
+                <p>
+                  Switch to your approved paper or restricted spreadsheet
+                  fallback sheet now if offline continues, then reconcile marks
+                  by enrollment once reconnected.
+                </p>
+              </AlertDescription>
+            </div>
           </div>
-        </section>
+        </Alert>
       )}
-      {command.error && (
+      {command.online &&
+        gate === "connection" &&
+        !command.uncertain &&
+        !command.error && (
+          <Alert
+            role="status"
+            variant="warning"
+            className="grid min-w-0 gap-2.5 shadow-raised"
+          >
+            <div className="flex items-start gap-2.5">
+              <AlertTriangle
+                aria-hidden="true"
+                className="mt-0.5 size-4 shrink-0"
+              />
+              <div className="grid min-w-0 gap-1">
+                <AlertTitle className="mb-0 text-sm font-semibold">
+                  Server check unavailable
+                </AlertTitle>
+                <AlertDescription className="text-xs leading-relaxed">
+                  Beadles++ could not reach the server to verify the latest
+                  meeting revision. Retry below, or use your approved paper or
+                  spreadsheet fallback sheet (with the instructor substituting if
+                  the beadle is unavailable) and reconcile by enrollment later.
+                </AlertDescription>
+              </div>
+            </div>
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="self-start"
+              disabled={!command.online || command.busy}
+              onClick={() => void retry()}
+            >
+              <RefreshCw aria-hidden="true" className="size-4" />
+              Retry connection / same operation
+            </Button>
+          </Alert>
+        )}
+      {command.uncertain && (
         <Alert
           role="alert"
           variant="destructive"
-          className="flex items-start gap-2.5 shadow-raised"
+          className="grid min-w-0 gap-3 shadow-raised"
         >
-          <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <span className="min-w-0 font-medium">{command.error.message}</span>
+          <div className="flex items-start gap-2.5">
+            <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <div className="grid min-w-0 gap-1">
+              <AlertTitle className="mb-0 text-sm font-semibold">
+                Unconfirmed {review ? "publication" : "save"}
+              </AlertTitle>
+              <AlertDescription className="grid gap-1 text-xs leading-relaxed">
+                {command.error && (
+                  <p className="font-medium [overflow-wrap:anywhere]">
+                    {command.error.message}
+                  </p>
+                )}
+                <p className="tabular-nums">
+                  Last confirmed server save: revision {state.confirmed.revision}{" "}
+                  at {localTime(state.confirmed.saved_at)} Asia/Manila.
+                </p>
+                <p>
+                  Retry the same operation below to keep the original operation
+                  ID and payload. Do not create a duplicate meeting. If service
+                  stays unavailable, record on your paper or spreadsheet
+                  fallback sheet and reconcile by enrollment once recovered.
+                </p>
+              </AlertDescription>
+            </div>
+          </div>
+          <Button
+            type="button"
+            className="self-start"
+            disabled={!command.online || command.busy}
+            onClick={() => void retry()}
+          >
+            <RefreshCw aria-hidden="true" className="size-4" />
+            Retry connection / same operation
+          </Button>
         </Alert>
       )}
-      {(command.uncertain || gate === "connection") && (
-        <Button
-          className="self-start"
-          disabled={!command.online || command.busy}
-          onClick={() => void retry()}
+      {command.error && !command.uncertain && (
+        <Alert
+          role="alert"
+          variant="destructive"
+          className="grid min-w-0 gap-2 shadow-raised"
         >
-          <RefreshCw aria-hidden="true" className="size-4" />
-          Retry connection / same operation
-        </Button>
+          <div className="flex items-start gap-2.5">
+            <AlertCircle aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
+            <div className="grid min-w-0 gap-1">
+              <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
+                {command.error.message}
+              </span>
+              {command.error.kind === "rejected" && (
+                <p className="text-xs leading-relaxed opacity-95">
+                  Pause writes in Beadles++ and switch to your approved paper or
+                  restricted spreadsheet fallback sheet. If the beadle is
+                  unavailable, the instructor substitutes on the fallback sheet.
+                  Reconcile marks by enrollment after recovery.
+                </p>
+              )}
+            </div>
+          </div>
+        </Alert>
       )}
       {conflict && (
         <section
@@ -537,301 +606,382 @@ export function AttendanceEditor({
                 ))}
             </div>
           )}
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              disabled={!command.online || command.busy}
-              onClick={async () => {
-                try {
-                  const data = await gateway.load(meeting.class_id);
-                  if (alive.current)
-                    setComparison(
-                      data.drafts.find((d) => d.session_id === meeting.id) ??
-                        null,
-                    );
-                } catch {
-                  setGate("connection");
-                }
-              }}
-            >
-              Compare latest server draft
-            </Button>
-            <Button
-              variant="outline"
-              disabled={command.busy || command.uncertain || !command.online}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Discard this page’s unsaved edits and restore the latest server draft?",
-                  )
-                )
-                  void restore(false);
-              }}
-            >
-              Restore latest server draft
-            </Button>
-            <Button
-              disabled={command.busy || command.uncertain || !command.online}
-              onClick={() => {
-                if (
-                  window.confirm(
-                    "Discard unsaved edits, reconcile the latest server draft with current eligibility, then recheck every member?",
-                  )
-                )
-                  void restore(true);
-              }}
-            >
-              Reconcile changed roster
-            </Button>
-            <Button
-              variant="ghost"
-              onClick={() =>
-                void cache.invalidateQueries({
-                  queryKey: ["attendance", userId, meeting.class_id],
-                })
-              }
-            >
-              Refresh meeting state
-            </Button>
-            {meeting.state !== "draft" && onClose && (
-              <Button variant="outline" onClick={onClose}>
-                Close retired draft and view committed meeting
-              </Button>
-            )}
-          </div>
-        </section>
-      )}
-      <div className="grid gap-2.5">
-        <label className="grid gap-1.5 text-sm font-medium">
-          <span>Search roster</span>
-          <span className="relative block">
-            <Search
-              aria-hidden="true"
-              className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
-            />
-            <Input
-              type="search"
-              className="pl-10"
-              placeholder="Filter by student name..."
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-            />
-          </span>
-        </label>
-        <div
-          className={cn(
-            "flex flex-col gap-2.5 rounded-[var(--radius-outer)] p-3 shadow-raised sm:p-4",
-            hasSelection
-              ? "bg-brand-tint/60 ring-2 ring-primary/50"
-              : "bg-surface-raised",
-          )}
-          aria-label="Batch attendance selection"
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <p className="text-sm font-semibold tabular-nums">
-              {state.selected.length} selected
-            </p>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!hasSelection}
-                onClick={() => dispatch({ type: "clear" })}
-              >
-                Clear selection
-              </Button>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={!canEdit || !state.undo.length}
-                onClick={() => {
-                  setChecked(false);
-                  dispatch({ type: "undo" });
-                }}
-              >
-                <Undo2 aria-hidden="true" className="size-3.5" />
-                Undo
-              </Button>
-            </div>
-          </div>
-          <div
-            className={cn(
-              "grid w-full min-w-0 gap-1.5",
-              allowLate ? "grid-cols-3" : "grid-cols-2",
-            )}
-          >
-            {availableMarks.map((mark) => {
-              const MarkIcon = markIcons[mark];
-              return (
+          {meeting.state !== "draft" ? (
+            <div className="grid gap-2">
+              {onClose && (
+                <Button className="w-full sm:w-auto sm:justify-self-end" onClick={onClose}>
+                  Close retired draft and view committed meeting
+                </Button>
+              )}
+              <div className="flex flex-wrap items-center justify-end gap-2">
                 <Button
-                  key={mark}
                   variant="outline"
-                  data-mark={mark}
-                  className={cn(
-                    "min-w-0 px-1.5 [overflow-wrap:anywhere]",
-                    hasSelection && canEdit
-                      ? "border-[var(--mark-ink)]/35 bg-[var(--mark-fill)] text-[var(--mark-ink)] can-hover:hover:bg-[var(--mark-ink)] can-hover:hover:text-[var(--mark-solid-ink)]"
-                      : "",
-                  )}
-                  aria-label={`Set selected ${labels[mark]}`}
-                  disabled={!canEdit || !hasSelection}
-                  onClick={() => {
-                    setChecked(false);
-                    dispatch({ type: "mark", ids: state.selected, mark });
+                  size="sm"
+                  className="w-full sm:w-auto"
+                  disabled={!command.online || command.busy}
+                  onClick={async () => {
+                    try {
+                      const data = await gateway.load(meeting.class_id);
+                      if (alive.current)
+                        setComparison(
+                          data.drafts.find((d) => d.session_id === meeting.id) ??
+                            null,
+                        );
+                    } catch {
+                      setGate("connection");
+                    }
                   }}
                 >
-                  <MarkIcon
-                    aria-hidden="true"
-                    className="size-3.5 shrink-0 stroke-[2.5]"
-                  />
-                  {labels[mark]}
+                  Compare latest server draft
                 </Button>
-              );
-            })}
-          </div>
-        </div>
-        {allowLate && (
-          <details className="beadle-disclosure">
-            <summary className="flex items-center gap-2 text-sm">
-              <Clock
-                aria-hidden="true"
-                className="size-4 shrink-0 text-muted-foreground"
-              />
-              Record observed arrival
-            </summary>
-            <form
-              className="flex flex-col gap-3 p-4"
-              onSubmit={(event) => {
-                event.preventDefault();
-                try {
-                  if (!arrival.trim()) throw new Error("Enter observed minutes.");
-                  const mark = observedArrival(Number(arrival));
-                  dispatch({ type: "mark", ids: state.selected, mark });
-                  setChecked(false);
-                  setArrivalError("");
-                } catch {
-                  setArrivalError("Enter nonnegative observed arrival minutes.");
-                }
-              }}
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="w-full sm:w-auto"
+                  onClick={() =>
+                    void cache.invalidateQueries({
+                      queryKey: ["attendance", userId, meeting.class_id],
+                    })
+                  }
+                >
+                  Refresh meeting state
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <div className="grid gap-2.5">
+              <div className="grid gap-2 sm:flex sm:flex-wrap sm:items-center sm:justify-end">
+                <Button
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                  disabled={!command.online || command.busy}
+                  onClick={async () => {
+                    try {
+                      const data = await gateway.load(meeting.class_id);
+                      if (alive.current)
+                        setComparison(
+                          data.drafts.find((d) => d.session_id === meeting.id) ??
+                            null,
+                        );
+                    } catch {
+                      setGate("connection");
+                    }
+                  }}
+                >
+                  Compare latest server draft
+                </Button>
+                <Button
+                  variant="outline"
+                  className="w-full sm:w-auto"
+                  disabled={command.busy || command.uncertain || !command.online}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Discard this page's unsaved edits and restore the latest server draft?",
+                      )
+                    )
+                      void restore(false);
+                  }}
+                >
+                  Restore latest server draft
+                </Button>
+                <Button
+                  className="w-full sm:w-auto"
+                  disabled={command.busy || command.uncertain || !command.online}
+                  onClick={() => {
+                    if (
+                      window.confirm(
+                        "Discard unsaved edits, reconcile the latest server draft with current eligibility, then recheck every member?",
+                      )
+                    )
+                      void restore(true);
+                  }}
+                >
+                  Reconcile changed roster
+                </Button>
+              </div>
+              <div className="flex justify-end border-t border-border-subtle pt-2">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-8 min-h-0 text-xs text-muted-foreground"
+                  onClick={() =>
+                    void cache.invalidateQueries({
+                      queryKey: ["attendance", userId, meeting.class_id],
+                    })
+                  }
+                >
+                  Refresh meeting state
+                </Button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+      <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
+        <p className="hidden text-xs font-medium text-muted-foreground tabular-nums md:block">
+          {search.trim().length > 0
+            ? `Showing ${filteredRoster.length} of ${state.confirmed.roster.length} students`
+            : `${state.confirmed.roster.length} ${state.confirmed.roster.length === 1 ? "student" : "students"} on class list`}
+        </p>
+        <div className="relative min-w-0 md:ml-auto md:w-72 lg:w-80">
+          <Search
+            aria-hidden="true"
+            className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
+          />
+          <Input
+            type="search"
+            aria-label="Search roster"
+            className="h-10 rounded-full pr-10 pl-10 text-base shadow-2xs [@media(pointer:fine)]:text-sm [&::-webkit-search-cancel-button]:hidden"
+            placeholder="Search student..."
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          {search.length > 0 && (
+            <button
+              type="button"
+              aria-label="Clear roster search"
+              onClick={() => setSearch("")}
+              className="absolute top-1/2 right-0.5 inline-flex size-9 min-h-0 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors can-hover:hover:text-foreground"
             >
-              <label className="grid gap-1 text-sm font-medium">
-                Observed arrival minutes for selected students
-                <input
-                  className={inputStyle}
-                  type="number"
-                  min="0"
-                  step="any"
-                  value={arrival}
-                  onChange={(e) => setArrival(e.target.value)}
-                />
-              </label>
-              <Button
-                type="submit"
-                variant="outline"
-                className="self-start"
-                disabled={!canEdit || !hasSelection}
-              >
-                Apply observed arrival
-              </Button>
-              {arrivalError && (
-                <Alert role="alert" variant="destructive">
-                  {arrivalError}
-                </Alert>
-              )}
-            </form>
-          </details>
-        )}
+              <X className="size-4" aria-hidden="true" />
+            </button>
+          )}
+        </div>
       </div>
-      <div className="flex flex-col gap-2">
+
+      <div className="flex flex-col gap-1.5">
         {filteredRoster.map((row) => {
-          const isSelected = state.selected.includes(row.id);
+          const current = state.marks[row.id] ?? "P";
+          const isAbsent = current === "A";
+          const isLate = current === "L";
           return (
             <div
               key={row.id}
+              data-mark={current}
               className={cn(
-                "attendance-row grid min-w-0 gap-2.5 rounded-[var(--radius-outer)] bg-surface-raised p-3 shadow-raised sm:grid-cols-[minmax(0,1fr)_minmax(0,22rem)] sm:items-center sm:px-4",
-                isSelected && "bg-brand-tint/45 ring-2 ring-primary",
+                "attendance-row flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-[var(--radius-outer)] border px-3.5 py-2.5 transition-colors sm:flex-nowrap sm:px-4",
+                isAbsent
+                  ? "border-absent/30 bg-absent-surface/55"
+                  : isLate
+                    ? "border-late/30 bg-late-surface/55"
+                    : "border-border-subtle bg-surface-raised",
               )}
             >
-              <label className="flex min-h-11 min-w-0 cursor-pointer items-center gap-3 font-medium break-words select-none">
-                <input
-                  type="checkbox"
-                  data-batch
-                  className="size-5 shrink-0 accent-primary"
-                  checked={isSelected}
-                  onChange={() => dispatch({ type: "select", id: row.id })}
-                />
-                <span className="min-w-0 leading-snug break-words">
+              <div className="grid min-w-0 flex-1 gap-0.5">
+                <span className="min-w-0 text-sm leading-snug font-medium text-foreground [overflow-wrap:anywhere] sm:text-[15px]">
                   {row.name}
                 </span>
-              </label>
+                <span
+                  className={cn(
+                    "text-[11px] font-medium",
+                    isAbsent
+                      ? "text-absent"
+                      : isLate
+                        ? "text-late"
+                        : "text-muted-foreground/80",
+                  )}
+                >
+                  {labels[current]}
+                </span>
+              </div>
+
               <fieldset
                 aria-label={`Attendance for ${row.name}`}
-                className={cn(
-                  "grid min-w-0 gap-1.5",
-                  allowLate ? "grid-cols-3" : "grid-cols-2",
-                )}
+                className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5"
                 disabled={!canEdit}
               >
-                {availableMarks.map((mark) => {
-                  const MarkIcon = markIcons[mark];
-                  return (
-                    <label
-                      key={mark}
-                      data-mark={mark}
-                      className="relative min-w-0"
-                    >
-                      <input
-                        type="radio"
-                        name={`attendance-${row.id}`}
-                        value={mark}
-                        checked={state.marks[row.id] === mark}
-                        className="mark-option peer sr-only"
-                        onChange={() => {
-                          setChecked(false);
-                          dispatch({ type: "mark", ids: [row.id], mark });
-                        }}
-                      />
-                      <span className="flex min-h-11 cursor-pointer flex-wrap items-center justify-center gap-1 rounded-[var(--radius-inner)] border border-border bg-card px-1.5 py-1 text-center text-base font-semibold text-foreground [overflow-wrap:anywhere] select-none can-hover:hover:bg-secondary peer-checked:border-[var(--mark-ink)] peer-checked:bg-[var(--mark-ink)] peer-checked:text-[var(--mark-solid-ink)] peer-checked:can-hover:hover:bg-[var(--mark-ink)] peer-focus-visible:outline-2 peer-focus-visible:outline-offset-2 peer-focus-visible:outline-primary peer-disabled:cursor-default peer-disabled:opacity-55">
-                        <MarkIcon
-                          aria-hidden="true"
-                          className="size-3.5 shrink-0 stroke-[2.5]"
-                        />
-                        {labels[mark]}
-                      </span>
-                    </label>
-                  );
-                })}
+                <button
+                  type="button"
+                  data-mark="A"
+                  aria-pressed={isAbsent}
+                  onClick={() => toggleStudentMark(row.id, "A")}
+                  className={cn(
+                    "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-full border px-3 text-xs font-semibold transition-[background-color,border-color,color,transform] duration-150 select-none motion-safe:active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50",
+                    isAbsent
+                      ? "border-[var(--mark-ink)] bg-[var(--mark-ink)] text-[var(--mark-solid-ink)]"
+                      : "border-border bg-card text-muted-foreground can-hover:hover:border-absent/40 can-hover:hover:text-absent",
+                  )}
+                >
+                  <X aria-hidden="true" className="size-3.5 stroke-[2.5]" />
+                  <span>{labels.A}</span>
+                </button>
+                {allowLate && (
+                  <button
+                    type="button"
+                    data-mark="L"
+                    aria-pressed={isLate}
+                    onClick={() => toggleStudentMark(row.id, "L")}
+                    className={cn(
+                      "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-full border px-3 text-xs font-semibold transition-[background-color,border-color,color,transform] duration-150 select-none motion-safe:active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50",
+                      isLate
+                        ? "border-[var(--mark-ink)] bg-[var(--mark-ink)] text-[var(--mark-solid-ink)]"
+                        : "border-border bg-card text-muted-foreground can-hover:hover:border-late/40 can-hover:hover:text-late",
+                    )}
+                  >
+                    <Clock aria-hidden="true" className="size-3.5 stroke-[2.25]" />
+                    <span>{labels.L}</span>
+                  </button>
+                )}
               </fieldset>
             </div>
           );
         })}
         {state.confirmed.roster.length > 0 && filteredRoster.length === 0 && (
           <p className="min-w-0 rounded-[var(--radius-outer)] bg-surface-raised p-4 text-sm text-muted-foreground shadow-raised [overflow-wrap:anywhere]">
-            No roster members match &ldquo;{search}&rdquo;.
+            No roster members match &quot;{search}&quot;.
           </p>
         )}
       </div>
-      <div className="grid gap-2.5 pt-1">
-        <Alert className="flex items-start gap-2.5 bg-surface-raised text-muted-foreground shadow-raised">
-          <Info aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
-          <p className="text-sm leading-relaxed">
-            Reopening restores the last server-confirmed draft. Unsaved edits
-            made offline may disappear on closure or when you switch classes or
-            meetings.
+
+      <div className="grid gap-1.5 pt-1">
+        <div className="flex items-start gap-2 rounded-[var(--radius-inner)] border border-border-subtle bg-surface-raised/70 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
+          <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
+          <p>
+            Reopening restores the last saved draft. Offline edits stay only in
+            this tab and may disappear on closure.
           </p>
-        </Alert>
+        </div>
         <details className="beadle-disclosure">
-          <summary className="text-sm">Draft and marking guidance</summary>
-          <p className="px-4 py-3 text-sm text-muted-foreground">
-            Drafts are private. Check every eligible student, including those
-            without an account. Present is the starting mark.
+          <summary className="px-3 py-2 text-xs font-medium text-muted-foreground">
+            Draft guidance
+          </summary>
+          <p className="px-3 pb-2.5 text-xs leading-relaxed text-muted-foreground">
+            Drafts are private and start Present. Tap Absent
+            {allowLate ? " or Late" : ""} to mark, and tap again to reset to
+            Present.
             {allowLate
-              ? " Record Late for observed arrivals after 15 minutes."
+              ? " Record Late for arrivals after 15 minutes."
               : " Async meetings record Present and Absent only."}
           </p>
         </details>
       </div>
+
+      <div className="flex justify-end pt-1">
+        <Button
+          size="lg"
+          className="h-12 w-full shadow-raised sm:h-11 sm:w-auto"
+          disabled={!canEdit || review || gate !== "ready" || !command.online}
+          onClick={() => {
+            setReview(true);
+            setChecked(false);
+          }}
+        >
+          Review publication
+        </Button>
+      </div>
+
+      <Sheet
+        open={review}
+        onOpenChange={(open) => {
+          if (command.busy) return;
+          setReview(open);
+          if (!open) setChecked(false);
+        }}
+      >
+        <SheetContent
+          side="responsive-dialog"
+          aria-label="Review publication"
+          className="attendance-review gap-4"
+        >
+          <SheetHeader className="gap-1.5 text-left">
+            <Badge variant="brand">Final review</Badge>
+            <SheetTitle>Review before publishing</SheetTitle>
+            <SheetDescription>
+              Confirm every mark across the eligible class list before
+              committing this meeting.
+            </SheetDescription>
+          </SheetHeader>
+
+          {allowLate ? (
+            <AttendanceTotals counts={counts} />
+          ) : (
+            <dl
+              className="grid grid-cols-2 gap-2"
+              aria-label="Attendance totals"
+            >
+              {(["P", "A"] as const).map((mark) => (
+                <div
+                  key={mark}
+                  data-mark={mark}
+                  className="grid min-w-0 content-start gap-1 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-3 py-2.5 text-[var(--mark-ink)]"
+                >
+                  <dt className="text-xs font-semibold">{labels[mark]}</dt>
+                  <dd className="text-2xl leading-tight font-bold tabular-nums">
+                    {counts[mark]}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+          )}
+
+          <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-[var(--radius-inner)] border border-border bg-card px-3.5 py-3 text-xs leading-snug font-medium select-none sm:text-sm has-[:checked]:border-primary has-[:checked]:bg-brand-tint/45">
+            <input
+              type="checkbox"
+              className="size-4 shrink-0 accent-primary sm:size-5"
+              checked={checked}
+              onChange={(e) => setChecked(e.target.checked)}
+            />
+            <span>
+              I checked every eligible roster member against observed
+              attendance.
+            </span>
+          </label>
+
+          {command.uncertain && (
+            <Alert role="alert" variant="destructive" className="grid gap-2">
+              <AlertDescription className="text-xs leading-relaxed">
+                {command.error?.message ??
+                  "Connection error. Publication is unconfirmed."}
+              </AlertDescription>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="w-full sm:w-auto sm:justify-self-start"
+                disabled={!command.online || command.busy}
+                onClick={() => void retry()}
+              >
+                <RefreshCw aria-hidden="true" className="size-4" />
+                Retry connection / same operation
+              </Button>
+            </Alert>
+          )}
+
+          {command.error && !command.uncertain && (
+            <Alert role="alert" variant="destructive">
+              <AlertDescription className="text-xs leading-relaxed [overflow-wrap:anywhere]">
+                {command.error.message}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <SheetFooter className="gap-2 pt-1">
+            <Button
+              type="button"
+              variant="outline"
+              className="w-full sm:w-auto"
+              disabled={command.busy}
+              onClick={() => {
+                setReview(false);
+                setChecked(false);
+              }}
+            >
+              Keep editing
+            </Button>
+            <Button
+              type="button"
+              className="w-full sm:w-auto"
+              disabled={
+                !canEdit || !checked || !command.online || gate !== "ready"
+              }
+              onClick={() => void saveOrPublish("publish")}
+            >
+              {command.busy ? "Publishing..." : "Publish attendance"}
+            </Button>
+          </SheetFooter>
+        </SheetContent>
+      </Sheet>
     </section>
   );
 }

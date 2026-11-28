@@ -2,14 +2,17 @@ import { useContext, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
+  ArrowRight,
+  Calendar,
   ChevronDown,
+  ChevronRight,
   Plus,
   Search,
   ShieldAlert,
   Users,
   X,
 } from "lucide-react";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -33,6 +36,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
+import { APPLY_PATH } from "@/features/apply/apply-intent";
 import { cn } from "@/lib/utils";
 import { ClassesContext } from "../context";
 import type {
@@ -74,6 +78,64 @@ export function ClassesHomePage({ userId }: { userId: string }) {
   return <ClassesHomeBody key={userId} gateway={gateway} userId={userId} />;
 }
 
+function ManagerAccessClosedBanner() {
+  return (
+    <Alert
+      role="status"
+      className="grid min-w-0 gap-1 border-primary/25 bg-brand-tint/35"
+    >
+      <AlertTitle className="mb-0 text-sm font-semibold text-foreground">
+        Live beadle manager access is closed during faculty review
+      </AlertTitle>
+      <AlertDescription className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+        Class management and approvals are paused while school and faculty
+        review is completed. Student classes and published attendance history
+        remain available.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+function BeadleBetaPrompt({ data }: { data: WorkspaceData }) {
+  if (data.canCreate) return null;
+  if (data.application) {
+    return (
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-xs text-muted-foreground">
+        <span className="min-w-0 [overflow-wrap:anywhere]">
+          Beadle beta application:{" "}
+          <strong className="font-semibold text-foreground">
+            {data.application.status === "pending"
+              ? "Pending review"
+              : data.application.status === "approved"
+                ? "Approved"
+                : "Not approved"}
+          </strong>
+        </span>
+        <Link
+          to={APPLY_PATH}
+          className="inline-flex min-h-10 items-center gap-1 font-medium text-brand-text underline underline-offset-4"
+        >
+          <span>View status</span>
+          <ArrowRight className="size-3.5" aria-hidden="true" />
+        </Link>
+      </div>
+    );
+  }
+
+  return (
+    <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-border-subtle pt-3 text-xs text-muted-foreground">
+      <span className="min-w-0">Class beadle?</span>
+      <Link
+        to={APPLY_PATH}
+        className="inline-flex min-h-10 items-center gap-1 font-medium text-brand-text underline underline-offset-4"
+      >
+        <span>Apply for the beadle beta</span>
+        <ArrowRight className="size-3.5" aria-hidden="true" />
+      </Link>
+    </div>
+  );
+}
+
 function ClassesHomeBody({
   gateway,
   userId,
@@ -96,11 +158,11 @@ function ClassesHomeBody({
         <Alert
           variant="destructive"
           role="alert"
-          className="grid gap-3 p-5 sm:p-6"
+          className="grid min-w-0 gap-3 p-4 sm:p-6"
         >
           <div className="flex items-start gap-3">
             <ShieldAlert className="mt-0.5 size-5 shrink-0" aria-hidden="true" />
-            <div className="space-y-1">
+            <div className="min-w-0 space-y-1">
               <h1 className="text-xl font-semibold tracking-tight">
                 Class access unavailable
               </h1>
@@ -120,25 +182,25 @@ function ClassesHomeBody({
 
     return (
       <section className="grid min-w-0 gap-5" aria-busy="true">
-        <div className="flex min-h-11 items-center justify-between gap-3">
+        <div className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             Classes
           </h1>
           <Skeleton className="h-11 w-32" />
         </div>
-        <div className="flex flex-wrap items-center gap-2.5">
-          <Skeleton className="h-11 min-w-52 flex-1" />
-          <Skeleton className="h-11 w-56" />
-          <Skeleton className="h-11 w-40" />
+        <div className="grid min-w-0 gap-2 sm:flex sm:flex-wrap sm:items-center">
+          <Skeleton className="h-11 w-full sm:min-w-52 sm:flex-1" />
+          <Skeleton className="h-11 w-full sm:w-56" />
+          <Skeleton className="h-11 w-full sm:w-40" />
         </div>
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid min-w-0 gap-3 sm:grid-cols-2">
           <Skeleton className="h-[152px] w-full rounded-[var(--radius-outer)]" />
           <Skeleton className="h-[152px] w-full rounded-[var(--radius-outer)]" />
           <Skeleton className="h-[152px] w-full rounded-[var(--radius-outer)]" />
           <Skeleton className="h-[152px] w-full rounded-[var(--radius-outer)]" />
         </div>
         <p role="status" className="sr-only">
-          Loading classes…
+          Loading classes...
         </p>
       </section>
     );
@@ -146,12 +208,13 @@ function ClassesHomeBody({
 
   const ownRequests = data.requests.filter((req) => req.user_id === userId);
   const hasInvite = Boolean(readInviteIntent());
+  const accessClosed = data.managerAccessOpen === false;
 
   // Empty state when the user belongs to 0 classes
   if (data.classes.length === 0) {
     return (
       <section className="grid min-w-0 gap-5">
-        <header className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+        <header className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             Classes
           </h1>
@@ -166,17 +229,30 @@ function ClassesHomeBody({
         </header>
 
         {query.isError && <RefreshWarning />}
+        {accessClosed && <ManagerAccessClosedBanner />}
 
-        <div className="grid min-h-[320px] content-start gap-5">
-          <Card className="mx-auto w-full max-w-xl">
-            <CardHeader>
-              <CardTitle className="text-lg">Join a class</CardTitle>
-              <CardDescription>
-                Enter the 6-character code from your beadle and your name as
-                listed on the official class list.
-              </CardDescription>
+        <div className="grid min-h-[320px] min-w-0 content-start gap-4">
+          <Card className="mx-auto w-full max-w-xl min-w-0">
+            <CardHeader className="flex flex-row items-start justify-between gap-3">
+              <div className="grid min-w-0 gap-1">
+                <CardTitle className="text-lg">Join a class</CardTitle>
+                <CardDescription>
+                  Enter the 6-character code from your beadle and your name as
+                  listed on the official class list.
+                </CardDescription>
+              </div>
+              <img
+                src="/mascot/kiko-empty.png"
+                alt=""
+                width={64}
+                height={64}
+                onError={(event) => {
+                  event.currentTarget.style.display = "none";
+                }}
+                className="size-16 shrink-0 rounded-[var(--radius-inner)] object-contain select-none"
+              />
             </CardHeader>
-            <CardContent className="grid gap-4">
+            <CardContent className="grid min-w-0 gap-4">
               {hasInvite && (
                 <Alert variant="default" role="status">
                   <AlertDescription className="flex flex-wrap items-center justify-between gap-2">
@@ -193,18 +269,22 @@ function ClassesHomeBody({
 
               <JoinClassForm gateway={gateway} userId={userId} compact />
 
-              {data.canCreate && (
+              {data.canCreate ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-4 text-sm text-muted-foreground">
                   <span>Setting up attendance for a section?</span>
                   <Button asChild variant="outline" size="sm">
                     <Link to="/classes/new">Create a class</Link>
                   </Button>
                 </div>
+              ) : (
+                <div className="border-t border-border-subtle pt-3">
+                  <BeadleBetaPrompt data={data} />
+                </div>
               )}
             </CardContent>
           </Card>
 
-          <div className="mx-auto w-full max-w-xl">
+          <div className="mx-auto w-full max-w-xl min-w-0">
             <OwnJoinRequestsList requests={ownRequests} classes={data.classes} />
           </div>
         </div>
@@ -242,31 +322,43 @@ function ClassesHomeBody({
     semesterFilter !== "all";
 
   return (
-    <section className="grid min-w-0 gap-5">
-      <header className="flex min-h-11 flex-wrap items-center justify-between gap-3">
+    <section
+      className={cn(
+        "grid min-w-0 gap-5",
+        data.canCreate && "pb-24 sm:pb-0",
+      )}
+    >
+      <header className="flex min-h-11 min-w-0 items-center justify-between gap-2.5">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           Classes
         </h1>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <Button asChild variant="outline" size="sm">
             <Link to="/join">Join class</Link>
           </Button>
           {data.canCreate && (
-            <Button asChild size="sm">
-              <Link to="/classes/new">
-                <Plus className="size-4" aria-hidden="true" />
-                Create class
-              </Link>
-            </Button>
+            <div className="fixed right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-30 sm:static sm:z-auto">
+              <Button
+                asChild
+                size="sm"
+                className="size-14 p-0 shadow-modal sm:h-10 sm:w-auto sm:px-4 sm:shadow-none"
+              >
+                <Link to="/classes/new" aria-label="Create class">
+                  <Plus className="size-6 sm:size-4" aria-hidden="true" />
+                  <span className="sr-only sm:not-sr-only">Create class</span>
+                </Link>
+              </Button>
+            </div>
           )}
         </div>
       </header>
 
       {query.isError && <RefreshWarning />}
+      {accessClosed && <ManagerAccessClosedBanner />}
 
-      {/* Compact top filter row */}
-      <div className="flex flex-wrap items-center gap-2.5">
-        <div className="relative min-w-52 flex-1">
+      {/* Compact capsule search + filter bar */}
+      <div className="grid min-w-0 gap-2 sm:flex sm:items-center sm:justify-between sm:gap-3">
+        <div className="relative min-w-0 sm:flex-1 sm:max-w-md">
           <Search
             className="pointer-events-none absolute top-1/2 left-3.5 size-4 -translate-y-1/2 text-muted-foreground"
             aria-hidden="true"
@@ -276,12 +368,12 @@ function ClassesHomeBody({
             type="search"
             enterKeyHint="search"
             aria-label="Search classes"
-            placeholder="Search title, code, or section…"
+            placeholder="Search title, code, or section..."
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             autoComplete="off"
             spellCheck={false}
-            className="pr-11 pl-10 [&::-webkit-search-cancel-button]:hidden"
+            className="h-10 rounded-full pr-10 pl-10 text-base shadow-2xs [@media(pointer:fine)]:h-10 [@media(pointer:fine)]:text-sm [&::-webkit-search-cancel-button]:hidden"
           />
           {search.length > 0 && (
             <button
@@ -292,64 +384,62 @@ function ClassesHomeBody({
                 setSearch("");
                 searchRef.current?.focus();
               }}
-              className="absolute top-1/2 right-0 inline-flex size-11 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[var(--radius-inner)] text-muted-foreground transition-colors can-hover:hover:text-foreground"
+              className="absolute top-1/2 right-0.5 inline-flex size-9 min-h-0 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors can-hover:hover:text-foreground"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
           )}
         </div>
 
-        <div
-          role="group"
-          aria-label="Filter by role"
-          className="inline-flex min-h-11 shrink-0 items-center gap-0.5 rounded-[var(--radius-inner)] border border-border bg-secondary p-1"
-        >
-          {ROLE_OPTIONS.map((option) => {
-            const selected = roleFilter === option.value;
-            return (
-              <button
-                key={option.value}
-                type="button"
-                aria-pressed={selected}
-                onClick={() => setRoleFilter(option.value)}
-                className={cn(
-                  "relative inline-flex min-h-9 cursor-pointer items-center justify-center rounded-[calc(var(--radius-inner)-3px)] px-3 text-sm font-medium transition-colors before:absolute before:inset-x-0 before:-inset-y-1 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                  selected
-                    ? "bg-card text-foreground shadow-2xs"
-                    : "text-muted-foreground can-hover:hover:text-foreground",
-                )}
-              >
-                {option.label}
-              </button>
-            );
-          })}
-        </div>
-
-        <Select
-          value={semesterFilter}
-          onValueChange={(val) => setSemesterFilter(val as SemesterFilter)}
-        >
-          <SelectTrigger
-            aria-label="Filter by semester"
-            className="min-h-11 w-full rounded-[var(--radius-inner)] border-input bg-card px-3.5 text-base shadow-2xs sm:w-44"
+        <div className="flex min-w-0 flex-wrap items-center justify-between gap-1.5 sm:flex-none sm:flex-nowrap sm:justify-end sm:gap-2">
+          <div
+            role="group"
+            aria-label="Filter by role"
+            className="inline-flex h-10 min-w-0 items-center gap-0.5 rounded-full border border-border-subtle bg-secondary/80 p-[3px] sm:w-auto sm:flex-none"
           >
-            <SelectValue placeholder="All" />
-          </SelectTrigger>
-          <SelectContent position="popper">
-            <SelectItem value="all" className="min-h-10">
-              All semesters
-            </SelectItem>
-            <SelectItem value="first" className="min-h-10">
-              First
-            </SelectItem>
-            <SelectItem value="second" className="min-h-10">
-              Second
-            </SelectItem>
-            <SelectItem value="intersession" className="min-h-10">
-              Intersession
-            </SelectItem>
-          </SelectContent>
-        </Select>
+            {ROLE_OPTIONS.map((option) => {
+              const selected = roleFilter === option.value;
+              return (
+                <button
+                  key={option.value}
+                  type="button"
+                  aria-pressed={selected}
+                  onClick={() => setRoleFilter(option.value)}
+                  className={cn(
+                    "relative inline-flex h-full min-h-0 shrink-0 cursor-pointer items-center justify-center rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    selected
+                      ? "bg-card text-foreground shadow-2xs"
+                      : "text-muted-foreground can-hover:hover:text-foreground",
+                  )}
+                >
+                  <span>{option.label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          <Select
+            value={semesterFilter}
+            onValueChange={(val) => setSemesterFilter(val as SemesterFilter)}
+          >
+            <SelectTrigger
+              aria-label="Filter by semester"
+              className="h-10 min-h-0 w-auto max-w-[8rem] shrink-0 gap-1.5 rounded-full border-border-subtle bg-card px-3 text-xs font-medium shadow-2xs data-[size=default]:h-10 sm:max-w-none sm:w-36"
+            >
+              <Calendar
+                className="size-3.5 shrink-0 text-muted-foreground"
+                aria-hidden="true"
+              />
+              <SelectValue placeholder="Term" />
+            </SelectTrigger>
+            <SelectContent position="popper">
+              <SelectItem value="all">All terms</SelectItem>
+              <SelectItem value="first">First</SelectItem>
+              <SelectItem value="second">Second</SelectItem>
+              <SelectItem value="intersession">Intersession</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
       </div>
 
       {/* Managing section pinned on top */}
@@ -363,7 +453,7 @@ function ClassesHomeBody({
               {managing.length}
             </Badge>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             {managing.map((row) => (
               <ManagingClassCard key={row.id} row={row} data={data} />
             ))}
@@ -382,7 +472,7 @@ function ClassesHomeBody({
               {enrolled.length}
             </Badge>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             {enrolled.map((row) => (
               <EnrolledClassCard key={row.id} row={row} data={data} />
             ))}
@@ -392,13 +482,25 @@ function ClassesHomeBody({
 
       {/* No active matches */}
       {managing.length === 0 && enrolled.length === 0 && (
-        <Card className="min-h-[152px] justify-center">
-          <CardContent className="flex flex-wrap items-center justify-between gap-3">
-            <p className="text-sm text-muted-foreground">
-              {hasFilters
-                ? "No active classes match your current search or filters."
-                : "No active classes right now."}
-            </p>
+        <Card className="min-h-[152px] min-w-0 justify-center">
+          <CardContent className="flex min-w-0 flex-wrap items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <img
+                src="/mascot/kiko-empty.png"
+                alt=""
+                width={56}
+                height={56}
+                onError={(event) => {
+                  event.currentTarget.style.display = "none";
+                }}
+                className="size-14 shrink-0 rounded-[var(--radius-inner)] object-contain select-none"
+              />
+              <p className="min-w-0 text-sm text-muted-foreground">
+                {hasFilters
+                  ? "No active classes match your current search or filters."
+                  : "No active classes right now."}
+              </p>
+            </div>
             {hasFilters && (
               <Button
                 type="button"
@@ -422,14 +524,14 @@ function ClassesHomeBody({
         <Collapsible
           open={archivedOpen}
           onOpenChange={setArchivedOpen}
-          className="rounded-[var(--radius-outer)] border border-border-subtle bg-surface-raised"
+          className="min-w-0 rounded-[var(--radius-outer)] border border-border-subtle bg-surface-raised"
         >
           <CollapsibleTrigger
             type="button"
-            className="flex min-h-11 w-full cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-outer)] px-4 py-2.5 text-left text-sm font-medium text-muted-foreground transition-colors can-hover:hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            className="flex min-h-11 w-full min-w-0 cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-outer)] px-4 py-2.5 text-left text-sm font-medium text-muted-foreground transition-colors can-hover:hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
           >
-            <span className="inline-flex items-center gap-2">
-              <span>Archived classes</span>
+            <span className="inline-flex min-w-0 items-center gap-2">
+              <span className="truncate">Archived classes</span>
               <Badge variant="secondary" className="tabular-nums">
                 {filteredArchived.length}
               </Badge>
@@ -442,8 +544,8 @@ function ClassesHomeBody({
               aria-hidden="true"
             />
           </CollapsibleTrigger>
-          <CollapsibleContent className="border-t border-border-subtle p-4">
-            <div className="grid gap-3 sm:grid-cols-2">
+          <CollapsibleContent className="min-w-0 border-t border-border-subtle p-4">
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
               {filteredArchived.map((row) =>
                 classRole(row, userId, data) === "manager" ? (
                   <ManagingClassCard
@@ -465,6 +567,8 @@ function ClassesHomeBody({
           </CollapsibleContent>
         </Collapsible>
       )}
+
+      {!data.canCreate && <BeadleBetaPrompt data={data} />}
     </section>
   );
 }
@@ -505,20 +609,27 @@ function ManagingClassCard({
     <Link
       to="/classes/$classId"
       params={{ classId: row.id }}
-      className="group flex min-h-[152px] min-w-0 flex-col justify-between gap-3 rounded-[var(--radius-outer)] bg-surface-raised p-5 text-foreground shadow-raised motion-safe:transition-[background-color,box-shadow,transform] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-surface-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="group flex min-w-0 flex-col justify-between gap-3.5 rounded-[var(--radius-outer)] bg-surface-raised p-4 text-foreground shadow-raised motion-safe:transition-[background-color,box-shadow,transform] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-surface-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-5"
     >
-      <div className="grid gap-1.5">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="min-w-0 text-base leading-snug font-semibold tracking-tight [overflow-wrap:anywhere] can-hover:group-hover:text-primary">
-            {row.title}
-          </h3>
+      <div className="grid min-w-0 gap-2">
+        <div className="flex min-w-0 items-start justify-between gap-2.5">
+          <div className="grid min-w-0 gap-0.5">
+            <h3 className="min-w-0 text-base leading-snug font-semibold tracking-tight [overflow-wrap:anywhere] can-hover:group-hover:text-primary">
+              {row.title}
+            </h3>
+            <p className="min-w-0 text-xs font-medium text-muted-foreground [overflow-wrap:anywhere] sm:text-sm">
+              {row.code} · {row.section}
+            </p>
+          </div>
           {archived ? (
-            <Badge variant="outline">Archived</Badge>
+            <Badge variant="outline" className="shrink-0">
+              Archived
+            </Badge>
           ) : (
             pendingRequests > 0 && (
               <Badge
                 variant="outline"
-                className="border-late/35 bg-late-surface text-late tabular-nums"
+                className="shrink-0 border-late/35 bg-late-surface text-late tabular-nums"
               >
                 {pendingRequests} pending{" "}
                 {pendingRequests === 1 ? "request" : "requests"}
@@ -527,30 +638,34 @@ function ManagingClassCard({
           )}
         </div>
 
-        <p className="text-sm text-muted-foreground">
-          {row.code} · {row.section}
-        </p>
-        <p className="text-xs text-muted-foreground tabular-nums">
-          {formatClassSemester(row)}
-        </p>
+        {patterns.length > 0 && (
+          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+            {patterns.map((pattern) => (
+              <Badge
+                key={pattern.id}
+                variant="secondary"
+                className="font-medium tabular-nums"
+              >
+                {formatPattern(pattern)}
+              </Badge>
+            ))}
+          </div>
+        )}
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-        <div className="flex flex-wrap items-center gap-1.5">
-          {patterns.map((pattern) => (
-            <Badge
-              key={pattern.id}
-              variant="secondary"
-              className="font-medium tabular-nums"
-            >
-              {formatPattern(pattern)}
-            </Badge>
-          ))}
-        </div>
-
-        <span className="inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground tabular-nums">
+      <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border-subtle pt-2.5 text-xs text-muted-foreground">
+        <span className="min-w-0 truncate tabular-nums">
+          {formatClassSemester(row)}
+        </span>
+        <span className="inline-flex shrink-0 items-center gap-1.5 font-medium tabular-nums">
           <Users className="size-3.5" aria-hidden="true" />
-          {studentCount} {studentCount === 1 ? "student" : "students"}
+          <span>
+            {studentCount} {studentCount === 1 ? "student" : "students"}
+          </span>
+          <ChevronRight
+            className="size-3.5 text-muted-foreground/60 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
+            aria-hidden="true"
+          />
         </span>
       </div>
     </Link>
@@ -574,47 +689,59 @@ function EnrolledClassCard({
     <Link
       to="/classes/$classId"
       params={{ classId: row.id }}
-      className="group flex min-h-[152px] min-w-0 flex-col justify-between gap-3 rounded-[var(--radius-outer)] bg-surface-raised p-5 text-foreground shadow-raised motion-safe:transition-[background-color,box-shadow,transform] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-surface-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      className="group flex min-w-0 flex-col justify-between gap-3.5 rounded-[var(--radius-outer)] bg-surface-raised p-4 text-foreground shadow-raised motion-safe:transition-[background-color,box-shadow,transform] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-surface-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-5"
     >
-      <div className="grid gap-1.5">
-        <div className="flex items-start justify-between gap-2">
-          <h3 className="min-w-0 text-base leading-snug font-semibold tracking-tight [overflow-wrap:anywhere] can-hover:group-hover:text-primary">
-            {row.title}
-          </h3>
-          {archived && <Badge variant="outline">Archived</Badge>}
+      <div className="grid min-w-0 gap-2">
+        <div className="flex min-w-0 items-start justify-between gap-2.5">
+          <div className="grid min-w-0 gap-0.5">
+            <h3 className="min-w-0 text-base leading-snug font-semibold tracking-tight [overflow-wrap:anywhere] can-hover:group-hover:text-primary">
+              {row.title}
+            </h3>
+            <p className="min-w-0 text-xs font-medium text-muted-foreground [overflow-wrap:anywhere] sm:text-sm">
+              {row.code} · {row.section}
+            </p>
+          </div>
+          {archived && (
+            <Badge variant="outline" className="shrink-0">
+              Archived
+            </Badge>
+          )}
         </div>
 
-        <p className="text-sm text-muted-foreground">
-          {row.code} · {row.section}
-        </p>
-        <p className="text-xs text-muted-foreground tabular-nums">
-          {formatClassSemester(row)}
-        </p>
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          <Badge
+            variant="outline"
+            className={cn(
+              "tabular-nums",
+              absentCount > 0
+                ? "border-absent/30 bg-absent-surface text-absent"
+                : "text-muted-foreground",
+            )}
+          >
+            Absent {absentCount}
+          </Badge>
+          <Badge
+            variant="outline"
+            className={cn(
+              "tabular-nums",
+              lateCount > 0
+                ? "border-late/35 bg-late-surface text-late"
+                : "text-muted-foreground",
+            )}
+          >
+            Late {lateCount}
+          </Badge>
+        </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        <Badge
-          variant="outline"
-          className={cn(
-            "tabular-nums",
-            absentCount > 0
-              ? "border-absent/30 bg-absent-surface text-absent"
-              : "text-muted-foreground",
-          )}
-        >
-          Absent {absentCount}
-        </Badge>
-        <Badge
-          variant="outline"
-          className={cn(
-            "tabular-nums",
-            lateCount > 0
-              ? "border-late/35 bg-late-surface text-late"
-              : "text-muted-foreground",
-          )}
-        >
-          Late {lateCount}
-        </Badge>
+      <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border-subtle pt-2.5 text-xs text-muted-foreground">
+        <span className="min-w-0 truncate tabular-nums">
+          {formatClassSemester(row)}
+        </span>
+        <ChevronRight
+          className="size-3.5 shrink-0 text-muted-foreground/60 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
+          aria-hidden="true"
+        />
       </div>
     </Link>
   );

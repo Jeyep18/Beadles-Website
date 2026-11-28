@@ -65,7 +65,7 @@ export interface StudentName {
 
 export const ROSTER_LIMIT = 100;
 export const CLASS_CAP_PER_BEADLE = 10;
-export const PRIVACY_NOTICE_VERSION = "2026-11-27";
+export const PRIVACY_NOTICE_VERSION = "2026-11-28";
 
 /** Stored roster display name. Surname first so lists sort by surname. */
 export function composeRosterName({ surname, given_name }: StudentName) {

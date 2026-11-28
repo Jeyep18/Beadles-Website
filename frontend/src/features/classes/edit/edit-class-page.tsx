@@ -345,18 +345,18 @@ function EditClassBody({
 
   return (
     <section className="mx-auto grid w-full max-w-2xl min-w-0 gap-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Button
-            asChild
-            variant="ghost"
-            size="icon"
-            aria-label="Back to class"
+      <div className="grid min-w-0 gap-2">
+        <div className="flex min-w-0 items-center">
+          <Link
+            to="/classes/$classId"
+            params={{ classId: current.id }}
+            className="inline-flex min-h-11 -ml-2 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-muted-foreground transition-colors can-hover:hover:bg-secondary can-hover:hover:text-foreground"
           >
-            <Link to="/classes/$classId" params={{ classId: current.id }}>
-              <ArrowLeft className="size-5" aria-hidden="true" />
-            </Link>
-          </Button>
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            <span>Back to class</span>
+          </Link>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2">
           <div>
             <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
               Edit class
@@ -365,9 +365,8 @@ function EditClassBody({
               {current.code} · {current.section}
             </p>
           </div>
+          {isArchived && <Badge variant="outline">Archived</Badge>}
         </div>
-
-        {isArchived && <Badge variant="outline">Archived</Badge>}
       </div>
 
       {isArchived && (
@@ -469,7 +468,7 @@ function EditClassBody({
             </div>
           </CardContent>
 
-          <CardFooter className="border-t border-border-subtle pt-5">
+          <CardFooter className="justify-end border-t border-border-subtle pt-5">
             <Button
               type="submit"
               disabled={editCommand.busy || isArchived || isStaleRevision}
@@ -526,7 +525,7 @@ function EditClassBody({
             </div>
           </CardContent>
 
-          <CardFooter className="border-t border-border-subtle pt-5">
+          <CardFooter className="justify-end border-t border-border-subtle pt-5">
             <Button
               type="submit"
               disabled={rosterCommand.busy || isArchived}

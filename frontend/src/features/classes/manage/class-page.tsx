@@ -7,13 +7,14 @@ import {
   CheckCircle2,
   ChevronRight,
   ClipboardList,
+  FileText,
   MoreHorizontal,
   Pencil,
   ShieldAlert,
   Users,
 } from "lucide-react";
 import type { ClassView } from "@/app/router";
-import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
   AlertDialog,
   AlertDialogAction,
@@ -65,6 +66,7 @@ import {
   type Meeting,
 } from "@/features/attendance/model";
 import { useAttendanceQuery } from "@/features/attendance/queries";
+import { AttendanceReportDialog } from "@/features/attendance/report-dialog";
 import { ClassesContext } from "@/features/classes/context";
 import type {
   ClassRecord,
@@ -148,6 +150,23 @@ function meetingCounts(data: AttendanceData, session: Meeting) {
   return null;
 }
 
+function ManagerAccessClosedNotice() {
+  return (
+    <Alert
+      role="status"
+      className="grid min-w-0 gap-1 border-primary/25 bg-brand-tint/35"
+    >
+      <AlertTitle className="mb-0 text-sm font-semibold text-foreground">
+        Live beadle manager access is closed during faculty review
+      </AlertTitle>
+      <AlertDescription className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+        Class management controls are paused during school and faculty review.
+        Student attendance history remains available.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 export function ClassPage({
   userId,
   classId,
@@ -175,7 +194,7 @@ export function ClassPage({
 
   if (query.isPending && !query.data) {
     return (
-      <section className="grid gap-4" aria-label="Loading class">
+      <section className="grid min-w-0 gap-4" aria-label="Loading class">
         <Card>
           <CardHeader>
             <Skeleton className="h-4 w-24" />
@@ -203,10 +222,14 @@ export function ClassPage({
 
   if (query.isError && !query.data) {
     return (
-      <Alert variant="destructive" role="alert" className="grid gap-3 p-5 sm:p-6">
+      <Alert
+        variant="destructive"
+        role="alert"
+        className="grid min-w-0 gap-3 p-4 sm:p-6"
+      >
         <div className="flex items-start gap-3">
           <ShieldAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-          <div className="space-y-1">
+          <div className="min-w-0 space-y-1">
             <h1 className="text-xl font-semibold tracking-tight">
               Class unavailable
             </h1>
@@ -216,7 +239,9 @@ export function ClassPage({
           </div>
         </div>
         <div className="flex flex-wrap gap-2">
-          <Button onClick={() => void query.refetch()}>Retry</Button>
+          <Button type="button" onClick={() => void query.refetch()}>
+            Retry
+          </Button>
           <Button variant="outline" asChild>
             <Link to="/classes">Back to classes</Link>
           </Button>
@@ -234,7 +259,7 @@ export function ClassPage({
         <CardHeader>
           <CardTitle className="text-xl">Class not found</CardTitle>
           <CardDescription>
-            This class doesn’t exist or you don’t have access to it.
+            This class does not exist or you do not have access to it.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -246,8 +271,15 @@ export function ClassPage({
     );
   }
 
+  const accessClosed = data.managerAccessOpen === false;
+
   if (classRole(cls, userId, data) === "student") {
-    return <StudentDashboard userId={userId} classId={classId} />;
+    return (
+      <div className="flex min-w-0 flex-col gap-4">
+        {accessClosed && <ManagerAccessClosedNotice />}
+        <StudentDashboard userId={userId} classId={classId} />
+      </div>
+    );
   }
 
   return (
@@ -281,10 +313,12 @@ function ManagerClassView({
   const archiveAction = useClassCommand(gateway, userId);
 
   const [takeSheetOpen, setTakeSheetOpen] = useState(false);
+  const [reportOpen, setReportOpen] = useState(false);
   const [editingStudent, setEditingStudent] = useState<Enrollment | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
 
   const archived = Boolean(cls.archived_at);
+  const accessClosed = data.managerAccessOpen === false;
   const patterns = useMemo(() => {
     const fromClass = patternsFor(data, cls.id);
     if (fromClass.length > 0) return fromClass;
@@ -337,11 +371,16 @@ function ManagerClassView({
     : null;
 
   function handleViewChange(next: string) {
-    const nextView: ClassView = next === "meetings" ? "meetings" : "class";
+    const nextView: ClassView =
+      next === "meetings"
+        ? "meetings"
+        : next === "my-attendance"
+          ? "my-attendance"
+          : "class";
     void navigate({
       to: "/classes/$classId",
       params: { classId: cls.id },
-      search: nextView === "meetings" ? { view: "meetings" } : {},
+      search: nextView === "class" ? {} : { view: nextView },
       replace: true,
     });
   }
@@ -357,33 +396,42 @@ function ManagerClassView({
     }
   }
 
+  const publishedMeetingCount = sortedSessions.filter(
+    (s) => s.state === "published",
+  ).length;
+
   return (
-    <section className="flex min-w-0 flex-col gap-5" aria-label={cls.title}>
-      <div className="flex items-center">
+    <section
+      className="flex min-w-0 flex-col gap-5 pb-24 sm:pb-0"
+      aria-label={cls.title}
+    >
+      <div className="flex min-w-0 items-center">
         <Link
           to="/classes"
-          className="inline-flex min-h-11 -ml-2 items-center gap-1.5 rounded-[var(--radius-inner)] px-2 text-sm font-medium text-muted-foreground transition-colors can-hover:hover:bg-secondary can-hover:hover:text-foreground"
+          className="inline-flex min-h-11 -ml-2 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-muted-foreground transition-colors can-hover:hover:bg-secondary can-hover:hover:text-foreground"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
           Classes
         </Link>
       </div>
 
-      <header className="beadle-card grid gap-4">
-        <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+      {accessClosed && <ManagerAccessClosedNotice />}
+
+      <header className="beadle-card grid min-w-0 gap-4">
+        <div className="flex min-w-0 flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
           <div className="grid min-w-0 gap-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
+            <div className="flex min-w-0 flex-wrap items-center gap-2">
+              <h1 className="min-w-0 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
                 {cls.title}
               </h1>
               {archived && <Badge variant="outline">Archived</Badge>}
             </div>
-            <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
+            <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
               {classSubtitle(cls)}
             </p>
             {patterns.length > 0 && (
               <div
-                className="flex flex-wrap items-center gap-1.5 pt-1"
+                className="flex min-w-0 flex-wrap items-center gap-1.5 pt-1"
                 aria-label="Class schedule"
               >
                 {patterns.map((pattern) => (
@@ -399,15 +447,7 @@ function ManagerClassView({
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 sm:shrink-0">
-            <Button
-              disabled={archived}
-              onClick={() => setTakeSheetOpen(true)}
-            >
-              <CalendarPlus aria-hidden="true" className="size-4" />
-              Take attendance
-            </Button>
-
+          <div className="flex min-w-0 items-center justify-end gap-1.5 sm:shrink-0">
             <Tooltip>
               <TooltipTrigger asChild>
                 <Button
@@ -440,6 +480,7 @@ function ManagerClassView({
                 <TooltipTrigger asChild>
                   <DropdownMenuTrigger asChild>
                     <Button
+                      type="button"
                       variant="outline"
                       size="icon"
                       aria-label="More class actions"
@@ -461,19 +502,36 @@ function ManagerClassView({
                 </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
+
+            <div className="pointer-events-none fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-30 sm:pointer-events-auto sm:static sm:z-auto">
+              <Button
+                type="button"
+                disabled={archived}
+                onClick={() => setTakeSheetOpen(true)}
+                className="pointer-events-auto h-12 w-full px-5 shadow-modal sm:h-11 sm:w-auto sm:px-4 sm:shadow-none"
+              >
+                <CalendarPlus aria-hidden="true" className="size-4 shrink-0" />
+                <span>Take attendance</span>
+              </Button>
+            </div>
           </div>
         </div>
       </header>
 
-      <Tabs value={view} onValueChange={handleViewChange}>
-        <TabsList className="w-full sm:w-fit">
+      <Tabs value={view} onValueChange={handleViewChange} className="min-w-0">
+        <TabsList className="grid w-full min-w-0 grid-cols-3 sm:inline-flex sm:w-fit">
           <TabsTrigger
             value="class"
-            className="font-medium sm:min-w-36"
+            className="min-w-0 gap-1 px-1 text-[11px] font-medium min-[360px]:px-1.5 min-[360px]:text-xs sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
           >
-            <Users aria-hidden="true" className="size-4" />
-            <span>Class</span>
-            <span className="text-xs text-muted-foreground tabular-nums">
+            <Users
+              aria-hidden="true"
+              className="hidden size-4 shrink-0 sm:inline"
+            />
+            <span className="truncate sm:overflow-visible sm:text-clip">
+              Class
+            </span>
+            <span className="text-[11px] text-muted-foreground tabular-nums sm:text-xs">
               {students.length}
             </span>
             {pendingRequests.length > 0 && (
@@ -490,24 +548,41 @@ function ManagerClassView({
           </TabsTrigger>
           <TabsTrigger
             value="meetings"
-            className="font-medium sm:min-w-36"
+            className="min-w-0 gap-1 px-1 text-[11px] font-medium min-[360px]:px-1.5 min-[360px]:text-xs sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
           >
-            <ClipboardList aria-hidden="true" className="size-4" />
-            <span>Meetings</span>
+            <ClipboardList
+              aria-hidden="true"
+              className="hidden size-4 shrink-0 sm:inline"
+            />
+            <span className="truncate sm:overflow-visible sm:text-clip">
+              Meetings
+            </span>
             {attendanceQuery.data && (
-              <span className="text-xs text-muted-foreground tabular-nums">
+              <span className="text-[11px] text-muted-foreground tabular-nums sm:text-xs">
                 {sortedSessions.length}
               </span>
             )}
           </TabsTrigger>
+          <TabsTrigger
+            value="my-attendance"
+            className="min-w-0 gap-1 px-1 text-[11px] font-medium min-[360px]:px-1.5 min-[360px]:text-xs sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
+          >
+            <CheckCircle2
+              aria-hidden="true"
+              className="hidden size-4 shrink-0 sm:inline"
+            />
+            <span className="truncate sm:overflow-visible sm:text-clip">
+              My attendance
+            </span>
+          </TabsTrigger>
         </TabsList>
 
-        <TabsContent value="class" className="grid gap-4 pt-1">
+        <TabsContent value="class" className="grid min-w-0 gap-4 pt-1">
           <section
             aria-label="Class list"
-            className="beadle-card grid gap-3 overflow-hidden"
+            className="beadle-card grid min-w-0 gap-3 overflow-hidden"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
               <h2 className="text-base font-semibold tracking-tight">
                 Class list
               </h2>
@@ -518,44 +593,58 @@ function ManagerClassView({
             </div>
 
             {students.length === 0 ? (
-              <div className="grid justify-items-start gap-2.5 rounded-[var(--radius-inner)] border border-dashed border-border px-4 py-8">
-                <p className="text-sm font-medium text-foreground">
-                  No students on the class list yet
-                </p>
-                <p className="text-sm text-muted-foreground">
-                  Add students before taking attendance so marks attach to
-                  stable records.
-                </p>
-                {!archived && (
-                  <Button variant="outline" size="sm" asChild>
-                    <Link
-                      to="/classes/$classId/edit"
-                      params={{ classId: cls.id }}
-                    >
-                      Add students
-                    </Link>
-                  </Button>
-                )}
+              <div className="flex min-w-0 flex-wrap items-start justify-between gap-3 rounded-[var(--radius-inner)] border border-dashed border-border px-4 py-6">
+                <div className="grid min-w-0 flex-1 gap-2">
+                  <p className="text-sm font-medium text-foreground">
+                    No students on the class list yet
+                  </p>
+                  <p className="text-sm text-muted-foreground">
+                    Add students before taking attendance so marks attach to
+                    stable records.
+                  </p>
+                  {!archived && (
+                    <div>
+                      <Button variant="outline" size="sm" asChild>
+                        <Link
+                          to="/classes/$classId/edit"
+                          params={{ classId: cls.id }}
+                        >
+                          Add students
+                        </Link>
+                      </Button>
+                    </div>
+                  )}
+                </div>
+                <img
+                  src="/mascot/kiko-empty.png"
+                  alt=""
+                  width={60}
+                  height={60}
+                  onError={(event) => {
+                    event.currentTarget.style.display = "none";
+                  }}
+                  className="size-[3.75rem] shrink-0 rounded-[var(--radius-inner)] object-contain select-none"
+                />
               </div>
             ) : (
-              <div className="-mx-4 sm:-mx-6">
+              <div className="-mx-4 min-w-0 sm:-mx-6">
                 <Table>
                   <TableHeader>
                     <TableRow className="border-border-subtle hover:bg-transparent">
-                      <TableHead className="pl-4 text-xs font-medium text-muted-foreground sm:pl-6">
+                      <TableHead className="pl-3.5 text-xs font-medium text-muted-foreground sm:pl-6">
                         Student
                       </TableHead>
-                      <TableHead className="w-20 text-right text-xs font-medium text-muted-foreground">
+                      <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-20 sm:px-2">
                         Absences
                       </TableHead>
-                      <TableHead className="w-16 text-right text-xs font-medium text-muted-foreground">
+                      <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-16 sm:px-2">
                         Lates
                       </TableHead>
-                      <TableHead className="w-16 text-center text-xs font-medium text-muted-foreground">
+                      <TableHead className="px-1.5 text-center text-xs font-medium text-muted-foreground sm:w-16 sm:px-2">
                         Verified
                       </TableHead>
                       {!archived && (
-                        <TableHead className="w-14 pr-3 text-right text-xs font-medium text-muted-foreground sm:pr-5">
+                        <TableHead className="w-12 pr-2 text-right text-xs font-medium text-muted-foreground sm:w-14 sm:pr-5">
                           <span className="sr-only">Actions</span>
                         </TableHead>
                       )}
@@ -573,10 +662,10 @@ function ManagerClassView({
                           key={student.id}
                           className="border-border-subtle can-hover:hover:bg-secondary/45"
                         >
-                          <TableCell className="max-w-[14rem] pl-4 font-medium whitespace-normal text-foreground [overflow-wrap:anywhere] sm:max-w-none sm:pl-6">
+                          <TableCell className="max-w-[11rem] pl-3.5 font-medium whitespace-normal text-foreground [overflow-wrap:anywhere] sm:max-w-none sm:pl-6">
                             {student.roster_name}
                           </TableCell>
-                          <TableCell className="text-right tabular-nums">
+                          <TableCell className="px-1.5 text-right tabular-nums sm:px-2">
                             {loadedAttendance ? (
                               <span
                                 className={cn(
@@ -589,10 +678,10 @@ function ManagerClassView({
                                 {counts.A}
                               </span>
                             ) : (
-                              <span className="text-muted-foreground">—</span>
+                              <span className="text-muted-foreground">-</span>
                             )}
                           </TableCell>
-                          <TableCell className="text-right tabular-nums">
+                          <TableCell className="px-1.5 text-right tabular-nums sm:px-2">
                             {loadedAttendance ? (
                               <span
                                 className={cn(
@@ -605,10 +694,10 @@ function ManagerClassView({
                                 {counts.L}
                               </span>
                             ) : (
-                              <span className="text-muted-foreground">—</span>
+                              <span className="text-muted-foreground">-</span>
                             )}
                           </TableCell>
-                          <TableCell className="text-center">
+                          <TableCell className="px-1.5 text-center sm:px-2">
                             {student.linked_user_id ? (
                               <Tooltip>
                                 <TooltipTrigger asChild>
@@ -634,7 +723,7 @@ function ManagerClassView({
                                   aria-hidden="true"
                                   className="text-sm text-muted-foreground/60"
                                 >
-                                  —
+                                  -
                                 </span>
                                 <span className="sr-only">Not linked</span>
                               </>
@@ -645,6 +734,7 @@ function ManagerClassView({
                               <Tooltip>
                                 <TooltipTrigger asChild>
                                   <Button
+                                    type="button"
                                     variant="ghost"
                                     size="icon"
                                     aria-label={`Edit ${student.roster_name}`}
@@ -680,7 +770,24 @@ function ManagerClassView({
           />
         </TabsContent>
 
-        <TabsContent value="meetings" className="grid gap-3 pt-1">
+        <TabsContent value="meetings" className="grid min-w-0 gap-3 pt-1">
+          {publishedMeetingCount > 0 && (
+            <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
+              <p className="text-xs font-medium text-muted-foreground tabular-nums">
+                {publishedMeetingCount} published{" "}
+                {publishedMeetingCount === 1 ? "meeting" : "meetings"}
+              </p>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => setReportOpen(true)}
+              >
+                <FileText aria-hidden="true" className="size-4" />
+                <span>Create report</span>
+              </Button>
+            </div>
+          )}
           {attendanceQuery.isPending && !attendanceQuery.data ? (
             <Card>
               <CardContent className="grid gap-3">
@@ -696,6 +803,7 @@ function ManagerClassView({
               </AlertDescription>
               <div>
                 <Button
+                  type="button"
                   variant="outline"
                   size="sm"
                   onClick={() => void attendanceQuery.refetch()}
@@ -705,40 +813,55 @@ function ManagerClassView({
               </div>
             </Alert>
           ) : sortedSessions.length === 0 ? (
-            <section className="beadle-card grid justify-items-start gap-2.5 py-8">
-              <h2 className="text-base font-semibold tracking-tight">
-                No meetings yet
-              </h2>
-              <p className="text-sm text-muted-foreground">
-                Start a meeting to record attendance for today or a previous
-                class day.
-              </p>
-              {!archived && (
-                <Button
-                  className="mt-1"
-                  onClick={() => setTakeSheetOpen(true)}
-                >
-                  <CalendarPlus aria-hidden="true" className="size-4" />
-                  Take attendance
-                </Button>
-              )}
+            <section className="beadle-card flex min-w-0 flex-wrap items-start justify-between gap-3 py-6">
+              <div className="grid min-w-0 flex-1 gap-2">
+                <h2 className="text-base font-semibold tracking-tight">
+                  No meetings yet
+                </h2>
+                <p className="text-sm text-muted-foreground">
+                  Start a meeting to record attendance for today or a previous
+                  class day.
+                </p>
+                {!archived && (
+                  <div>
+                    <Button
+                      type="button"
+                      className="mt-1"
+                      onClick={() => setTakeSheetOpen(true)}
+                    >
+                      <CalendarPlus aria-hidden="true" className="size-4" />
+                      Take attendance
+                    </Button>
+                  </div>
+                )}
+              </div>
+              <img
+                src="/mascot/kiko-empty.png"
+                alt=""
+                width={60}
+                height={60}
+                onError={(event) => {
+                  event.currentTarget.style.display = "none";
+                }}
+                className="size-[3.75rem] shrink-0 rounded-[var(--radius-inner)] object-contain select-none"
+              />
             </section>
           ) : (
-            <ul className="grid gap-2.5" aria-label="Class meetings">
+            <ul className="grid min-w-0 gap-2.5" aria-label="Class meetings">
               {sortedSessions.map((session) => {
                 const counts = attendanceQuery.data
                   ? meetingCounts(attendanceQuery.data, session)
                   : null;
                 const showLate = modalityAllowsLate(session.modality);
                 return (
-                  <li key={session.id}>
+                  <li key={session.id} className="min-w-0">
                     <Link
                       to="/classes/$classId/meetings/$sessionId"
                       params={{ classId: cls.id, sessionId: session.id }}
-                      className="flex min-h-16 items-center justify-between gap-3 rounded-[var(--radius-outer)] bg-surface-raised px-4 py-3.5 shadow-raised transition-[background-color,box-shadow] duration-150 can-hover:hover:bg-surface-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-5"
+                      className="flex min-h-16 min-w-0 items-center justify-between gap-2.5 rounded-[var(--radius-outer)] bg-surface-raised px-3.5 py-3 shadow-raised transition-[background-color,box-shadow] duration-150 can-hover:hover:bg-surface-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:px-5 sm:py-3.5"
                     >
                       <div className="grid min-w-0 gap-1">
-                        <div className="flex flex-wrap items-center gap-2">
+                        <div className="flex min-w-0 flex-wrap items-center gap-2">
                           <span
                             aria-hidden="true"
                             className={cn(
@@ -746,7 +869,7 @@ function ManagerClassView({
                               sessionDotClass[session.state],
                             )}
                           />
-                          <span className="text-sm font-semibold text-foreground tabular-nums sm:text-base">
+                          <span className="min-w-0 text-sm font-semibold text-foreground tabular-nums [overflow-wrap:anywhere] sm:text-base">
                             {formatMeetingDate(session.local_date)}
                           </span>
                           {session.modality && (
@@ -756,21 +879,21 @@ function ManagerClassView({
                           )}
                         </div>
 
-                        <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
+                        <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground tabular-nums">
                           <span>{formatMeetingTime(session.scheduled_time)}</span>
                           <span aria-hidden="true">·</span>
                           <span>{sessionStateLabels[session.state]}</span>
                           {counts && (
                             <>
                               <span aria-hidden="true">·</span>
-                              <span className="text-present font-medium">
+                              <span className="font-medium text-present">
                                 P {counts.P}
                               </span>
-                              <span className="text-absent font-medium">
+                              <span className="font-medium text-absent">
                                 A {counts.A}
                               </span>
                               {showLate && (
-                                <span className="text-late font-medium">
+                                <span className="font-medium text-late">
                                   L {counts.L}
                                 </span>
                               )}
@@ -790,6 +913,10 @@ function ManagerClassView({
             </ul>
           )}
         </TabsContent>
+
+        <TabsContent value="my-attendance" className="grid min-w-0 gap-4 pt-1">
+          <StudentDashboard userId={userId} classId={cls.id} embedded />
+        </TabsContent>
       </Tabs>
 
       <TakeAttendanceSheet
@@ -799,6 +926,16 @@ function ManagerClassView({
         open={takeSheetOpen}
         onOpenChange={setTakeSheetOpen}
       />
+
+      {attendanceQuery.data && reportOpen && (
+        <AttendanceReportDialog
+          open={reportOpen}
+          onOpenChange={setReportOpen}
+          cls={cls}
+          patterns={patterns}
+          attendance={attendanceQuery.data}
+        />
+      )}
 
       {activeEditingStudent && (
         <StudentEditDialog
@@ -843,7 +980,7 @@ function ManagerClassView({
                 void handleArchive();
               }}
             >
-              {archiveAction.busy ? "Archiving…" : "Archive class"}
+              {archiveAction.busy ? "Archiving..." : "Archive class"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

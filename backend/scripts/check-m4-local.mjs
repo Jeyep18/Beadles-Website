@@ -21,6 +21,10 @@ const tables = [
   "attendance_records",
   "attendance_corrections",
   "class_attendance_contacts",
+  "class_schedule_patterns",
+  "beadle_contacts",
+  "privacy_consents",
+  "beadle_applications",
 ];
 function query(sql) {
   return JSON.parse(
@@ -68,10 +72,12 @@ assert.deepEqual(
   evidence.rpc.map((fn) => fn.name),
   [
     "activate_pilot_permission",
+    "class_summaries",
     "current_user_is_eligible",
     "m2_command",
     "m3_command",
     "m3_workspace",
+    "manager_access_open",
   ],
 );
 for (const fn of evidence.rpc) {
@@ -82,6 +88,7 @@ for (const fn of evidence.rpc) {
 }
 const callable = new Set([
   "activate_pilot_permission",
+  "class_summaries",
   "current_user_is_eligible",
   "m2_command",
   "m2_is_manager",
@@ -89,6 +96,9 @@ const callable = new Set([
   "m3_command",
   "m3_own_enrollment",
   "m3_visible_session",
+  "manager_access_open",
+  "manager_access_for_caller",
+  "v3_class_manager_contacts",
 ]);
 for (const fn of evidence.private_functions) {
   assert.equal(fn.anonymous, false);

@@ -246,20 +246,21 @@ export function SchedulePatternsEditor({
   patterns: readonly EditablePattern[];
   onPatternsChange: (patterns: EditablePattern[]) => void;
   showMissingDays: boolean;
-  firstFieldRef?: React.RefObject<HTMLButtonElement | null> | undefined;
+  firstFieldRef?: React.RefObject<HTMLInputElement | null> | undefined;
   footerNote?: string | undefined;
   disabled?: boolean | undefined;
 }) {
   const idPrefix = useId();
   const unitsId = `${idPrefix}-units`;
+  const unitsErrorId = `${idPrefix}-units-err`;
+  const [unitsText, setUnitsText] = useState(() =>
+    Number.isFinite(units) && units > 0 ? String(units) : "",
+  );
 
   const issues = validatePatterns(patterns);
   const summary = scheduleSummary(patterns);
-
-  const unitOptions = [1, 2, 3, 4, 5, 6];
-  if (units > 6 && !unitOptions.includes(units)) {
-    unitOptions.push(units);
-  }
+  const unitsInvalid =
+    !Number.isFinite(units) || units < 0.5 || units > 12;
 
   function toggleWeekday(patternIndex: number, day: Weekday) {
     const next = patterns.map((pattern, idx) => {
@@ -298,34 +299,47 @@ export function SchedulePatternsEditor({
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="grid w-full gap-1.5 sm:w-44">
           <Label htmlFor={unitsId}>Units</Label>
-          <Select
-            value={String(units)}
-            onValueChange={(val) => onUnitsChange(Number(val))}
+          <Input
+            ref={firstFieldRef}
+            id={unitsId}
+            type="number"
+            inputMode="decimal"
+            step="0.5"
+            min="0.5"
+            max="12"
+            placeholder="e.g. 3 or 1.5"
+            value={unitsText}
             disabled={disabled}
-          >
-            <SelectTrigger
-              ref={firstFieldRef}
-              id={unitsId}
-              className="min-h-11 w-full rounded-[var(--radius-inner)] border-input bg-card px-3.5 text-base tabular-nums shadow-2xs"
-            >
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent position="popper">
-              {unitOptions.map((u) => (
-                <SelectItem
-                  key={u}
-                  value={String(u)}
-                  className="min-h-10 tabular-nums"
-                >
-                  {u} {u === 1 ? "unit" : "units"}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+            aria-invalid={showMissingDays && unitsInvalid ? true : undefined}
+            aria-describedby={
+              showMissingDays && unitsInvalid ? unitsErrorId : undefined
+            }
+            onChange={(event) => {
+              const raw = event.target.value;
+              setUnitsText(raw);
+              if (raw.trim() === "") {
+                onUnitsChange(Number.NaN);
+                return;
+              }
+              const parsed = Number(raw);
+              if (Number.isFinite(parsed)) {
+                onUnitsChange(Math.round(parsed * 10) / 10);
+              }
+            }}
+            className="text-base tabular-nums [@media(pointer:fine)]:text-sm"
+          />
+          {showMissingDays && unitsInvalid && (
+            <p id={unitsErrorId} className="text-xs text-destructive">
+              Enter units between 0.5 and 12 (e.g. 1.5 or 3).
+            </p>
+          )}
         </div>
 
         <p className="text-sm font-medium text-muted-foreground tabular-nums">
-          {units} {units === 1 ? "unit" : "units"} · {summary.meetings}{" "}
+          {Number.isFinite(units) && units > 0
+            ? `${units} ${units === 1 ? "unit" : "units"}`
+            : "— units"}{" "}
+          · {summary.meetings}{" "}
           {summary.meetings === 1 ? "meeting" : "meetings"}/week ·{" "}
           {summary.hours} h/week
         </p>
@@ -376,7 +390,7 @@ export function SchedulePatternsEditor({
                 <legend className="text-xs font-medium text-muted-foreground">
                   Weekdays
                 </legend>
-                <div className="flex flex-wrap gap-1.5 pt-0.5">
+                <div className="grid grid-cols-7 gap-1 pt-0.5 sm:gap-1.5">
                   {WEEKDAYS.map((day) => {
                     const checked = pattern.weekdays.includes(day);
                     const isOverlap = overlapDays.has(day);
@@ -384,7 +398,7 @@ export function SchedulePatternsEditor({
                       <label
                         key={day}
                         className={cn(
-                          "relative inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-[var(--radius-inner)] border px-2.5 text-sm font-medium transition-colors select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
+                          "relative inline-flex min-h-10 min-w-0 cursor-pointer items-center justify-center rounded-full border px-0 text-xs font-semibold transition-colors select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring sm:min-h-11 sm:text-sm",
                           disabled && "pointer-events-none opacity-50",
                           checked
                             ? isOverlap
@@ -422,9 +436,11 @@ export function SchedulePatternsEditor({
                 )}
               </fieldset>
 
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="grid gap-1.5">
-                  <Label htmlFor={startId}>Start time</Label>
+              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+                <div className="grid min-w-0 gap-1">
+                  <Label htmlFor={startId} className="text-xs">
+                    Start time
+                  </Label>
                   <Input
                     id={startId}
                     type="time"
@@ -433,13 +449,15 @@ export function SchedulePatternsEditor({
                     onChange={(event) =>
                       updatePatternTime(index, "start_time", event.target.value)
                     }
-                    className="tabular-nums"
+                    className="h-10 px-2.5 text-base tabular-nums sm:h-11 sm:px-3 [@media(pointer:fine)]:text-sm"
                     aria-invalid={hasBadTime}
                     aria-describedby={hasBadTime ? timeErrorId : undefined}
                   />
                 </div>
-                <div className="grid gap-1.5">
-                  <Label htmlFor={endId}>End time</Label>
+                <div className="grid min-w-0 gap-1">
+                  <Label htmlFor={endId} className="text-xs">
+                    End time
+                  </Label>
                   <Input
                     id={endId}
                     type="time"
@@ -448,7 +466,7 @@ export function SchedulePatternsEditor({
                     onChange={(event) =>
                       updatePatternTime(index, "end_time", event.target.value)
                     }
-                    className="tabular-nums"
+                    className="h-10 px-2.5 text-base tabular-nums sm:h-11 sm:px-3 [@media(pointer:fine)]:text-sm"
                     aria-invalid={hasBadTime}
                     aria-describedby={hasBadTime ? timeErrorId : undefined}
                   />
@@ -620,7 +638,8 @@ export function StudentRowsEditor({
     <div className="grid gap-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-xs text-muted-foreground">
-          Surname first. Paste multiple lines into Surname to split into rows.
+          Tip: paste multiple lines into any Surname field to split into rows
+          automatically.
         </p>
         <Badge
           variant={analysis.overLimit ? "destructive" : "secondary"}

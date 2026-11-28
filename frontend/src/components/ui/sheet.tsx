@@ -3,7 +3,7 @@ import { X } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-type SheetSide = "responsive" | "bottom" | "right" | "left";
+type SheetSide = "responsive" | "responsive-dialog" | "bottom" | "right" | "left";
 
 export function Sheet({ ...props }: ComponentProps<typeof DialogPrimitive.Root>) {
   return <DialogPrimitive.Root data-slot="sheet" {...props} />;
@@ -35,7 +35,7 @@ export function SheetOverlay({
     <DialogPrimitive.Overlay
       data-slot="sheet-overlay"
       className={cn(
-        "beadle-overlay fixed inset-0 z-40 bg-black/50 backdrop-blur-[2px]",
+        "beadle-overlay fixed inset-0 z-40 bg-black/55 backdrop-blur-sm",
         className,
       )}
       {...props}
@@ -46,6 +46,8 @@ export function SheetOverlay({
 const sideClasses: Record<SheetSide, string> = {
   responsive:
     "inset-x-0 bottom-0 max-h-[90dvh] w-full rounded-t-[var(--radius-outer)] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:inset-y-0 sm:right-0 sm:bottom-auto sm:left-auto sm:h-dvh sm:max-h-dvh sm:max-w-md sm:rounded-none sm:rounded-l-[var(--radius-outer)] sm:pb-6",
+  "responsive-dialog":
+    "inset-x-0 bottom-0 max-h-[90dvh] w-full rounded-t-[var(--radius-outer)] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[90dvh] sm:w-[min(480px,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--radius-outer)] sm:border sm:border-border-subtle sm:pb-6",
   bottom:
     "inset-x-0 bottom-0 mx-auto max-h-[90dvh] w-full max-w-lg rounded-t-[var(--radius-outer)] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]",
   right:
@@ -76,12 +78,15 @@ export function SheetContent({
         )}
         {...props}
       >
-        {(side === "responsive" || side === "bottom") && (
+        {(side === "responsive" ||
+          side === "responsive-dialog" ||
+          side === "bottom") && (
           <div
             aria-hidden="true"
             className={cn(
               "mx-auto -mt-1 h-1 w-10 shrink-0 rounded-full bg-border",
-              side === "responsive" && "sm:hidden",
+              (side === "responsive" || side === "responsive-dialog") &&
+                "sm:hidden",
             )}
           />
         )}

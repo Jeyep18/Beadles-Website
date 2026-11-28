@@ -65,3 +65,12 @@ Class load adds `patterns`, `summaries` (RPC `class_summaries()`: per readable c
 ## Privacy
 
 Public notice at `/privacy`, version `2026-11-27` (`PRIVACY_NOTICE_VERSION`). Signed-in users accept it once per version before any class screen. Real records require John's separate real-data release decision (`PROJECT_PLAN.md`).
+
+## V4 Beadles++ release extension (`20261128120000_v4_beadles_release.sql`)
+
+- Brand renamed to **Beadles++** in user-facing navigation, titles, metadata, copy, and PDF exports (technical identifiers and URLs preserved).
+- New route `/apply` for verified `@adnu.edu.ph` beadle beta applications (`submit_beadle_application` via `m2_command` with `applicant_name`, optional `referral_source`, `notice_version`). Applicants read only their own `beadle_applications` row.
+- Single-approval model with global closure gate (`private.manager_access_config.approvals_open`, default `false` during faculty review). While closed, `activate_pilot_permission()`, `private.m2_is_manager()`, `private.m2_is_member()` for `main_beadle` rows, `private.class_summaries()`, and manager commands deny manager reads/writes even for previously enabled accounts or active sessions; student memberships in other classes stay accessible.
+- `classes.units` accepts `numeric(3,1)` from `0.5` to `12`; `create_class` supports optional `beadle_name` self-enrollment.
+- `excuse_absence` via `m3_command` sets or clears `attendance_records.excused` on an `A` mark without requiring or storing a new `excuse_reason` (constraint `not excused or mark = 'A'`). Historical `excuse_reason` data stays untouched pending a separate deletion decision.
+- `public.class_summaries()` is `SECURITY INVOKER` wrapping `private.class_summaries()`, and `attendance_drafts` policy `manager_drafts` uses `(select auth.uid())`.

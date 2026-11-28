@@ -1,7 +1,6 @@
 import { useContext, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import {
   Card,
   CardContent,
@@ -44,12 +43,17 @@ function JoinPageBody({
 
   return (
     <section className="mx-auto grid w-full max-w-xl min-w-0 gap-5">
-      <div className="flex items-center gap-2">
-        <Button asChild variant="ghost" size="icon" aria-label="Back to classes">
-          <Link to="/classes">
-            <ArrowLeft className="size-5" aria-hidden="true" />
+      <div className="grid min-w-0 gap-2">
+        <div className="flex min-w-0 items-center">
+          <Link
+            to="/classes"
+            aria-label="Back to classes"
+            className="inline-flex min-h-11 -ml-2 items-center gap-1.5 rounded-full px-2.5 text-sm font-medium text-muted-foreground transition-colors can-hover:hover:bg-secondary can-hover:hover:text-foreground"
+          >
+            <ArrowLeft className="size-4" aria-hidden="true" />
+            <span>Classes</span>
           </Link>
-        </Button>
+        </div>
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           {inviteToken ? "Join via invitation link" : "Join a class"}
         </h1>

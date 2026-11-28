@@ -1,11 +1,11 @@
-import { useContext, useEffect, useId, useRef, useState } from "react";
+import { useContext, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertCircle,
   ArrowLeftRight,
   BookOpen,
-  Check,
-  Copy,
+  CheckCircle2,
+  ChevronRight,
   Info,
   LogOut,
   Monitor,
@@ -16,6 +16,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
   Card,
@@ -448,45 +449,6 @@ export function AccountPage({
   const gateway = useContext(ClassesContext);
   const { data } = useClassesData(userId);
 
-  const accountRefId = useId();
-  const [copyStatus, setCopyStatus] = useState<"idle" | "copied" | "manual">(
-    "idle",
-  );
-  const copyTimerRef = useRef<number | null>(null);
-
-  useEffect(() => {
-    return () => {
-      if (copyTimerRef.current !== null) {
-        window.clearTimeout(copyTimerRef.current);
-      }
-    };
-  }, []);
-
-  async function handleCopyReference() {
-    if (copyTimerRef.current !== null) {
-      window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = null;
-    }
-
-    try {
-      if (!navigator.clipboard?.writeText) {
-        throw new Error("Clipboard unavailable");
-      }
-      await navigator.clipboard.writeText(userId);
-      setCopyStatus("copied");
-      toast.success("Account reference copied.");
-      copyTimerRef.current = window.setTimeout(() => {
-        setCopyStatus("idle");
-        copyTimerRef.current = null;
-      }, 2000);
-    } catch {
-      setCopyStatus("manual");
-      toast.error(
-        "Automatic copy unavailable. Select and copy your account reference.",
-      );
-    }
-  }
-
   function handleSignOut() {
     if (!allowAttendanceNavigation()) return;
     void controller.signOut();
@@ -522,60 +484,27 @@ export function AccountPage({
 
       <Card className="gap-4 py-5">
         <CardHeader className="gap-1">
-          <h2 className="text-base leading-snug font-semibold tracking-tight">
-            University account
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base leading-snug font-semibold tracking-tight">
+              University account
+            </h2>
+            <Badge
+              variant="outline"
+              className="border-present/30 bg-present-surface text-present"
+            >
+              <CheckCircle2 aria-hidden="true" className="size-3" />
+              <span>Verified</span>
+            </Badge>
+          </div>
           <CardDescription>
             Verified @adnu.edu.ph Google account used for class access.
           </CardDescription>
         </CardHeader>
-        <CardContent className="grid gap-4">
+        <CardContent>
           <div className="rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/50 px-3.5 py-2.5">
             <p className="break-all text-sm font-medium text-foreground">
               {email}
             </p>
-          </div>
-
-          <div className="grid gap-1.5">
-            <Label htmlFor={accountRefId} className="text-xs text-muted-foreground">
-              Account reference
-            </Label>
-            <div className="flex items-center gap-2">
-              <Input
-                id={accountRefId}
-                readOnly
-                value={userId}
-                onFocus={(event) => event.currentTarget.select()}
-                className="font-mono text-base tabular-nums [@media(pointer:fine)]:text-xs"
-              />
-              <Button
-                type="button"
-                variant="outline"
-                size="icon"
-                onClick={() => void handleCopyReference()}
-                aria-label={
-                  copyStatus === "copied"
-                    ? "Account reference copied"
-                    : "Copy account reference"
-                }
-                className="shrink-0"
-              >
-                {copyStatus === "copied" ? (
-                  <Check
-                    aria-hidden="true"
-                    className="size-4 text-[var(--present)]"
-                  />
-                ) : (
-                  <Copy aria-hidden="true" className="size-4" />
-                )}
-              </Button>
-            </div>
-            {copyStatus === "manual" && (
-              <p role="status" className="text-xs text-muted-foreground">
-                Automatic copy unavailable. Select and copy the reference field
-                above.
-              </p>
-            )}
           </div>
         </CardContent>
       </Card>
@@ -639,32 +568,63 @@ export function AccountPage({
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <div className="flex flex-wrap gap-2">
-            <Button asChild variant="outline" size="sm">
-              <Link to="/privacy">
-                <Shield aria-hidden="true" className="size-4" />
+          <div className="divide-y divide-border-subtle overflow-hidden rounded-[var(--radius-inner)] border border-border-subtle bg-card">
+            <Link
+              to="/privacy"
+              className="flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors can-hover:hover:bg-secondary/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Shield
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
                 <span>Privacy notice</span>
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <Link to="/guide">
-                <BookOpen aria-hidden="true" className="size-4" />
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground/60"
+              />
+            </Link>
+            <Link
+              to="/guide"
+              className="flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors can-hover:hover:bg-secondary/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <BookOpen
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
                 <span>Feature guide</span>
-              </Link>
-            </Button>
-            <Button asChild variant="outline" size="sm">
-              <Link to="/about">
-                <Info aria-hidden="true" className="size-4" />
-                <span>About Beadle</span>
-              </Link>
-            </Button>
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground/60"
+              />
+            </Link>
+            <Link
+              to="/about"
+              className="flex min-h-11 items-center justify-between gap-3 px-3.5 py-2.5 text-sm font-medium text-foreground transition-colors can-hover:hover:bg-secondary/60 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring"
+            >
+              <span className="inline-flex items-center gap-2.5">
+                <Info
+                  aria-hidden="true"
+                  className="size-4 shrink-0 text-muted-foreground"
+                />
+                <span>About Beadles++</span>
+              </span>
+              <ChevronRight
+                aria-hidden="true"
+                className="size-4 shrink-0 text-muted-foreground/60"
+              />
+            </Link>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
+          <div className="grid grid-cols-2 gap-2 border-t border-border-subtle pt-3 sm:flex sm:items-center sm:justify-end">
             <Button
               type="button"
               variant="outline"
               size="sm"
+              className="w-full sm:w-auto"
               onClick={() => void handleSwitchAccount()}
             >
               <ArrowLeftRight aria-hidden="true" className="size-4" />
@@ -673,10 +633,10 @@ export function AccountPage({
 
             <Button
               type="button"
-              variant="ghost"
+              variant="outline"
               size="sm"
               onClick={handleSignOut}
-              className="text-absent can-hover:hover:bg-absent-surface can-hover:hover:text-absent"
+              className="w-full border-absent/30 text-absent can-hover:hover:bg-absent-surface can-hover:hover:text-absent sm:w-auto"
             >
               <LogOut aria-hidden="true" className="size-4" />
               <span>Sign out</span>

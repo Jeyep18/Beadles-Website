@@ -25,10 +25,15 @@ test("nested route refresh and public navigation", async ({ page }) => {
   await page.goto("/access");
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: "Sign in to Beadle" }),
+    page.getByRole("heading", { name: "Sign in to Beadles++" }),
   ).toBeVisible();
+  await expect(page).toHaveTitle(/Beadles\+\+/);
+  await page.getByRole("link", { name: "Apply", exact: true }).click();
+  await expect(page).toHaveURL(/\/apply$/);
+  await expect(page).toHaveTitle(/Apply for the beadle beta \| Beadles\+\+/);
   await page.getByRole("link", { name: "Privacy", exact: true }).click();
   await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page).toHaveTitle(/Privacy notice \| Beadles\+\+/);
   await expect(
     page.getByRole("heading", { name: "Privacy and data use" }),
   ).toBeVisible();

@@ -1,0 +1,967 @@
+import { useContext, useId, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
+import { Link } from "@tanstack/react-router";
+import {
+  AlertCircle,
+  ArrowLeft,
+  ArrowRight,
+  CheckCircle2,
+  Clock,
+  GraduationCap,
+  LogOut,
+  RefreshCw,
+  Shield,
+  ShieldAlert,
+  ShieldCheck,
+} from "lucide-react";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import {
+  Card,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Separator } from "@/components/ui/separator";
+import { Skeleton } from "@/components/ui/skeleton";
+import { Textarea } from "@/components/ui/textarea";
+import { allowAttendanceNavigation } from "@/features/attendance/navigation";
+import { useAuth, useVerificationPaused } from "@/features/auth/context";
+import { markOnboardingSeen } from "@/features/auth/onboarding";
+import { ClassesContext } from "@/features/classes/context";
+import {
+  ClassCommandError,
+  type BeadleApplication,
+  type BeadleApplicationStatus,
+  type ClassesGateway,
+} from "@/features/classes/gateway";
+import { PRIVACY_NOTICE_VERSION } from "@/features/classes/model";
+import { useClassesData } from "@/features/classes/queries";
+import { useOnline } from "@/lib/use-online";
+import { cn } from "@/lib/utils";
+import { clearApplyIntent, setApplyIntent } from "./apply-intent";
+
+const statusHeading: Record<BeadleApplicationStatus, string> = {
+  pending: "Pending review",
+  approved: "Approved",
+  denied: "Not approved",
+};
+
+function formatManilaTimestamp(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return iso;
+  return `${parsed.toLocaleString("en-PH", {
+    timeZone: "Asia/Manila",
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    hour: "numeric",
+    minute: "2-digit",
+  })} Asia/Manila`;
+}
+
+function MascotWrap({ className }: { className?: string }) {
+  return (
+    <img
+      src="/mascot/kiko-hero.png"
+      alt=""
+      width={120}
+      height={119}
+      onError={(event) => {
+        event.currentTarget.style.display = "none";
+      }}
+      className={cn(
+        "mascot-wrap-float float-right mb-1.5 ml-3.5 size-28 object-contain select-none sm:size-32",
+        className,
+      )}
+    />
+  );
+}
+
+function ApplicationPrivacySummary({ compact = false }: { compact?: boolean }) {
+  return (
+    <div
+      className={cn(
+        "grid min-w-0 gap-2 rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/45 p-3.5 text-sm",
+        compact && "p-3",
+      )}
+    >
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
+          <Shield aria-hidden="true" className="size-4 shrink-0 text-brand-text" />
+          <span>Application privacy notice</span>
+        </span>
+        <Badge variant="outline" className="tabular-nums">
+          Version {PRIVACY_NOTICE_VERSION}
+        </Badge>
+      </div>
+      <p className="leading-relaxed text-muted-foreground">
+        Applying collects your verified @adnu.edu.ph email address, your full
+        name, any optional referral note you share, and your submission
+        timestamp. John Francis Espiritu reviews these records privately to
+        manage Beadles++ beta capacity. Do not enter class lists, student
+        attendance marks, or excuse details here.
+      </p>
+      <div>
+        <Link
+          to="/privacy"
+          className="inline-flex min-h-11 items-center text-xs font-semibold text-brand-text underline"
+        >
+          Read full privacy notice
+        </Link>
+      </div>
+    </div>
+  );
+}
+
+function FacultyReviewBanner() {
+  return (
+    <Alert role="status" className="grid gap-1.5 border-primary/25 bg-brand-tint/35">
+      <AlertTitle className="text-sm font-semibold text-foreground">
+        Live beadle manager approvals are paused for faculty review
+      </AlertTitle>
+      <AlertDescription className="text-sm text-muted-foreground">
+        Live manager access is closed during school and faculty review and will
+        open once confirmed. Student class access remains available.
+      </AlertDescription>
+    </Alert>
+  );
+}
+
+export function ApplyPage() {
+  const { state, controller } = useAuth();
+  const online = useOnline();
+
+  if (state.status === "loading") {
+    return (
+      <section
+        className="mx-auto my-auto grid w-full max-w-xl min-w-0 gap-4 py-4"
+        aria-busy="true"
+      >
+        <Card className="py-5">
+          <CardHeader className="gap-2">
+            <Skeleton className="h-5 w-40" />
+            <Skeleton className="h-8 w-64 max-w-full" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <Skeleton className="h-24 w-full" />
+            <Skeleton className="h-12 w-full" />
+          </CardContent>
+        </Card>
+        <p role="status" className="sr-only">
+          Checking sign-in...
+        </p>
+      </section>
+    );
+  }
+
+  if (state.status === "pending-access") {
+    return (
+      <SignedInApplyView
+        key={state.userId}
+        userId={state.userId}
+        email={state.email}
+        verificationError={state.verificationError}
+      />
+    );
+  }
+
+  const isUnconfigured = state.status === "unconfigured";
+
+  async function handleTryAnotherAccount() {
+    if (!allowAttendanceNavigation()) return;
+    setApplyIntent();
+    await controller.signOut();
+    if (controller.getSnapshot().status === "signed-out") {
+      await controller.signIn();
+    }
+  }
+
+  function handleClearSession() {
+    if (!allowAttendanceNavigation()) return;
+    clearApplyIntent();
+    void controller.signOut();
+  }
+
+  return (
+    <section
+      aria-labelledby="apply-heading"
+      className="mx-auto my-auto grid w-full max-w-xl min-w-0 gap-6 py-2 sm:py-6"
+    >
+      <header className="grid min-w-0 gap-3">
+        <Badge variant="brand">Closed beta</Badge>
+        <h1 id="apply-heading">Apply for the beadle beta</h1>
+        <div className="flow-root min-w-0">
+          <MascotWrap />
+          <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
+            Beadles++ is John Francis Espiritu&apos;s student-built attendance
+            project for @adnu.edu.ph beadles, not an official university system.
+            Sign in with your university Google account to request manager
+            access or check an existing application. Approved testers must
+            use fictional rosters and attendance during testing.
+          </p>
+        </div>
+      </header>
+
+      <Card className="min-w-0 gap-4 py-5">
+        <CardHeader className="gap-1">
+          <CardTitle className="text-lg">
+            Step 1. Verify your @adnu.edu.ph account
+          </CardTitle>
+          <CardDescription>
+            Sign in with Google so approved beadle access attaches to your
+            account.
+          </CardDescription>
+        </CardHeader>
+
+        <CardContent className="grid min-w-0 gap-4">
+          <ApplicationPrivacySummary compact />
+
+          {isUnconfigured && (
+            <Alert>
+              <AlertTitle>Sign-in unavailable</AlertTitle>
+              <AlertDescription>{state.message}</AlertDescription>
+            </Alert>
+          )}
+
+          {state.status === "error" && (
+            <Alert variant="destructive" role="alert">
+              <AlertTitle>Sign-in needs attention</AlertTitle>
+              <AlertDescription className="[overflow-wrap:anywhere]">
+                {state.message}
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {!online && (
+            <Alert variant="warning" role="status">
+              <AlertDescription>
+                You are offline. Reconnect before starting Google sign-in.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          <div className="grid min-w-0 gap-2.5">
+            <Button
+              type="button"
+              size="lg"
+              className="w-full min-w-0 shadow-raised"
+              disabled={!online || isUnconfigured}
+              onClick={() => {
+                setApplyIntent();
+                void controller.signIn();
+              }}
+            >
+              <span className="truncate">
+                Continue with university Google account
+              </span>
+            </Button>
+
+            {state.status === "error" && (
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="min-w-0 flex-1"
+                  disabled={!online || isUnconfigured}
+                  onClick={() => {
+                    void handleTryAnotherAccount();
+                  }}
+                >
+                  Try another account
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className="min-w-0 flex-1"
+                  onClick={handleClearSession}
+                >
+                  Sign out / clear session
+                </Button>
+              </div>
+            )}
+          </div>
+
+          <Separator />
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+            <button
+              type="button"
+              disabled={!online || isUnconfigured}
+              onClick={() => {
+                clearApplyIntent();
+                void controller.signIn();
+              }}
+              className="inline-flex min-h-11 min-w-0 cursor-pointer items-center gap-1.5 text-left font-medium text-brand-text underline disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              <GraduationCap aria-hidden="true" className="size-4 shrink-0" />
+              <span>Student? Sign in without applying</span>
+            </button>
+
+            <Link
+              to="/"
+              onClick={() => clearApplyIntent()}
+              className="inline-flex min-h-11 items-center gap-1.5 text-xs font-medium text-muted-foreground underline can-hover:hover:text-foreground"
+            >
+              <ArrowLeft aria-hidden="true" className="size-3.5 shrink-0" />
+              <span>Back to home</span>
+            </Link>
+          </div>
+        </CardContent>
+      </Card>
+    </section>
+  );
+}
+
+function SignedInApplyView({
+  userId,
+  email,
+  verificationError,
+}: {
+  userId: string;
+  email: string;
+  verificationError: string | undefined;
+}) {
+  const { controller } = useAuth();
+  const gateway = useContext(ClassesContext);
+  const paused = useVerificationPaused();
+  const classesQuery = useClassesData(userId);
+
+  function handleSignOut() {
+    if (!allowAttendanceNavigation()) return;
+    clearApplyIntent();
+    void controller.signOut();
+  }
+
+  function handleStudentContinue() {
+    clearApplyIntent();
+    markOnboardingSeen(userId);
+  }
+
+  if (!gateway || (classesQuery.isError && !classesQuery.data)) {
+    return (
+      <section
+        aria-labelledby="apply-unavailable-heading"
+        className="mx-auto my-auto grid w-full max-w-xl min-w-0 gap-4 py-4"
+      >
+        <Alert variant="destructive" role="alert" className="grid gap-3 p-4 sm:p-5">
+          <div className="flex items-start gap-2.5">
+            <ShieldAlert aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
+            <div className="grid min-w-0 gap-1">
+              <h1
+                id="apply-unavailable-heading"
+                className="text-xl font-semibold tracking-tight"
+              >
+                Application status unavailable
+              </h1>
+              <AlertDescription>
+                Beadles++ could not check your account status right now. Check
+                your connection and try again.
+              </AlertDescription>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {gateway && (
+              <Button
+                type="button"
+                disabled={paused || classesQuery.isFetching}
+                onClick={() => void classesQuery.refetch()}
+              >
+                <RefreshCw aria-hidden="true" className="size-4" />
+                <span>Retry</span>
+              </Button>
+            )}
+            <Button variant="outline" asChild>
+              <Link to="/classes" onClick={handleStudentContinue}>
+                Continue as student
+              </Link>
+            </Button>
+            <Button type="button" variant="ghost" onClick={handleSignOut}>
+              Sign out
+            </Button>
+          </div>
+        </Alert>
+      </section>
+    );
+  }
+
+  if (classesQuery.isPending && !classesQuery.data) {
+    return (
+      <section
+        className="mx-auto my-auto grid w-full max-w-xl min-w-0 gap-4 py-4"
+        aria-busy="true"
+      >
+        <Card className="py-5">
+          <CardHeader className="gap-2">
+            <Skeleton className="h-5 w-36" />
+            <Skeleton className="h-8 w-64 max-w-full" />
+            <Skeleton className="h-4 w-72 max-w-full" />
+          </CardHeader>
+          <CardContent className="grid gap-3">
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-12 w-full" />
+            <Skeleton className="h-24 w-full" />
+          </CardContent>
+        </Card>
+        <p role="status" className="sr-only">
+          Loading beadle application status...
+        </p>
+      </section>
+    );
+  }
+
+  const data = classesQuery.data;
+  if (!data) return null;
+
+  const accessClosed = data.managerAccessOpen === false;
+
+  return (
+    <section
+      aria-labelledby="apply-signedin-heading"
+      className="mx-auto my-auto grid w-full max-w-xl min-w-0 gap-5 py-2 sm:py-6"
+    >
+      <header className="grid min-w-0 gap-2.5">
+        <Badge variant="brand">Closed beta</Badge>
+        <h1 id="apply-signedin-heading">Beadle beta access</h1>
+        <div className="flow-root min-w-0">
+          <MascotWrap className="size-24 sm:size-28" />
+          <p className="text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
+            Signed in as{" "}
+            <span className="font-medium text-foreground">{email}</span>.
+            Submit your name below to request manager access, or check your
+            current review status. Approved testers must use fictional rosters
+            and attendance during testing.
+          </p>
+        </div>
+      </header>
+
+      {verificationError && (
+        <Alert
+          role="alert"
+          variant="destructive"
+          className="flex flex-wrap items-center justify-between gap-3"
+        >
+          <p className="min-w-0 [overflow-wrap:anywhere]">{verificationError}</p>
+          <Button type="button" onClick={() => void controller.refresh(userId)}>
+            Recheck session
+          </Button>
+        </Alert>
+      )}
+
+      {data.canCreate ? (
+        <Card className="min-w-0 gap-4 py-5">
+          <CardHeader className="gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="brand">
+                <ShieldCheck aria-hidden="true" className="size-3.5" />
+                <span>Approved</span>
+              </Badge>
+            </div>
+            <CardTitle className="text-xl">
+              Your beadle access is active
+            </CardTitle>
+            <CardDescription>
+              This university account can create classes, review student join
+              requests, save private attendance drafts, and publish session
+              marks in Beadles++.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap items-center gap-2.5">
+            <Button asChild>
+              <Link to="/classes" onClick={handleStudentContinue}>
+                <span>Go to classes</span>
+                <ArrowRight aria-hidden="true" className="size-4" />
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to="/classes/new" onClick={handleStudentContinue}>
+                Create class
+              </Link>
+            </Button>
+          </CardContent>
+        </Card>
+      ) : data.application ? (
+        <ExistingApplicationCard
+          application={data.application}
+          fallbackEmail={email}
+          accessClosed={accessClosed}
+          onStudentContinue={handleStudentContinue}
+          onSignOut={handleSignOut}
+        />
+      ) : (
+        <ApplicationFormCard
+          gateway={gateway}
+          userId={userId}
+          email={email}
+          accessClosed={accessClosed}
+          onStudentContinue={handleStudentContinue}
+          onSignOut={handleSignOut}
+        />
+      )}
+    </section>
+  );
+}
+
+function ExistingApplicationCard({
+  application,
+  fallbackEmail,
+  accessClosed,
+  onStudentContinue,
+  onSignOut,
+}: {
+  application: BeadleApplication;
+  fallbackEmail: string;
+  accessClosed: boolean;
+  onStudentContinue: () => void;
+  onSignOut: () => void;
+}) {
+  const status = application.status;
+  const badgeVariant =
+    status === "approved"
+      ? "brand"
+      : status === "denied"
+        ? "destructive"
+        : "secondary";
+
+  return (
+    <Card className="min-w-0 gap-4 py-5">
+      <CardHeader className="gap-1.5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <Badge variant={badgeVariant}>
+            {status === "approved" ? (
+              <CheckCircle2 aria-hidden="true" className="size-3.5" />
+            ) : (
+              <Clock aria-hidden="true" className="size-3.5" />
+            )}
+            <span>{statusHeading[status]}</span>
+          </Badge>
+          <span className="text-xs text-muted-foreground tabular-nums">
+            Notice {application.notice_version}
+          </span>
+        </div>
+        <h2 className="text-xl leading-none font-semibold tracking-tight">
+          {statusHeading[status]}
+        </h2>
+        <CardDescription>
+          {status === "pending"
+            ? "Your beadle beta application is on file for private review by John Francis Espiritu."
+            : status === "approved"
+              ? accessClosed
+                ? "Your application was approved. Manager access is currently paused."
+                : "Your application was approved. Manager access is currently unavailable for this account."
+              : "This account was not approved for beadle manager access in the current beta cohort. You can still join classes as a student."}
+        </CardDescription>
+      </CardHeader>
+
+      <CardContent className="grid min-w-0 gap-4">
+        {accessClosed && <FacultyReviewBanner />}
+
+        <dl className="grid gap-3 rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/35 p-3.5 text-sm">
+          <div className="grid min-w-0 gap-0.5">
+            <dt className="text-xs font-medium text-muted-foreground">
+              Verified email
+            </dt>
+            <dd className="font-medium text-foreground [overflow-wrap:anywhere]">
+              {application.applicant_email || fallbackEmail}
+            </dd>
+          </div>
+          <div className="grid min-w-0 gap-0.5">
+            <dt className="text-xs font-medium text-muted-foreground">
+              Submitted name
+            </dt>
+            <dd className="font-medium text-foreground [overflow-wrap:anywhere]">
+              {application.applicant_name}
+            </dd>
+          </div>
+          {application.referral_source && (
+            <div className="grid min-w-0 gap-0.5">
+              <dt className="text-xs font-medium text-muted-foreground">
+                How you heard about Beadles++
+              </dt>
+              <dd className="text-foreground [overflow-wrap:anywhere]">
+                {application.referral_source}
+              </dd>
+            </div>
+          )}
+          <div className="grid min-w-0 gap-0.5">
+            <dt className="text-xs font-medium text-muted-foreground">
+              Submitted
+            </dt>
+            <dd className="text-foreground tabular-nums">
+              {formatManilaTimestamp(application.submitted_at)}
+            </dd>
+          </div>
+          {application.reviewed_at && (
+            <div className="grid min-w-0 gap-0.5">
+              <dt className="text-xs font-medium text-muted-foreground">
+                Reviewed
+              </dt>
+              <dd className="text-foreground tabular-nums">
+                {formatManilaTimestamp(application.reviewed_at)}
+              </dd>
+            </div>
+          )}
+        </dl>
+
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+          <Button asChild>
+            <Link to="/classes" onClick={onStudentContinue}>
+              Continue as student
+            </Link>
+          </Button>
+          <Button type="button" variant="ghost" onClick={onSignOut}>
+            <LogOut aria-hidden="true" className="size-4" />
+            <span>Sign out</span>
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ApplicationFormCard({
+  gateway,
+  userId,
+  email,
+  accessClosed,
+  onStudentContinue,
+  onSignOut,
+}: {
+  gateway: ClassesGateway;
+  userId: string;
+  email: string;
+  accessClosed: boolean;
+  onStudentContinue: () => void;
+  onSignOut: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const online = useOnline();
+  const paused = useVerificationPaused();
+  const canSubmitNetwork = online && !paused;
+
+  const emailId = useId();
+  const nameId = useId();
+  const nameErrorId = useId();
+  const referralId = useId();
+  const referralErrorId = useId();
+  const noticeErrorId = useId();
+
+  const nameInputRef = useRef<HTMLInputElement>(null);
+  const referralInputRef = useRef<HTMLTextAreaElement>(null);
+  const noticeCheckboxRef = useRef<HTMLInputElement>(null);
+  const attemptRef = useRef<{ signature: string; operationId: string } | null>(
+    null,
+  );
+  const submittingRef = useRef(false);
+
+  const [applicantName, setApplicantName] = useState("");
+  const [referralSource, setReferralSource] = useState("");
+  const [acknowledged, setAcknowledged] = useState(false);
+
+  const [nameTouched, setNameTouched] = useState(false);
+  const [submitAttempted, setSubmitAttempted] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [submitError, setSubmitError] = useState("");
+  const [uncertainFailure, setUncertainFailure] = useState(false);
+
+  const trimmedName = applicantName.trim();
+  const trimmedReferral = referralSource.trim();
+
+  const nameError =
+    (nameTouched || submitAttempted) && trimmedName.length === 0
+      ? "Enter your full name (1 to 120 characters)."
+      : trimmedName.length > 120
+        ? "Keep your name to 120 characters or fewer."
+        : "";
+
+  const referralError =
+    trimmedReferral.length > 200
+      ? "Keep your note to 200 characters or fewer."
+      : "";
+
+  const noticeError =
+    submitAttempted && !acknowledged
+      ? "Acknowledge the application privacy notice before submitting."
+      : "";
+
+  async function submitApplication() {
+    if (submittingRef.current || !canSubmitNetwork) return;
+    setSubmitAttempted(true);
+
+    if (trimmedName.length === 0 || trimmedName.length > 120) {
+      nameInputRef.current?.focus();
+      return;
+    }
+    if (trimmedReferral.length > 200) {
+      referralInputRef.current?.focus();
+      return;
+    }
+    if (!acknowledged) {
+      noticeCheckboxRef.current?.focus();
+      return;
+    }
+
+    const input = {
+      applicant_name: trimmedName,
+      referral_source: trimmedReferral.length > 0 ? trimmedReferral : null,
+      notice_version: PRIVACY_NOTICE_VERSION,
+    };
+    const signature = JSON.stringify(input);
+    if (attemptRef.current?.signature !== signature) {
+      attemptRef.current = {
+        signature,
+        operationId: crypto.randomUUID(),
+      };
+    }
+
+    submittingRef.current = true;
+    setBusy(true);
+    setSubmitError("");
+    setUncertainFailure(false);
+
+    try {
+      await gateway.command(
+        "submit_beadle_application",
+        input,
+        attemptRef.current.operationId,
+      );
+      attemptRef.current = null;
+      clearApplyIntent();
+      await queryClient.invalidateQueries({ queryKey: ["classes", userId] });
+    } catch (error) {
+      if (error instanceof ClassCommandError) {
+        attemptRef.current = null;
+        setSubmitError(error.message);
+        if (
+          error.message.includes("already have a beadle beta application") ||
+          error.message.includes("already has approved beadle access")
+        ) {
+          void queryClient.invalidateQueries({ queryKey: ["classes", userId] });
+        }
+      } else {
+        setUncertainFailure(true);
+        setSubmitError(
+          "Your application response was not confirmed. Retry the same submission to avoid losing or duplicating your request.",
+        );
+      }
+    } finally {
+      submittingRef.current = false;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <Card className="min-w-0 gap-4 py-5">
+      <CardHeader className="gap-1.5">
+        <CardTitle className="text-xl">Submit your beta application</CardTitle>
+        <CardDescription>
+          Tell John who is requesting beadle access for an @adnu.edu.ph class.
+          Students joining an existing class do not need this form.
+        </CardDescription>
+      </CardHeader>
+
+      <CardContent className="grid min-w-0 gap-4">
+        {accessClosed && <FacultyReviewBanner />}
+
+        <form
+          className="grid min-w-0 gap-4"
+          noValidate
+          onSubmit={(event) => {
+            event.preventDefault();
+            void submitApplication();
+          }}
+        >
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor={emailId}>Verified university email</Label>
+            <Input
+              id={emailId}
+              type="email"
+              value={email}
+              readOnly
+              className="bg-secondary/50 text-muted-foreground"
+            />
+          </div>
+
+          <div className="grid min-w-0 gap-1.5">
+            <Label htmlFor={nameId}>Applicant full name</Label>
+            <Input
+              ref={nameInputRef}
+              id={nameId}
+              name="applicant_name"
+              type="text"
+              autoComplete="name"
+              maxLength={120}
+              disabled={busy}
+              placeholder="e.g. Juan dela Cruz"
+              value={applicantName}
+              aria-invalid={Boolean(nameError)}
+              aria-describedby={nameError ? nameErrorId : undefined}
+              onBlur={() => setNameTouched(true)}
+              onChange={(event) => {
+                setApplicantName(event.target.value);
+                if (submitError) setSubmitError("");
+              }}
+            />
+            {nameError && (
+              <p
+                id={nameErrorId}
+                role="alert"
+                className="flex items-center gap-1.5 text-xs font-medium text-absent"
+              >
+                <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>{nameError}</span>
+              </p>
+            )}
+          </div>
+
+          <div className="grid min-w-0 gap-1.5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <Label htmlFor={referralId}>
+                How did you hear about Beadles++?{" "}
+                <span className="font-normal text-muted-foreground">
+                  (optional)
+                </span>
+              </Label>
+              <span className="text-xs text-muted-foreground tabular-nums">
+                {referralSource.length}/200
+              </span>
+            </div>
+            <Textarea
+              ref={referralInputRef}
+              id={referralId}
+              name="referral_source"
+              rows={2}
+              maxLength={200}
+              disabled={busy}
+              placeholder="e.g. Classmate in CSMC 101 or department group chat"
+              value={referralSource}
+              aria-invalid={Boolean(referralError)}
+              aria-describedby={referralError ? referralErrorId : undefined}
+              onKeyDown={(event) => {
+                if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+                  event.preventDefault();
+                  event.currentTarget.form?.requestSubmit();
+                }
+              }}
+              onChange={(event) => {
+                setReferralSource(event.target.value);
+                if (submitError) setSubmitError("");
+              }}
+            />
+            {referralError && (
+              <p
+                id={referralErrorId}
+                role="alert"
+                className="flex items-center gap-1.5 text-xs font-medium text-absent"
+              >
+                <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>{referralError}</span>
+              </p>
+            )}
+          </div>
+
+          <ApplicationPrivacySummary />
+
+          <div className="grid min-w-0 gap-1.5">
+            <label className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded-[var(--radius-inner)] border border-border bg-card p-3.5 text-sm leading-snug select-none has-[:checked]:border-primary has-[:checked]:bg-brand-tint/40">
+              <input
+                ref={noticeCheckboxRef}
+                type="checkbox"
+                className="mt-0.5 size-5 shrink-0 accent-primary"
+                disabled={busy}
+                checked={acknowledged}
+                aria-invalid={Boolean(noticeError)}
+                aria-describedby={noticeError ? noticeErrorId : undefined}
+                onChange={(event) => {
+                  setAcknowledged(event.target.checked);
+                  if (submitError) setSubmitError("");
+                }}
+              />
+              <span className="min-w-0 font-medium text-foreground">
+                I read the application privacy notice above and agree to submit
+                my verified @adnu.edu.ph email and name for beadle beta review.
+              </span>
+            </label>
+            {noticeError && (
+              <p
+                id={noticeErrorId}
+                role="alert"
+                className="flex items-center gap-1.5 text-xs font-medium text-absent"
+              >
+                <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
+                <span>{noticeError}</span>
+              </p>
+            )}
+          </div>
+
+          {!canSubmitNetwork && (
+            <Alert variant="warning" role="status">
+              <AlertDescription>
+                Offline or session check paused. Reconnect before submitting
+                your application.
+              </AlertDescription>
+            </Alert>
+          )}
+
+          {submitError && (
+            <Alert variant="destructive" role="alert" className="grid gap-2.5">
+              <AlertDescription className="[overflow-wrap:anywhere]">
+                {submitError}
+              </AlertDescription>
+              {uncertainFailure && (
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={!canSubmitNetwork || busy}
+                    onClick={() => void submitApplication()}
+                  >
+                    <RefreshCw aria-hidden="true" className="size-3.5" />
+                    <span>Retry same operation</span>
+                  </Button>
+                </div>
+              )}
+            </Alert>
+          )}
+
+          <div className="grid gap-3 pt-1">
+            <div className="flex justify-end">
+              <Button
+                type="submit"
+                size="lg"
+                disabled={busy || !canSubmitNetwork}
+                className="w-full sm:w-auto sm:min-w-48"
+              >
+                {busy ? "Submitting..." : "Submit beta application"}
+              </Button>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
+              <Button variant="outline" size="sm" asChild>
+                <Link to="/classes" onClick={onStudentContinue}>
+                  Continue as student
+                </Link>
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                className="text-muted-foreground can-hover:hover:text-foreground"
+                onClick={onSignOut}
+              >
+                <LogOut aria-hidden="true" className="size-4" />
+                <span>Sign out</span>
+              </Button>
+            </div>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  );
+}

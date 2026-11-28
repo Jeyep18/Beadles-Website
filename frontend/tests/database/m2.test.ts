@@ -66,7 +66,7 @@ beforeAll(async () => {
   `);
   for (const file of (await readdir("../backend/supabase/migrations"))
     // Exercise the capacity migration on the V1 path recorded in staging.
-    .filter((f) => f.endsWith(".sql") && !f.endsWith("_v2_class_lifecycle.sql"))
+    .filter((f) => f.endsWith(".sql") && !f.endsWith("_v2_class_lifecycle.sql") && !f.endsWith("_beta_review_and_progress.sql"))
     .sort()) {
     await db.exec(await readFile(`../backend/supabase/migrations/${file}`, "utf8"));
   }

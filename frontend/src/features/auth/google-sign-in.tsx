@@ -7,10 +7,12 @@ export function GoogleSignIn({
   label = "Sign in with Google",
   loadingLabel = "Checking sign-in...",
   className,
+  beforeSignIn,
 }: {
   label?: string | undefined;
   loadingLabel?: string | undefined;
   className?: string | undefined;
+  beforeSignIn?: () => void;
 }) {
   const { state, controller } = useAuth();
   const online = useOnline();
@@ -22,7 +24,7 @@ export function GoogleSignIn({
       className={cn("w-full shadow-raised", className)}
       disabled={!online || isLoading || state.status === "unconfigured"}
       onClick={() => {
-        void controller.signIn();
+        void controller.signIn(beforeSignIn);
       }}
     >
       <span

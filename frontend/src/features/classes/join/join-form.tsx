@@ -225,15 +225,12 @@ export function JoinClassForm({
         </div>
       </div>
 
-      <div className="flex flex-wrap items-center gap-3 pt-1">
-        <Button type="submit" disabled={command.busy} className="min-w-36">
-          {command.busy ? "Sending…" : "Request to join"}
-        </Button>
-
+      <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
         {mode === "token" && onClearInvite && (
           <Button
             type="button"
             variant="ghost"
+            className="mr-auto"
             disabled={command.busy}
             onClick={() => {
               clearInviteIntent();
@@ -243,6 +240,10 @@ export function JoinClassForm({
             Use a class code instead
           </Button>
         )}
+
+        <Button type="submit" disabled={command.busy} className="min-w-36">
+          {command.busy ? "Sending…" : "Request to join"}
+        </Button>
       </div>
 
       <div aria-live="polite">

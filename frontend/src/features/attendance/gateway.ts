@@ -7,6 +7,7 @@ export type Action =
   | "publish"
   | "reconcile_draft"
   | "correct"
+  | "excuse_absence"
   | "cancel"
   | "set_contact"
   | "set_eligibility";

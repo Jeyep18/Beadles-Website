@@ -1,9 +1,16 @@
 import { test, expect } from "@playwright/test";
 for (const path of [
   "/",
+  "/apply",
   "/access",
   "/access/classes",
   "/access/account",
+  "/classes",
+  "/classes/example/meetings/example",
+  "/privacy",
+  "/feedback",
+  "/guide",
+  "/about",
   "/auth/callback?code=SYNTHETIC_ONLY",
   "/help",
 ]) {
@@ -15,6 +22,14 @@ for (const path of [
     expect(r.headers()["referrer-policy"]).toBe("no-referrer");
   });
 }
+test("a direct beta review link serves a private, generic shell", async ({ request }) => {
+  const response = await request.get("/beta-review/00000000-0000-4000-8000-000000000012", { maxRedirects: 0 });
+  expect(response.status()).toBe(200);
+  expect(response.headers()["cache-control"]).toBe("no-store");
+  expect(response.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+  expect(response.headers()["referrer-policy"]).toBe("no-referrer");
+  expect(await response.text()).toContain('<div id="root">');
+});
 for (const path of ["/assets/missing.js", "/unknown/nested/route"]) {
   test(`missing path is 404: ${path}`, async ({ request }) => {
     const r = await request.get(path, { maxRedirects: 0 });
@@ -39,8 +54,32 @@ test("nested access refresh remains public without configuration", async ({
   await page.reload();
   expect(new URL(page.url()).pathname).toBe("/access");
   await expect(
-    page.getByRole("heading", { name: "Sign in to Beadle" }),
+    page.getByRole("heading", { name: "Sign in to Beadles++" }),
   ).toBeVisible();
+});
+
+test("favicon, mascot, and OG preview assets load and static JS avoids no-cache", async ({
+  request,
+}) => {
+  for (const asset of [
+    "/favicon.ico",
+    "/favicon-32.png",
+    "/og-preview.png",
+    "/mascot/kiko-hero.png",
+  ]) {
+    const r = await request.get(asset, { maxRedirects: 0 });
+    expect(r.status()).toBe(200);
+  }
+  const html = await (await request.get("/")).text();
+  expect(html).toContain('property="og:image"');
+  expect(html).toContain('name="description"');
+  const scriptMatch = html.match(/src="(\/assets\/[^"]+\.js)"/);
+  expect(scriptMatch?.[1]).toBeTruthy();
+  const jsRes = await request.get(scriptMatch![1]!, { maxRedirects: 0 });
+  expect(jsRes.status()).toBe(200);
+  const cc = jsRes.headers()["cache-control"] ?? "";
+  expect(cc).toContain("immutable");
+  expect(cc).not.toContain("no-cache");
 });
 
 test("the privacy link opens the public notice and survives a reload", async ({
@@ -48,7 +87,7 @@ test("the privacy link opens the public notice and survives a reload", async ({
 }) => {
   await page.goto("/");
   await page.getByRole("link", { name: "Privacy", exact: true }).click();
-  await expect(page).toHaveURL(/\/help#privacy$/);
+  await expect(page).toHaveURL(/\/privacy$/);
   const notice = page.getByRole("region", { name: "Privacy and data use" });
   await expect(notice).toBeVisible();
   await page.reload();

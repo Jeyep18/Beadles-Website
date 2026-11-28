@@ -23,6 +23,8 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
 import {
   Collapsible,
   CollapsibleContent,
@@ -106,6 +108,8 @@ function CreateClassBody({
   const [rows, setRows] = useState<EditableStudentRow[]>(() => [
     makeStudentRow(),
   ]);
+  const [beadleSurname, setBeadleSurname] = useState("");
+  const [beadleGivenName, setBeadleGivenName] = useState("");
   const [verified, setVerified] = useState(false);
 
   const [attemptedStep1, setAttemptedStep1] = useState(false);
@@ -117,17 +121,21 @@ function CreateClassBody({
 
   const submittedRef = useRef(false);
   const step1Ref = useRef<HTMLInputElement>(null);
-  const step2Ref = useRef<HTMLButtonElement>(null);
+  const step2Ref = useRef<HTMLInputElement>(null);
   const step3Ref = useRef<HTMLInputElement>(null);
   const step4Ref = useRef<HTMLButtonElement>(null);
   const verifyCheckboxId = useId();
   const verifyErrorId = useId();
+  const beadleSurnameId = useId();
+  const beadleGivenId = useId();
 
   const isDirty =
     details.title.trim().length > 0 ||
     details.code.trim().length > 0 ||
     details.section.trim().length > 0 ||
     patterns.some((p) => p.weekdays.length > 0) ||
+    beadleSurname.trim().length > 0 ||
+    beadleGivenName.trim().length > 0 ||
     rows.some((r) => !isRowEmpty(r)) ||
     verified;
 
@@ -258,7 +266,13 @@ function CreateClassBody({
 
   function goNextFromStep2() {
     setAttemptedStep2(true);
-    if (patterns.length === 0 || patternIssues.length > 0) {
+    if (
+      !Number.isFinite(units) ||
+      units < 0.5 ||
+      units > 12 ||
+      patterns.length === 0 ||
+      patternIssues.length > 0
+    ) {
       return;
     }
     setStep(3);
@@ -324,6 +338,13 @@ function CreateClassBody({
     }
 
     const composedNames = rosterAnalysis.validRows.map(composeRosterName);
+    const composedBeadleName =
+      beadleSurname.trim().length > 0
+        ? composeRosterName({
+            surname: beadleSurname,
+            given_name: beadleGivenName,
+          })
+        : undefined;
     const cleanPatterns = patterns.map(
       ({ weekdays, start_time, end_time }) => ({
         weekdays,
@@ -344,6 +365,7 @@ function CreateClassBody({
         patterns: cleanPatterns,
         names: composedNames,
         verified: true,
+        ...(composedBeadleName ? { beadle_name: composedBeadleName } : {}),
       },
       (result) => {
         if (result.id) {
@@ -363,7 +385,7 @@ function CreateClassBody({
       : undefined;
 
   return (
-    <section className="mx-auto grid w-full max-w-2xl min-w-0 gap-5">
+    <section className="mx-auto grid w-full max-w-2xl min-w-0 gap-5 lg:max-w-3xl">
       <div className="flex items-center gap-2">
         <Button
           type="button"
@@ -435,13 +457,85 @@ function CreateClassBody({
             )}
 
             {step === 3 && (
-              <StudentRowsEditor
-                rows={rows}
-                onRowsChange={setRows}
-                analysis={rosterAnalysis}
-                showErrors={attemptedStep3}
-                firstFieldRef={step3Ref}
-              />
+              <div className="grid gap-6">
+                <section
+                  aria-labelledby="wizard-beadle-name-heading"
+                  className="grid gap-3.5 rounded-[var(--radius-inner)] border border-primary/25 bg-brand-tint/15 p-4 sm:p-5"
+                >
+                  <div className="grid gap-1">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h3
+                        id="wizard-beadle-name-heading"
+                        className="text-sm font-semibold text-foreground"
+                      >
+                        1. Your own name (optional)
+                      </h3>
+                      <Badge variant="brand">Optional · Linked to you</Badge>
+                    </div>
+                    <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                      Only fill this in if you are also enrolled as a student in
+                      this class. It adds your row automatically and links your
+                      account so you can track your own attendance.
+                    </p>
+                  </div>
+
+                  <div className="grid gap-3 sm:grid-cols-2">
+                    <div className="grid gap-1.5">
+                      <Label htmlFor={beadleSurnameId} className="text-xs">
+                        Your surname
+                      </Label>
+                      <Input
+                        id={beadleSurnameId}
+                        type="text"
+                        placeholder="e.g. Santos"
+                        maxLength={60}
+                        value={beadleSurname}
+                        onChange={(e) => setBeadleSurname(e.target.value)}
+                      />
+                    </div>
+                    <div className="grid gap-1.5">
+                      <Label htmlFor={beadleGivenId} className="text-xs">
+                        Your given name
+                      </Label>
+                      <Input
+                        id={beadleGivenId}
+                        type="text"
+                        placeholder="e.g. Laya"
+                        maxLength={60}
+                        value={beadleGivenName}
+                        onChange={(e) => setBeadleGivenName(e.target.value)}
+                      />
+                    </div>
+                  </div>
+                </section>
+
+                <section
+                  aria-labelledby="wizard-students-list-heading"
+                  className="grid gap-4 border-t border-border-subtle pt-5"
+                >
+                  <div className="grid gap-1">
+                    <h3
+                      id="wizard-students-list-heading"
+                      className="text-sm font-semibold text-foreground"
+                    >
+                      2. Students on the class list
+                    </h3>
+                    <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                      Add the rest of your classmates from the official roster
+                      (surname first). You do not need to repeat your own name
+                      below if you entered it above.
+                    </p>
+                  </div>
+
+                  <StudentRowsEditor
+                    rows={rows}
+                    onRowsChange={setRows}
+                    analysis={rosterAnalysis}
+                    showErrors={attemptedStep3}
+                    firstFieldRef={step3Ref}
+                  />
+                </section>
+              </div>
             )}
 
             {step === 4 && (
@@ -517,6 +611,17 @@ function CreateClassBody({
                             ? "student"
                             : "students"}
                         </p>
+                        {beadleSurname.trim().length > 0 && (
+                          <p className="text-xs text-muted-foreground">
+                            Plus you (linked automatically):{" "}
+                            <span className="font-medium text-foreground">
+                              {composeRosterName({
+                                surname: beadleSurname,
+                                given_name: beadleGivenName,
+                              })}
+                            </span>
+                          </p>
+                        )}
                       </div>
                       <Button
                         type="button"
