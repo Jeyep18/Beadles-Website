@@ -1,7 +1,7 @@
 {
-  "checkedAt": "2026-11-28T03:13:47.406Z",
+  "checkedAt": "2026-11-28T07:50:59.377Z",
   "result": "PASS",
-  "totalDecodedJsBytes": 1161167,
+  "totalDecodedJsBytes": 1191942,
   "jsAssetCount": 1,
   "assets": [
     {
@@ -33,12 +33,12 @@
       "bytes": 8004
     },
     {
-      "path": "dist\\assets\\index-BABH1dRn.css",
-      "bytes": 103665
+      "path": "dist\\assets\\index-CsSM-iqb.css",
+      "bytes": 112843
     },
     {
-      "path": "dist\\assets\\index-D7cq18zD.js",
-      "bytes": 1161167
+      "path": "dist\\assets\\index-CV8kTkGu.js",
+      "bytes": 1191942
     },
     {
       "path": "dist\\favicon-32.png",
@@ -74,11 +74,11 @@
     },
     {
       "path": "dist\\_headers",
-      "bytes": 496
+      "bytes": 593
     },
     {
       "path": "dist\\_redirects",
-      "bytes": 204
+      "bytes": 241
     }
   ],
   "checks": [
