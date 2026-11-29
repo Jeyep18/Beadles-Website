@@ -12,6 +12,7 @@ import { AboutPage, GuidePage, PrivacyPage } from "./info-pages";
 import { ApplyPage } from "@/features/apply/apply-page";
 import { BetaReviewPage } from "@/features/beta/review-page";
 import { FeedbackPage } from "@/features/feedback/feedback-page";
+import { WorkspaceTourNotice } from "./workspace-tour-notice";
 import { ClassesHomePage } from "@/features/classes/home/classes-home";
 import { CreateClassPage } from "@/features/classes/wizard/create-class-page";
 import { JoinPage } from "@/features/classes/join/join-page";
@@ -69,7 +70,7 @@ const classes = createRoute({
   getParentRoute: () => root,
   path: "/classes",
   component: () => (
-    <RequireAuth>{(auth) => <ClassesHomePage userId={auth.userId} />}</RequireAuth>
+    <RequireAuth>{(auth) => <><WorkspaceTourNotice key={auth.userId} userId={auth.userId} /><ClassesHomePage userId={auth.userId} /></>}</RequireAuth>
   ),
 });
 const createClass = createRoute({

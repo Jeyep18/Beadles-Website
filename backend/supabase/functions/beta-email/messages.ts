@@ -19,6 +19,7 @@ export interface FeedbackEmailJob {
   recipient: string;
   senderEmail: string;
   category: FeedbackCategory;
+  rating?: number | null;
   contextNote: string | null;
   message: string;
   submittedAt: string;
@@ -102,8 +103,16 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
     const submitted = formatManilaTimestamp(job.submittedAt);
     const url = new URL("/", config.origin).href;
     const action = "Open Beadles++";
+    const ratingLine =
+      typeof job.rating === "number" &&
+      Number.isInteger(job.rating) &&
+      job.rating >= 1 &&
+      job.rating <= 5
+        ? `Rating: ${job.rating} / 5 (${"★".repeat(job.rating)}${"☆".repeat(5 - job.rating)})`
+        : null;
     const metaLines = [
       `Category: ${categoryLabel}`,
+      ...(ratingLine ? [ratingLine] : []),
       `From: ${job.senderEmail}`,
       `Submitted: ${submitted}`,
       ...(job.contextNote ? [`Device or page: ${job.contextNote}`] : []),

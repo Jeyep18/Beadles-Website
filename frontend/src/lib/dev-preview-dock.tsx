@@ -47,7 +47,7 @@ export function DevPreviewDock({ role }: { role: PreviewRole | null }) {
   return (
     <details
       aria-label="Local preview switcher"
-      className="fixed bottom-20 left-3 z-50 max-w-[calc(100vw-1.5rem)] rounded-[var(--radius-outer)] border border-border bg-card/95 p-2 text-xs shadow-modal backdrop-blur-md sm:bottom-3"
+      className="[body:has(.roll-tour)_&]:hidden fixed bottom-20 left-3 z-50 max-w-[calc(100vw-1.5rem)] rounded-[var(--radius-outer)] border border-border bg-card/95 p-2 text-xs shadow-modal backdrop-blur-md sm:bottom-3"
     >
       <summary className="flex cursor-pointer list-none items-center gap-2 px-1.5 py-0.5 font-semibold text-foreground select-none">
         <span className="inline-block size-2 rounded-full bg-brand-text" />

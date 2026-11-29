@@ -152,6 +152,7 @@ test("signed-in student opens Send feedback from the profile menu and retries af
   await expect(page.getByLabel("Verified university email")).toHaveValue("ordinary@adnu.edu.ph");
 
   await page.getByText("Bug report").click();
+  await page.getByRole("radio", { name: /^4 stars/ }).click();
   await page.getByLabel(/Device, browser, or page/).fill("Chrome on Android, Classes page");
   await page.getByLabel("Feedback", { exact: true }).fill("Publishing a practice meeting was smooth, though the button spacing is tight.");
   await page.getByRole("button", { name: "Send feedback" }).click();
@@ -163,6 +164,7 @@ test("signed-in student opens Send feedback from the profile menu and retries af
   expect(submitted[0]!.operation_id).toBe(submitted[1]!.operation_id);
   expect(submitted[0]).toMatchObject({
     category: "bug",
+    rating: 4,
     context_note: "Chrome on Android, Classes page",
   });
 });

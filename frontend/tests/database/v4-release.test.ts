@@ -779,11 +779,17 @@ describe("V4 Beadles++ release database contracts", () => {
     await expect(asUser(db, 13, "select public.submit_beta_feedback($1::jsonb)", [JSON.stringify({
       operation_id: op(), category: "bug", message: "Too short", notice_version: "synthetic-email-v1",
     })])).rejects.toThrow("Enter between 10 and 2,000 characters of feedback.");
+    for (const badRating of [0, 6, 3.5, "5"]) {
+      await expect(asUser(db, 13, "select public.submit_beta_feedback($1::jsonb)", [JSON.stringify({
+        operation_id: op(), category: "general", rating: badRating, message: "Valid message length with invalid star rating.", notice_version: "synthetic-email-v1",
+      })])).rejects.toThrow("Choose a rating from 1 to 5 stars.");
+    }
 
     const feedbackOp = op();
     const feedbackPayload = {
       operation_id: feedbackOp,
       category: "bug",
+      rating: 5,
       context_note: "Mobile Chrome, Classes page",
       message: "The feedback button should reach John's inbox cleanly.",
       notice_version: "synthetic-email-v1",
@@ -805,7 +811,7 @@ describe("V4 Beadles++ release database contracts", () => {
     // Daily rate limit caps each user at 5 feedback messages per 24 hours.
     for (let i = 2; i <= 5; i++) {
       await asUser(db, 13, "select public.submit_beta_feedback($1::jsonb)", [JSON.stringify({
-        operation_id: op(), category: "suggestion", message: `Feedback message number ${i} for rate limit test.`, notice_version: "synthetic-email-v1",
+        operation_id: op(), category: "suggestion", rating: i === 2 ? 4 : null, message: `Feedback message number ${i} for rate limit test.`, notice_version: "synthetic-email-v1",
       })]);
     }
     await expect(asUser(db, 13, "select public.submit_beta_feedback($1::jsonb)", [JSON.stringify({
@@ -827,6 +833,7 @@ describe("V4 Beadles++ release database contracts", () => {
       recipient: "synthetic-v4-8@adnu.edu.ph",
       senderEmail: "synthetic-v4-13@adnu.edu.ph",
       category: "bug",
+      rating: 5,
       contextNote: "Mobile Chrome, Classes page",
       message: "The feedback button should reach John's inbox cleanly.",
     });
@@ -928,7 +935,7 @@ describe("V4 Beadles++ release database contracts", () => {
     await expect(asUser(db, 8, "select * from private.beta_email_queue")).rejects.toThrow();
 
     // Approval totals include application-backed enabled approvals and omit legacy, excluded, and revoked accounts.
-    const snapshot = "select approved_testers,practice_sessions_published,improvements_shipped,updated_at from public.beta_progress_snapshot";
+    const snapshot = "select approved_testers,practice_sessions_published,improvements_shipped,feedback_rating_avg,feedback_rating_count,updated_at from public.beta_progress_snapshot";
     const readSnapshot = () => asUser(db, null, snapshot, [], "anon");
     expect(await readSnapshot()).toEqual([]);
     await db.query(`
@@ -937,8 +944,9 @@ describe("V4 Beadles++ release database contracts", () => {
     `, [paused.id]);
     await db.exec("select private.refresh_beta_progress()");
     expect(await readSnapshot()).toEqual([{
-      approved_testers: 2, practice_sessions_published: 6, improvements_shipped: 2, updated_at: expect.any(Date),
-    }]); // Previously approved user 4 and ready user 11.
+      approved_testers: 2, practice_sessions_published: 6, improvements_shipped: 2,
+      feedback_rating_avg: "4.5", feedback_rating_count: 2, updated_at: expect.any(Date),
+    }]); // Previously approved user 4 and ready user 11; 5 + 4 ratings average 4.5.
     await db.query("update public.pilot_beadles set enabled=false where user_id=$1", [uid(11)]);
     await db.exec("update private.beta_settings set improvements_shipped=3; select private.refresh_beta_progress()");
     const last = await readSnapshot();

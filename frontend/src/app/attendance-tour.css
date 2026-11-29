@@ -1,0 +1,1218 @@
+﻿/* ==========================================================================
+   Beadles++ Onboarding Tour — Frameless React Bits-Style Open Canvas
+   Zero outer cards, zero nested card stacks, fits cleanly inside 100dvh.
+   ========================================================================== */
+
+main:has(.roll-tour) {
+  padding-block: 0.25rem 0.5rem;
+}
+
+.roll-tour {
+  --tour-ease-out: cubic-bezier(0.23, 1, 0.32, 1);
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  max-width: 48rem;
+  margin-inline: auto;
+  height: calc(100dvh - 4.45rem);
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  align-items: stretch;
+  color: var(--foreground);
+}
+
+/* Subtle React Bits-inspired ambient spotlight wash — no outer card box */
+.roll-tour::before {
+  content: "";
+  position: absolute;
+  inset: 14% -1rem 6%;
+  z-index: -1;
+  pointer-events: none;
+  background: radial-gradient(
+    62% 54% at 50% 56%,
+    color-mix(in oklch, var(--primary) 10%, transparent) 0%,
+    color-mix(in oklch, var(--primary) 3%, transparent) 46%,
+    transparent 76%
+  );
+}
+
+.dark .roll-tour::before {
+  background: radial-gradient(
+    62% 54% at 50% 56%,
+    color-mix(in oklch, var(--primary) 17%, transparent) 0%,
+    color-mix(in oklch, var(--primary) 6%, transparent) 48%,
+    transparent 78%
+  );
+}
+
+/* Allow graceful scrolling only on very short landscape viewports */
+@media (max-height: 560px) {
+  .roll-tour {
+    height: auto;
+    min-height: calc(100dvh - 4.45rem);
+    grid-template-rows: auto auto auto auto;
+    gap: 0.5rem;
+  }
+}
+
+/* ---------- Minimalist Top Progress Bar (dead-center meter) ---------- */
+
+.tour-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(8.5rem, 15rem) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  padding-block: 0.2rem;
+}
+
+.tour-header-left {
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+}
+
+.tour-progress {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 0.35rem;
+  width: 100%;
+}
+
+.tour-progress-track {
+  position: relative;
+  height: 3.5px;
+  border-radius: var(--radius-pill);
+  background: color-mix(in oklch, var(--foreground) 11%, transparent);
+  overflow: hidden;
+}
+
+.tour-progress-fill {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--primary);
+  transform-origin: left center;
+  transform: scaleX(0);
+  transition:
+    transform 260ms var(--tour-ease-out),
+    opacity 200ms ease;
+}
+
+.tour-progress-fill[data-state="complete"] {
+  transform: scaleX(1);
+  opacity: 0.4;
+}
+
+.tour-progress-fill[data-state="current"] {
+  transform: scaleX(1);
+  opacity: 1;
+}
+
+.tour-header-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+}
+
+.tour-skip-btn {
+  min-height: 44px;
+  color: var(--muted-foreground);
+  font-weight: 500;
+}
+
+.tour-replay-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  min-height: 44px;
+  border: 0;
+  background: transparent;
+  color: var(--muted-foreground);
+  border-radius: var(--radius-pill);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  transition:
+    color 150ms ease,
+    transform 150ms var(--ease-out-quad);
+}
+
+.tour-replay-btn::after {
+  content: "";
+  position: absolute;
+  inset: 7px;
+  border-radius: inherit;
+  background: transparent;
+  z-index: -1;
+  transition: background-color 150ms ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .tour-replay-btn:hover {
+    color: var(--foreground);
+  }
+  .tour-replay-btn:hover::after {
+    background: var(--secondary);
+  }
+}
+
+.tour-replay-btn:active {
+  transform: scale(0.95);
+}
+
+/* ---------- Open Focal Stage (no box, no border, zero scroll) ---------- */
+
+.tour-stage-open {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  min-height: 0;
+  overflow: visible;
+  touch-action: pan-y pinch-zoom;
+}
+
+.tour-stage-viewport {
+  position: relative;
+  width: 100%;
+  display: grid;
+  align-items: center;
+  padding-block: 0.35rem;
+}
+
+.tour-stage-slide {
+  width: 100%;
+}
+
+/* ---------- Clean Centered Editorial Copy (above animation) ---------- */
+
+.tour-caption-wrap {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+  gap: 0.28rem;
+  padding: 0.5rem 0.25rem 0.45rem;
+}
+
+.tour-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--brand-text);
+}
+
+.tour-headline {
+  margin: 0;
+  font-size: clamp(1.45rem, 4.4vw, 2.2rem);
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: -0.032em;
+  text-wrap: balance;
+  color: var(--foreground);
+}
+
+.tour-headline:focus {
+  outline: none;
+}
+
+.mg-blur-words {
+  display: inline;
+}
+
+.mg-blur-word {
+  display: inline-block;
+  will-change: transform, opacity, filter;
+}
+
+.tour-copy {
+  margin: 0;
+  max-width: 44ch;
+  font-size: clamp(0.85rem, 2.2vw, 0.96rem);
+  line-height: 1.48;
+  color: var(--muted-foreground);
+  text-wrap: balance;
+}
+
+/* ---------- Stable Bottom Navigation ---------- */
+
+.tour-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.45rem 0 calc(0.45rem + env(safe-area-inset-bottom, 0px));
+}
+
+.tour-nav-back,
+.tour-nav-next {
+  min-height: 44px;
+  transition:
+    transform 150ms var(--ease-out-quad),
+    background-color 150ms ease,
+    border-color 150ms ease;
+}
+
+.tour-nav-back:active:not(:disabled),
+.tour-nav-next:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.tour-nav-next {
+  min-width: min(11.5rem, 58%);
+}
+
+/* ==========================================================================
+   Motion-Graphics Primitives (clean open elements, NO nested card stacks)
+   ========================================================================== */
+
+.mg-scene {
+  width: 100%;
+  min-width: 0;
+}
+
+.mg-scene-stack {
+  display: flex;
+  justify-content: center;
+}
+
+.mg-flow-canvas {
+  position: relative;
+  width: 100%;
+  max-width: 26.5rem;
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.mg-cursor {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 25;
+  width: 24px;
+  height: 24px;
+  pointer-events: none;
+  margin-left: -2.5px;
+  margin-top: -2.5px;
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 0.34));
+  transform-origin: 2.5px 2.5px;
+}
+
+.mg-cursor-svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.mg-click-ripple,
+.mg-click-ripple-fill {
+  position: absolute;
+  left: -6px;
+  top: -6px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  pointer-events: none;
+}
+
+.mg-click-ripple {
+  border: 2.5px solid var(--primary);
+}
+
+.mg-spark-anchor {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.mg-spark-burst {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+  overflow: visible;
+  z-index: 15;
+}
+
+.mg-sheen-sweep {
+  position: absolute;
+  inset: 0;
+  width: 45%;
+  background: linear-gradient(
+    105deg,
+    transparent 0%,
+    rgb(255 255 255 / 0.45) 50%,
+    transparent 100%
+  );
+  pointer-events: none;
+}
+
+.mg-inline-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.mg-meta-strong {
+  font-size: 0.82rem;
+  font-weight: 600;
+  color: var(--foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-brand-pill {
+  display: inline-flex;
+  align-items: center;
+  border-radius: var(--radius-pill);
+  background: var(--brand-tint);
+  color: var(--brand-text);
+  padding: 0.16rem 0.55rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+
+.mg-code-chip {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  color: var(--foreground);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-raised);
+  padding: 0.18rem 0.55rem;
+  border-radius: var(--radius-pill);
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-lock-pill,
+.mg-lock-pill-sm {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.28rem;
+  border-radius: var(--radius-pill);
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  padding: 0.18rem 0.55rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.mg-svg-xs {
+  width: 0.85rem;
+  height: 0.85rem;
+  flex-shrink: 0;
+}
+
+/* Floating flat rows directly on clean canvas */
+.mg-float-row,
+.mg-list-item {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-raised);
+  padding: 0.5rem 0.7rem;
+  min-width: 0;
+}
+
+.mg-clean-list {
+  display: grid;
+  gap: 0.4rem;
+}
+
+.mg-list-item > :last-child,
+.mg-float-row > :last-child {
+  margin-left: auto;
+  flex-shrink: 0;
+}
+
+.mg-idx {
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+  width: 1.2rem;
+  flex-shrink: 0;
+}
+
+.mg-avatar-img {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 8px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.mg-avatar-sm {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 5px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.mg-row-text {
+  display: grid;
+  min-width: 0;
+}
+
+.mg-row-title {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--foreground);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mg-row-sub {
+  font-size: 0.71rem;
+  color: var(--muted-foreground);
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-text-present {
+  color: var(--present);
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.mg-status-quiet {
+  font-size: 0.72rem;
+  font-weight: 500;
+  color: var(--muted-foreground);
+}
+
+.mg-pill-unlinked {
+  border-radius: var(--radius-pill);
+  background: var(--late-surface);
+  color: var(--late);
+  padding: 0.16rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.mg-pill-linked {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.22rem;
+  border-radius: var(--radius-pill);
+  background: var(--present-surface);
+  color: var(--present);
+  padding: 0.16rem 0.55rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.mg-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  padding: 0.28rem 0.72rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  min-width: 5.5rem;
+  overflow: hidden;
+}
+
+.mg-action-done {
+  background: var(--present-surface);
+  color: var(--present);
+}
+
+.mg-btn-label {
+  display: inline-block;
+  white-space: nowrap;
+}
+
+.mg-mark-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  background: var(--mark-fill, var(--secondary));
+  color: var(--mark-ink, var(--foreground));
+  padding: 0.18rem 0.6rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+}
+
+.mg-mark-lg {
+  padding: 0.28rem 0.78rem;
+  font-size: 0.82rem;
+}
+
+/* ==========================================================================
+   SCENE 1 — Physical Ruled Paper + Curious Kiko
+   ========================================================================== */
+
+.mg-scene-paper {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) auto;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+  max-width: 40rem;
+  margin-inline: auto;
+}
+
+@media (max-width: 560px) {
+  .mg-scene-paper {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.45rem;
+  }
+}
+
+.mg-paper-canvas {
+  display: flex;
+  justify-content: center;
+  min-width: 0;
+}
+
+.mg-paper-svg {
+  width: 100%;
+  max-width: 23.5rem;
+  height: auto;
+  max-height: 35dvh;
+  overflow: visible;
+}
+
+.mg-kiko-col {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+@media (max-width: 560px) {
+  .mg-kiko-col {
+    flex-direction: row-reverse;
+    justify-content: center;
+    gap: 0.65rem;
+  }
+}
+
+.mg-speech-pill {
+  border-radius: var(--radius-pill);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-raised);
+  padding: 0.36rem 0.78rem;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--foreground);
+  white-space: nowrap;
+}
+
+.mg-kiko-figure {
+  display: grid;
+  justify-items: center;
+}
+
+.mg-kiko-img {
+  width: clamp(4.6rem, 15vw, 7.2rem);
+  height: auto;
+  object-fit: contain;
+}
+
+.mg-ground-shadow {
+  width: 3.8rem;
+  height: 0.42rem;
+  margin-top: -0.22rem;
+  border-radius: 50%;
+  background: color-mix(in oklch, var(--foreground) 12%, transparent);
+}
+
+/* ==========================================================================
+   SCENE 3 — Live P/L/A/Excused Taps + Compact Sealed Strip
+   ========================================================================== */
+
+.mg-mark-pills {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+}
+
+.mg-mark-btn {
+  display: inline-grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  border-radius: 50%;
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--muted-foreground);
+  font-size: 0.72rem;
+  font-weight: 700;
+}
+
+.mg-mark-active {
+  border-color: var(--mark-ink);
+  background: var(--mark-ink);
+  color: var(--mark-solid-ink);
+}
+
+.mg-sealed-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  border-radius: var(--radius-inner);
+  border: 1px dashed var(--border);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.76rem;
+  color: var(--muted-foreground);
+}
+
+.mg-sealed-left {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.mg-sealed-badge {
+  font-size: 0.72rem;
+  color: var(--muted-foreground);
+}
+
+/* ==========================================================================
+   SCENE 4 — Hero Publish Handoff (fits single screen on phone & desktop)
+   ========================================================================== */
+
+.mg-scene-publish {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem;
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+@media (max-width: 639px) {
+  .mg-scene-publish {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 24rem;
+    gap: 0.15rem;
+  }
+}
+
+.mg-pub-pane {
+  border-radius: var(--radius-outer);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-raised);
+  padding: 0.75rem 0.9rem;
+  display: grid;
+  gap: 0.55rem;
+  min-width: 0;
+}
+
+.mg-pub-eyebrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.mg-pub-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-radius: calc(var(--radius-inner) - 2px);
+  background: color-mix(in oklch, var(--background) 70%, var(--surface-raised));
+  padding: 0.48rem 0.65rem;
+}
+
+.mg-pub-row-live {
+  background: color-mix(in oklch, var(--present-surface) 42%, var(--surface-raised));
+}
+
+.mg-pub-action-wrap {
+  position: relative;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.mg-pub-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 2.15rem;
+  border-radius: var(--radius-pill);
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-size: 0.78rem;
+  font-weight: 600;
+  overflow: hidden;
+  transition: background-color 220ms ease, color 220ms ease;
+}
+
+.mg-pub-btn-done {
+  background: var(--present-surface);
+  color: var(--present);
+}
+
+.mg-pub-bridge {
+  display: grid;
+  place-items: center;
+}
+
+.mg-bridge-desktop {
+  width: 4.5rem;
+  height: auto;
+}
+
+.mg-bridge-mobile {
+  display: none;
+  width: 1.8rem;
+  height: 2.3rem;
+}
+
+@media (max-width: 639px) {
+  .mg-bridge-desktop {
+    display: none;
+  }
+  .mg-bridge-mobile {
+    display: block;
+  }
+}
+
+.mg-delivery-box {
+  min-height: 3.1rem;
+  display: grid;
+  align-items: center;
+}
+
+.mg-pub-waiting {
+  border-radius: calc(var(--radius-inner) - 2px);
+  border: 1px dashed var(--border);
+  padding: 0.62rem;
+  text-align: center;
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+}
+
+/* ==========================================================================
+   SCENE 5 — Calendar Strip Tap + Copy Details
+   ========================================================================== */
+
+.mg-cal-strip {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 0.35rem;
+}
+
+.mg-cal-day {
+  border-radius: var(--radius-inner);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-raised);
+  padding: 0.42rem 0.2rem;
+  display: grid;
+  justify-items: center;
+  gap: 0.12rem;
+  font-variant-numeric: tabular-nums;
+  transition: border-color 220ms ease, background-color 220ms ease;
+}
+
+.mg-cal-day-active {
+  border-color: var(--primary);
+  background: var(--brand-tint);
+}
+
+.mg-cal-dow {
+  font-size: 0.64rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.mg-cal-day-active .mg-cal-dow,
+.mg-cal-day-active .mg-cal-num {
+  color: var(--brand-text);
+}
+
+.mg-cal-num {
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: var(--foreground);
+}
+
+.mg-cal-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--mark-ink);
+}
+
+.mg-cal-dot-gap {
+  width: 6px;
+  height: 6px;
+}
+
+.mg-own-sheet {
+  border-radius: var(--radius-outer);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-raised);
+  padding: 0.85rem 0.95rem;
+  display: grid;
+  gap: 0.65rem;
+}
+
+.mg-own-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mg-own-title {
+  margin-top: 0.25rem;
+  font-size: 0.98rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.mg-contact-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  border-top: 1px solid var(--border-subtle);
+  padding-top: 0.6rem;
+  min-width: 0;
+}
+
+.mg-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-pill);
+  border: 1px solid var(--border);
+  background: var(--background);
+  color: var(--foreground);
+  padding: 0.24rem 0.65rem;
+  font-size: 0.72rem;
+  font-weight: 600;
+  min-width: 5.2rem;
+  flex-shrink: 0;
+  overflow: hidden;
+  transition: background-color 200ms ease, color 200ms ease, border-color 200ms ease;
+}
+
+.mg-copy-btn-done {
+  border-color: transparent;
+  background: var(--present-surface);
+  color: var(--present);
+}
+
+/* ==========================================================================
+   SCENE 6 — Audit Correction + Miniature PDF + Cheering Kiko
+   ========================================================================== */
+
+.mg-scene-audit {
+  display: grid;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 0.9rem;
+  max-width: 42rem;
+  margin-inline: auto;
+}
+
+@media (max-width: 619px) {
+  .mg-scene-audit {
+    grid-template-columns: minmax(0, 1fr);
+    max-width: 25rem;
+    gap: 0.65rem;
+  }
+}
+
+.mg-audit-col {
+  position: relative;
+  border-radius: var(--radius-outer);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-raised);
+  padding: 0.75rem 0.9rem;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.mg-audit-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.mg-timeline {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 0.55rem;
+  align-items: start;
+}
+
+.mg-spine-svg {
+  width: 18px;
+  height: 76px;
+  overflow: visible;
+}
+
+.mg-timeline-body {
+  display: grid;
+  gap: 0.7rem;
+}
+
+.mg-rev-row {
+  display: grid;
+  gap: 0.14rem;
+}
+
+.mg-old-mark {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--muted-foreground);
+}
+
+.mg-strike-svg {
+  position: absolute;
+  inset-inline: -2px;
+  width: calc(100% + 4px);
+  height: 12px;
+  pointer-events: none;
+}
+
+.mg-rev-new-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.mg-payoff-col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 0.55rem;
+}
+
+/* Sleek PDF Printer Unit + Live Feeding Printed Report Paper */
+.mg-printer-unit {
+  display: grid;
+  min-width: 0;
+}
+
+.mg-printer-head {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.45rem;
+  border-radius: var(--radius-inner) var(--radius-inner) 6px 6px;
+  border: 1px solid var(--border);
+  background: var(--surface-raised);
+  box-shadow: var(--elevation-raised);
+  padding: 0.48rem 0.72rem;
+}
+
+.mg-printer-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--foreground);
+}
+
+.mg-printer-led {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted-foreground);
+  transition: background-color 200ms ease, box-shadow 200ms ease;
+}
+
+.mg-led-busy {
+  background: var(--primary);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--primary) 28%, transparent);
+  animation: mg-led-blink 480ms ease-in-out infinite alternate;
+}
+
+.mg-led-done {
+  background: var(--present);
+  box-shadow: 0 0 0 3px color-mix(in oklch, var(--present) 28%, transparent);
+}
+
+@keyframes mg-led-blink {
+  from {
+    opacity: 0.45;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.mg-printer-slot {
+  position: relative;
+  z-index: 2;
+  height: 5px;
+  margin-inline: 0.55rem;
+  border-radius: 0 0 4px 4px;
+  background: color-mix(in oklch, var(--foreground) 72%, var(--background));
+}
+
+.mg-printer-tray {
+  margin-inline: 0.75rem;
+  margin-top: -2px;
+  overflow: hidden;
+  padding-bottom: 6px;
+}
+
+/* Printed physical white paper report sheet feeding out of the printer */
+.mg-printed-pdf {
+  background: #fcfbf7;
+  color: #1c1917;
+  border: 1px solid #d6d0c4;
+  border-top: 0;
+  border-radius: 0 0 10px 10px;
+  box-shadow: 0 8px 16px -6px rgb(0 0 0 / 0.22);
+  padding: 0.58rem 0.68rem 0.52rem;
+  display: grid;
+  gap: 0.34rem;
+}
+
+.mg-printed-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  color: #57534e;
+}
+
+.mg-printed-rev {
+  background: #e0e7ff;
+  color: #3730a3;
+  padding: 0.08rem 0.35rem;
+  border-radius: 999px;
+}
+
+.mg-printed-row {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.76rem;
+}
+
+.mg-printed-date {
+  font-size: 0.68rem;
+  color: #78716c;
+  font-variant-numeric: tabular-nums;
+}
+
+.mg-printed-name {
+  font-weight: 700;
+  color: #1c1917;
+}
+
+.mg-printed-ok {
+  margin-left: auto;
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #15803d;
+  background: #dcfce7;
+  padding: 0.08rem 0.42rem;
+  border-radius: 999px;
+}
+
+.mg-printed-rule {
+  height: 1px;
+  background: #e7e5e4;
+}
+
+.mg-printed-foot {
+  font-size: 0.64rem;
+  color: #78716c;
+}
+
+.mg-kiko-payoff {
+  display: grid;
+  justify-items: center;
+  flex-shrink: 0;
+}
+
+.mg-kiko-payoff-img {
+  width: clamp(4rem, 13vw, 5.5rem);
+  height: auto;
+  object-fit: contain;
+}
+
+/* ==========================================================================
+   Narrow 320px / iPhone SE compact tuning (guarantees zero scroll!)
+   ========================================================================== */
+
+@media (max-width: 380px) {
+  .tour-headline {
+    font-size: 1.32rem;
+  }
+  .tour-copy {
+    font-size: 0.82rem;
+  }
+  .mg-paper-svg {
+    max-height: 30dvh;
+  }
+  .mg-float-row,
+  .mg-list-item {
+    padding: 0.42rem 0.58rem;
+  }
+  .mg-pub-pane {
+    padding: 0.6rem 0.75rem;
+    gap: 0.42rem;
+  }
+  .mg-audit-col {
+    padding: 0.62rem 0.75rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-progress-fill {
+    transition: opacity 150ms ease;
+  }
+  .mg-led-busy {
+    animation: none;
+  }
+  .tour-replay-btn:active,
+  .tour-nav-back:active:not(:disabled),
+  .tour-nav-next:active:not(:disabled) {
+    transform: none;
+  }
+}

@@ -33,6 +33,7 @@ const feedbackJob: FeedbackEmailJob = {
   recipient: "jfespiritu@adnu.edu.ph",
   senderEmail: "fictional-student@adnu.edu.ph",
   category: "bug",
+  rating: 5,
   contextNote: "Chrome on Android <test>",
   message: "Line 1 <script>alert(1)</script>\nLine 2 & details",
   submittedAt: "2026-11-28T03:00:00Z",
@@ -104,6 +105,7 @@ describe("beta email", () => {
     expect(email.subject).not.toContain(feedbackJob.senderEmail);
     expect(email.subject).not.toContain("Line 1");
     expect(email.text).toContain("Category: Bug report");
+    expect(email.text).toContain("Rating: 5 / 5 (★★★★★)");
     expect(email.text).toContain("From: fictional-student@adnu.edu.ph");
     expect(email.text).toContain("Device or page: Chrome on Android <test>");
     expect(email.text).toContain(feedbackJob.message);

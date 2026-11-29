@@ -8,6 +8,7 @@ import {
   RefreshCw,
   Send,
   Shield,
+  Star,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -40,8 +41,17 @@ const CATEGORIES: ReadonlyArray<{
   { value: "general", label: "General feedback", hint: "Overall experience or questions" },
 ];
 
+const RATING_LABELS: Readonly<Record<number, string>> = {
+  1: "Needs work",
+  2: "Fair",
+  3: "Good",
+  4: "Great",
+  5: "Excellent",
+};
+
 const safeServerMessages = new Map<string, string>([
   ["Choose a feedback category.", "Choose a feedback category."],
+  ["Choose a rating from 1 to 5 stars.", "Choose a star rating from 1 to 5."],
   [
     "Enter between 10 and 2,000 characters of feedback.",
     "Enter between 10 and 2,000 characters of feedback.",
@@ -79,11 +89,13 @@ export function FeedbackPage({
   const canSubmitNetwork = Boolean(client) && online && !paused;
 
   const emailId = useId();
+  const ratingErrorId = useId();
   const contextId = useId();
   const contextErrorId = useId();
   const messageId = useId();
   const messageErrorId = useId();
 
+  const firstStarRef = useRef<HTMLButtonElement>(null);
   const contextInputRef = useRef<HTMLInputElement>(null);
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const attemptRef = useRef<{ signature: string; operationId: string } | null>(
@@ -92,6 +104,8 @@ export function FeedbackPage({
   const submittingRef = useRef(false);
 
   const [category, setCategory] = useState<FeedbackCategory>("general");
+  const [rating, setRating] = useState<number | null>(null);
+  const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [contextNote, setContextNote] = useState("");
   const [message, setMessage] = useState("");
   const [messageTouched, setMessageTouched] = useState(false);
@@ -103,6 +117,11 @@ export function FeedbackPage({
 
   const trimmedContext = contextNote.trim();
   const trimmedMessage = message.trim();
+
+  const ratingError =
+    submitAttempted && rating === null
+      ? "Choose a star rating from 1 to 5."
+      : "";
 
   const contextError =
     trimmedContext.length > 200
@@ -118,6 +137,8 @@ export function FeedbackPage({
 
   function resetForm() {
     setCategory("general");
+    setRating(null);
+    setHoverRating(null);
     setContextNote("");
     setMessage("");
     setMessageTouched(false);
@@ -132,6 +153,10 @@ export function FeedbackPage({
     if (submittingRef.current || !canSubmitNetwork || !client) return;
     setSubmitAttempted(true);
 
+    if (rating === null) {
+      firstStarRef.current?.focus();
+      return;
+    }
     if (trimmedContext.length > 200) {
       contextInputRef.current?.focus();
       return;
@@ -143,6 +168,7 @@ export function FeedbackPage({
 
     const payload = {
       category,
+      rating,
       context_note: trimmedContext.length > 0 ? trimmedContext : null,
       message: trimmedMessage,
       notice_version: PRIVACY_NOTICE_VERSION,
@@ -319,6 +345,74 @@ export function FeedbackPage({
                     );
                   })}
                 </div>
+              </fieldset>
+
+              <fieldset className="grid min-w-0 gap-2" disabled={busy}>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <legend className="text-sm font-medium text-foreground">
+                    Overall rating
+                  </legend>
+                  <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                    {(hoverRating ?? rating) !== null
+                      ? `${hoverRating ?? rating} / 5 · ${RATING_LABELS[(hoverRating ?? rating) as number]}`
+                      : "1 (lowest) to 5 (highest)"}
+                  </span>
+                </div>
+                <div
+                  role="radiogroup"
+                  aria-label="Overall rating from 1 to 5 stars"
+                  aria-invalid={Boolean(ratingError)}
+                  aria-describedby={ratingError ? ratingErrorId : undefined}
+                  onMouseLeave={() => setHoverRating(null)}
+                  className="grid w-full grid-cols-5 gap-2"
+                >
+                  {[1, 2, 3, 4, 5].map((value) => {
+                    const active = (hoverRating ?? rating ?? 0) >= value;
+                    const selected = rating === value;
+                    return (
+                      <button
+                        key={value}
+                        ref={value === 1 ? firstStarRef : undefined}
+                        type="button"
+                        role="radio"
+                        aria-checked={selected}
+                        aria-label={`${value} ${value === 1 ? "star" : "stars"} — ${RATING_LABELS[value]}`}
+                        disabled={busy}
+                        onMouseEnter={() => setHoverRating(value)}
+                        onClick={() => {
+                          setRating(value);
+                          if (submitError) setSubmitError("");
+                        }}
+                        className={cn(
+                          "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-[var(--radius-inner)] border transition-colors select-none motion-safe:active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                          selected
+                            ? "border-late/60 bg-late-surface/75 text-late"
+                            : active
+                              ? "border-late/35 bg-late-surface/40 text-late"
+                              : "border-border bg-card text-muted-foreground can-hover:hover:border-late/35 can-hover:hover:bg-late-surface/30 can-hover:hover:text-late",
+                        )}
+                      >
+                        <Star
+                          aria-hidden="true"
+                          className={cn(
+                            "size-5 transition-transform duration-150 sm:size-6",
+                            active && "fill-current",
+                          )}
+                        />
+                      </button>
+                    );
+                  })}
+                </div>
+                {ratingError && (
+                  <p
+                    id={ratingErrorId}
+                    role="alert"
+                    className="flex items-center gap-1.5 text-xs font-medium text-absent"
+                  >
+                    <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
+                    <span>{ratingError}</span>
+                  </p>
+                )}
               </fieldset>
 
               <div className="grid min-w-0 gap-1.5">

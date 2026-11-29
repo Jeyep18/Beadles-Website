@@ -1,19 +1,12 @@
-import { useContext, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
-import { Link, Navigate, useSearch } from "@tanstack/react-router";
+import { useState } from "react";
+import { Link, Navigate, useSearch, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
   Check,
   CheckCircle2,
-  ClipboardCheck,
-  Clock,
   Eye,
-  FileClock,
   FileText,
   GraduationCap,
-  Link2,
-  LogOut,
-  MessageSquare,
   ShieldCheck,
   Users,
 } from "lucide-react";
@@ -30,20 +23,19 @@ import {
 import { Separator } from "@/components/ui/separator";
 import { APPLY_PATH, clearApplyIntent } from "@/features/apply/apply-intent";
 import { allowAttendanceNavigation } from "@/features/attendance/navigation";
-import { useAuth, useVerificationPaused } from "@/features/auth/context";
+import { useAuth } from "@/features/auth/context";
 import { GoogleSignIn } from "@/features/auth/google-sign-in";
 import { BetaProgress } from "@/features/beta/progress";
 import {
+  acknowledgeTour,
   hasSeenOnboarding,
   markOnboardingSeen,
 } from "@/features/auth/onboarding";
-import { ClassesContext } from "@/features/classes/context";
-import type { BeadleApplicationStatus } from "@/features/classes/gateway";
 import { readInviteIntent } from "@/features/classes/invite-intent";
 import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
 
-type OnboardingRole = "student" | "beadle";
+import { AttendanceTour } from "./attendance-tour";
 type RegisterMark = "P" | "A" | "L";
 
 const REGISTER_ROWS: ReadonlyArray<{
@@ -73,60 +65,6 @@ const FICTIONAL_ROSTER_EXAMPLE = [
   { name: "Reyes, Marco", linked: false },
   { name: "Santos, Laya", linked: true },
 ] as const;
-
-const STUDENT_FEATURES = [
-  {
-    title: "Join with a class code",
-    detail:
-      "Submit your roster name using the class code or invite link from your beadle.",
-    icon: Link2,
-  },
-  {
-    title: "Check published attendance",
-    detail:
-      "View your own Present, Absent, and Late marks once a meeting is published.",
-    icon: Eye,
-  },
-  {
-    title: "Reach your beadle",
-    detail:
-      "Copy meeting details and contact your beadle through their listed channel.",
-    icon: MessageSquare,
-  },
-] as const;
-
-const BEADLE_FEATURES = [
-  {
-    title: "Class and roster setup",
-    detail:
-      "Create your class, set weekly meeting times, and add your class list.",
-    icon: Users,
-  },
-  {
-    title: "Join request review",
-    detail:
-      "Confirm student requests before linking accounts to roster entries.",
-    icon: ShieldCheck,
-  },
-  {
-    title: "Private drafts and publishing",
-    detail:
-      "Mark attendance privately, review the full eligible roster, and publish.",
-    icon: ClipboardCheck,
-  },
-  {
-    title: "Audited corrections",
-    detail:
-      "Update published marks with a recorded reason and timestamp.",
-    icon: FileClock,
-  },
-] as const;
-
-const applicationStatusLabel: Record<BeadleApplicationStatus, string> = {
-  pending: "Pending review",
-  approved: "Approved",
-  denied: "Not approved",
-};
 
 function AttendanceRegisterPreview() {
   const [marks, setMarks] = useState<Record<string, RegisterMark>>(() =>
@@ -425,432 +363,26 @@ function WorkflowShowcase() {
   );
 }
 
-function PostSignInOnboarding({
-  userId,
-  email,
-  verificationError,
-}: {
-  userId: string;
-  email: string;
-  verificationError: string | undefined;
-}) {
-  const { controller } = useAuth();
-  const classes = useContext(ClassesContext);
-  const paused = useVerificationPaused();
-  const hasInvite = Boolean(readInviteIntent());
-  const [selectedRole, setSelectedRole] = useState<OnboardingRole | null>(null);
-
-  const beadleQuery = useQuery({
-    queryKey: ["classes", userId],
-    queryFn: () => {
-      if (!classes) {
-        return Promise.reject(
-          new Error("Class permission service unavailable."),
-        );
-      }
-      return classes.load(userId);
-    },
-    enabled: selectedRole === "beadle" && Boolean(classes) && !paused,
-    retry: false,
-  });
-
-  const defaultTarget = hasInvite ? "/join" : "/classes";
-
-  function handleSignOut() {
-    if (allowAttendanceNavigation()) void controller.signOut();
-  }
-
-  function handleContinue() {
-    markOnboardingSeen(userId);
-  }
-
-  const existingApp = beadleQuery.data?.application ?? null;
-  const accessClosed = beadleQuery.data?.managerAccessOpen === false;
-
-  return (
-    <section
-      className="mx-auto grid w-full max-w-3xl min-w-0 gap-6 sm:my-auto"
-      aria-labelledby="onboarding-heading"
-    >
-      <div className="grid min-w-0 gap-2">
-        <p className="text-sm font-medium text-brand-text">
-          Signed in as <span className="break-all">{email}</span>
-        </p>
-        <h1 id="onboarding-heading">How will you use Beadles++?</h1>
-        <p className="max-w-2xl text-muted-foreground">
-          {hasInvite
-            ? "You have a class invite ready. Choose Student to finish joining, or choose Beadle if you manage a class."
-            : "Choose your role to review how Beadles++ works and open your classes."}
-        </p>
-      </div>
-
-      {verificationError && (
-        <Alert
-          role="alert"
-          variant="destructive"
-          className="flex flex-wrap items-center justify-between gap-3"
-        >
-          <p className="min-w-0 [overflow-wrap:anywhere]">{verificationError}</p>
-          <Button type="button" onClick={() => void controller.refresh(userId)}>
-            Recheck session
-          </Button>
-        </Alert>
-      )}
-
-      <div
-        className="grid min-w-0 gap-3 sm:grid-cols-2"
-        role="group"
-        aria-label="Choose your role"
-      >
-        <button
-          type="button"
-          aria-pressed={selectedRole === "beadle"}
-          onClick={() => setSelectedRole("beadle")}
-          className={cn(
-            "role-choice-card min-w-0",
-            selectedRole === "beadle" && "role-choice-card-active",
-          )}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground">
-              <ShieldCheck
-                aria-hidden="true"
-                className="size-4 text-brand-text"
-              />
-              <span>Beadle</span>
-            </span>
-            <Badge variant="secondary">Beta access</Badge>
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Set up a class list, review join requests, save private drafts, and
-            publish attendance.
-          </p>
-        </button>
-
-        <button
-          type="button"
-          aria-pressed={selectedRole === "student"}
-          onClick={() => setSelectedRole("student")}
-          className={cn(
-            "role-choice-card min-w-0",
-            selectedRole === "student" && "role-choice-card-active",
-          )}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="inline-flex items-center gap-2 text-lg font-semibold tracking-tight text-foreground">
-              <GraduationCap
-                aria-hidden="true"
-                className="size-4 text-brand-text"
-              />
-              <span>Student</span>
-            </span>
-            {hasInvite && (
-              <span
-                data-mark="P"
-                className="mark-tone rounded-[var(--radius-pill)] px-2.5 py-0.5 text-xs font-semibold"
-              >
-                Invite ready
-              </span>
-            )}
-          </div>
-          <p className="text-sm text-muted-foreground">
-            Join with your class code or invite link, check your own published
-            marks, and contact your beadle.
-          </p>
-        </button>
-      </div>
-
-      {selectedRole === "student" && (
-        <section aria-labelledby="student-intro-heading" className="min-w-0">
-          <Card className="min-w-0 gap-4 py-5">
-            <CardHeader className="gap-1.5">
-              <p className="text-xs font-semibold tracking-wide text-brand-text uppercase">
-                Student path
-              </p>
-              <h2
-                id="student-intro-heading"
-                className="text-xl leading-snug font-semibold tracking-tight"
-              >
-                Student workspace
-              </h2>
-              <CardDescription>
-                Join with your class invite, check your published attendance,
-                and reach your beadle about any mark.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid min-w-0 gap-4">
-              <ul className="grid gap-3 sm:grid-cols-3">
-                {STUDENT_FEATURES.map((feature) => {
-                  const Icon = feature.icon;
-                  return (
-                    <li
-                      key={feature.title}
-                      className="grid min-w-0 content-start gap-1.5 rounded-[var(--radius-inner)] border border-border-subtle bg-background/80 p-3.5"
-                    >
-                      <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                        <Icon
-                          aria-hidden="true"
-                          className="size-4 shrink-0 text-brand-text"
-                        />
-                        <span>{feature.title}</span>
-                      </div>
-                      <p className="text-sm text-muted-foreground">
-                        {feature.detail}
-                      </p>
-                    </li>
-                  );
-                })}
-              </ul>
-              {hasInvite && (
-                <p className="text-sm font-medium text-brand-text">
-                  Your class invite is saved and ready on the next screen.
-                </p>
-              )}
-              <div className="flex flex-wrap items-center gap-3 pt-1">
-                <Button asChild>
-                  <Link to={defaultTarget} onClick={handleContinue}>
-                    {hasInvite ? "Continue to join class" : "Continue to classes"}
-                  </Link>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        </section>
-      )}
-
-      {selectedRole === "beadle" && (
-        <>
-          {!classes || beadleQuery.isError ? (
-            <Alert
-              variant="destructive"
-              role="alert"
-              className="grid gap-3 p-4 sm:p-5"
-            >
-              <div>
-                <AlertTitle>Beadle access check unavailable</AlertTitle>
-                <AlertDescription>
-                  Beadle access could not be checked right now. Try again when
-                  connected.
-                </AlertDescription>
-              </div>
-              <div className="flex flex-wrap gap-2">
-                {classes && (
-                  <Button
-                    type="button"
-                    disabled={paused || beadleQuery.isFetching}
-                    onClick={() => void beadleQuery.refetch()}
-                  >
-                    Retry
-                  </Button>
-                )}
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setSelectedRole("student")}
-                >
-                  Continue as student
-                </Button>
-              </div>
-            </Alert>
-          ) : beadleQuery.isPending || !beadleQuery.data ? (
-            <section role="status" className="min-w-0">
-              <Card className="py-5">
-                <CardHeader className="gap-1.5">
-                  <h2 className="text-lg leading-snug font-semibold tracking-tight">
-                    Checking beadle access...
-                  </h2>
-                  <CardDescription>
-                    Verifying whether{" "}
-                    <span className="break-all font-medium text-foreground">
-                      {email}
-                    </span>{" "}
-                    has approved beadle access.
-                  </CardDescription>
-                </CardHeader>
-              </Card>
-            </section>
-          ) : !beadleQuery.data.canCreate ? (
-            <Alert
-              role="status"
-              className="grid min-w-0 gap-3.5 bg-surface-raised p-4 shadow-raised sm:p-6"
-            >
-              <div className="grid min-w-0 gap-2">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <AlertTitle className="mb-0 text-lg">
-                    Beadle access required
-                  </AlertTitle>
-                  {existingApp && (
-                    <Badge
-                      variant={
-                        existingApp.status === "approved"
-                          ? "brand"
-                          : existingApp.status === "denied"
-                            ? "destructive"
-                            : "secondary"
-                      }
-                    >
-                      <Clock aria-hidden="true" className="size-3" />
-                      <span>{applicationStatusLabel[existingApp.status]}</span>
-                    </Badge>
-                  )}
-                </div>
-                <AlertDescription className="grid min-w-0 gap-2 text-sm text-muted-foreground">
-                  {existingApp ? (
-                    <p>
-                      Your beadle beta application for{" "}
-                      <span className="break-all font-medium text-foreground">
-                        {email}
-                      </span>{" "}
-                      is currently{" "}
-                      <span className="font-semibold text-foreground">
-                        {applicationStatusLabel[
-                          existingApp.status
-                        ].toLocaleLowerCase()}
-                      </span>
-                      .
-                    </p>
-                  ) : (
-                    <p>
-                      This university account (
-                      <span className="break-all font-medium text-foreground">
-                        {email}
-                      </span>
-                      ) does not have beadle manager access yet. Submit a beadle
-                      beta application for{" "}
-                      <span className="font-semibold text-foreground">
-                        John Francis Espiritu
-                      </span>{" "}
-                      to review.
-                    </p>
-                  )}
-                  {accessClosed && (
-                    <p className="rounded-[var(--radius-inner)] border border-primary/25 bg-brand-tint/35 px-3 py-2 text-foreground">
-                      Live beadle manager approvals are currently closed during
-                      faculty review and will open once confirmed. Student
-                      classes remain open.
-                    </p>
-                  )}
-                  <p>
-                    If you are joining an existing class as a student, continue
-                    as a student instead.
-                  </p>
-                </AlertDescription>
-              </div>
-              <div className="flex flex-wrap gap-2 pt-1">
-                <Button asChild>
-                  <Link to={APPLY_PATH} onClick={handleContinue}>
-                    {existingApp
-                      ? "View application status"
-                      : "Apply for the beadle beta"}
-                  </Link>
-                </Button>
-                <Button
-                  type="button"
-                  variant="secondary"
-                  onClick={() => setSelectedRole("student")}
-                >
-                  Continue as student
-                </Button>
-                <Button type="button" variant="outline" onClick={handleSignOut}>
-                  Use another account
-                </Button>
-              </div>
-            </Alert>
-          ) : (
-            <section aria-labelledby="beadle-intro-heading" className="min-w-0">
-              <Card className="min-w-0 gap-4 py-5">
-                <CardHeader className="gap-1.5">
-                  <p className="text-xs font-semibold tracking-wide text-brand-text uppercase">
-                    Beadle access verified
-                  </p>
-                  <h2
-                    id="beadle-intro-heading"
-                    className="text-xl leading-snug font-semibold tracking-tight"
-                  >
-                    Beadle workspace
-                  </h2>
-                  <CardDescription>
-                    Your account is approved for beadle access in Beadles++.
-                    Create your class, record private drafts, publish
-                    attendance, and log corrections.
-                  </CardDescription>
-                </CardHeader>
-                <CardContent className="grid min-w-0 gap-4">
-                  <ul className="grid gap-3 sm:grid-cols-2">
-                    {BEADLE_FEATURES.map((feature) => {
-                      const Icon = feature.icon;
-                      return (
-                        <li
-                          key={feature.title}
-                          className="grid min-w-0 content-start gap-1.5 rounded-[var(--radius-inner)] border border-border-subtle bg-background/80 p-3.5"
-                        >
-                          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                            <Icon
-                              aria-hidden="true"
-                              className="size-4 shrink-0 text-brand-text"
-                            />
-                            <span>{feature.title}</span>
-                          </div>
-                          <p className="text-sm text-muted-foreground">
-                            {feature.detail}
-                          </p>
-                        </li>
-                      );
-                    })}
-                  </ul>
-                  <div className="flex flex-wrap items-center gap-3 pt-1">
-                    <Button asChild>
-                      <Link to={defaultTarget} onClick={handleContinue}>
-                        Continue to classes
-                      </Link>
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            </section>
-          )}
-        </>
-      )}
-
-      <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4 text-sm text-muted-foreground">
-        <Link
-          to={defaultTarget}
-          onClick={handleContinue}
-          className="inline-flex min-h-11 items-center gap-1.5 font-medium text-brand-text underline"
-        >
-          <span>Go directly to classes</span>
-          <ArrowRight aria-hidden="true" className="size-4" />
-        </Link>
-        <Button type="button" variant="ghost" onClick={handleSignOut}>
-          <LogOut aria-hidden="true" className="size-4" />
-          <span>Sign out</span>
-        </Button>
-      </div>
-    </section>
-  );
-}
-
 export function LandingPage() {
   const { state, controller } = useAuth();
+  const navigate = useNavigate();
   const online = useOnline();
   const search = useSearch({ strict: false });
   const forceGuide = Boolean(search.guide);
 
   if (state.status === "pending-access") {
+    if (readInviteIntent()) return <Navigate to="/join" replace />;
     if (!forceGuide && hasSeenOnboarding(state.userId)) {
-      return (
-        <Navigate
-          to={readInviteIntent() ? "/join" : "/classes"}
-          replace
-        />
-      );
+      return <Navigate to="/classes" replace />;
     }
     return (
-      <PostSignInOnboarding
+      <AttendanceTour
         key={state.userId}
-        userId={state.userId}
-        email={state.email}
-        verificationError={state.verificationError}
+        onFinish={() => {
+          markOnboardingSeen(state.userId);
+          acknowledgeTour(state.userId);
+          void navigate({ to: readInviteIntent() ? "/join" : "/classes", replace: true });
+        }}
       />
     );
   }

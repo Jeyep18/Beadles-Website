@@ -1,4 +1,4 @@
-import { useContext, useId, useRef, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
@@ -330,6 +330,7 @@ function SignedInApplyView({
   const { controller } = useAuth();
   const gateway = useContext(ClassesContext);
   const paused = useVerificationPaused();
+  useEffect(clearApplyIntent, [userId]);
   const classesQuery = useClassesData(userId);
 
   function handleSignOut() {
@@ -433,9 +434,7 @@ function SignedInApplyView({
           <p className="text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
             Signed in as{" "}
             <span className="font-medium text-foreground">{email}</span>.
-            Submit your name below to request manager access, or check your
-            current review status. Approved testers must use fictional rosters
-            and attendance during testing.
+            Submit your name below to request manager access.
           </p>
         </div>
       </header>
@@ -521,32 +520,34 @@ function ExistingApplicationCard({
   onSignOut: () => void;
 }) {
   const status = application.status;
-  const badgeVariant =
-    status === "approved"
-      ? "brand"
-      : status === "denied"
-        ? "destructive"
-        : "secondary";
 
   return (
     <Card className="min-w-0 gap-4 py-5">
       <CardHeader className="gap-1.5">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <Badge variant={badgeVariant}>
+          <h2 className="inline-flex items-center gap-2 text-xl leading-none font-semibold tracking-tight">
             {status === "approved" ? (
-              <CheckCircle2 aria-hidden="true" className="size-3.5" />
+              <CheckCircle2
+                aria-hidden="true"
+                className="size-5 shrink-0 text-brand-text"
+              />
+            ) : status === "denied" ? (
+              <AlertCircle
+                aria-hidden="true"
+                className="size-5 shrink-0 text-destructive"
+              />
             ) : (
-              <Clock aria-hidden="true" className="size-3.5" />
+              <Clock
+                aria-hidden="true"
+                className="size-5 shrink-0 text-muted-foreground"
+              />
             )}
             <span>{statusHeading[status]}</span>
-          </Badge>
+          </h2>
           <span className="text-xs text-muted-foreground tabular-nums">
             Notice {application.notice_version}
           </span>
         </div>
-        <h2 className="text-xl leading-none font-semibold tracking-tight">
-          {statusHeading[status]}
-        </h2>
         <CardDescription>
           {status === "pending"
             ? "Your beadle beta application is on file for private review by John Francis Espiritu."

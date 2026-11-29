@@ -1,10 +1,17 @@
-import { Link } from "@tanstack/react-router";
+import { useEffect, useRef, useState } from "react";
+import { sceneTitles } from "./tour-scenes";
+import { AttendanceTour } from "./attendance-tour";
+import { Link, useLocation } from "@tanstack/react-router";
 import {
   AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Code2,
+  ExternalLink,
+  Globe,
   Info,
+  MessageSquare,
   Shield,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -351,7 +358,38 @@ export function PrivacyPage() {
   );
 }
 
+const walkthroughs = [
+  ["Manager access", "Applicant", "Application submitted", "Decision available on the beta page", "Class creation requires an approved account and active manager access."],
+  ["Application review", "Beta operator", "Pending review", "Approved or declined", "The applicant can see the decision on the beta page. Approved access may still be paused."],
+  ["Class and roster edits", "Class beadle", "Roster → Rivera, Miya", "Save roster name → Rivera, Mia", "Edit class details or correct the existing roster entry so its attendance history stays linked."],
+  ["Make-up meetings", "Class beadle", "No scheduled class today", "Custom time → 10:00–11:00", "Choose a schedule slot or enter start and end times for the make-up meeting."],
+  ["Unconfirmed save or publish", "Class beadle", "Confirmation missing", "Retry the same operation", "Keep the tab open, use your fallback sheet, and reconcile the confirmed draft by enrollment."],
+  ["Contact visibility", "Class beadle", "Account → Class email shared", "Linked student → Class email visible", "Choose which channels students can see when they need to ask about their own record."],
+  ["Cancel a meeting", "Class beadle", "Meeting details", "Cancelled meeting", "Cancelled attendance is excluded from student totals."],
+  ["Archive a class", "Class beadle", "Publish or cancel remaining drafts", "Archived → Read-only history", "Archiving closes invitations and requests while preserving published attendance."],
+  ["Attendance reports", "Class beadle", "Review attendance sheet", "PDF → Instructor copy", "Share the exported file privately with the instructor or another explicitly authorized recipient."],
+  ["Send feedback", "Signed-in user", "Profile → Send feedback", "Suggestion → Feedback sent", "Send app issues and suggestions to the operator. For a mark correction, contact your beadle."],
+] as const;
+
 export function GuidePage() {
+  const search = useLocation({ select: (location) => location.searchStr });
+  const [scene, setScene] = useState<number | null>(() =>
+    new URLSearchParams(search).get("tour") === "1" ? 0 : null
+  );
+  const replayButton = useRef<HTMLButtonElement>(null);
+  const restoreFocus = useRef(false);
+  useEffect(() => {
+    if (scene === null && restoreFocus.current) {
+      replayButton.current?.focus();
+      restoreFocus.current = false;
+    }
+  }, [scene]);
+  if (scene !== null) {
+    return <AttendanceTour initialScene={scene} onFinish={() => {
+      restoreFocus.current = true;
+      setScene(null);
+    }} />;
+  }
   return (
     <section
       aria-labelledby="guide-heading"
@@ -364,6 +402,38 @@ export function GuidePage() {
           Beadles++ beadles and students.
         </p>
       </div>
+
+      <section aria-label="Attendance walkthroughs" className="grid gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="grid gap-0.5">
+            <h2 className="text-base font-semibold tracking-tight">
+              Interactive tour
+            </h2>
+            <p className="text-xs text-muted-foreground sm:text-sm">
+              Replay the full 6-scene intro or jump straight to a specific step.
+            </p>
+          </div>
+          <Button ref={replayButton} onClick={() => setScene(0)}>
+            <span>Replay the tour</span>
+            <ArrowRight aria-hidden="true" className="size-4" />
+          </Button>
+        </div>
+        <div className="grid gap-2 sm:grid-cols-2">
+          {sceneTitles.map((title, index) => (
+            <Button
+              key={title}
+              variant="outline"
+              className="h-auto min-h-11 justify-start whitespace-normal text-left"
+              onClick={() => setScene(index)}
+            >
+              <span className="font-semibold text-muted-foreground tabular-nums">
+                {index + 1}
+              </span>
+              <span>{title}</span>
+            </Button>
+          ))}
+        </div>
+      </section>
 
       <div className="grid min-w-0 gap-4 md:grid-cols-2">
         <Card className="min-w-0 gap-4 py-5">
@@ -478,6 +548,47 @@ export function GuidePage() {
         </Card>
       </div>
 
+      <section className="grid gap-3" aria-labelledby="guide-more">
+        <div className="grid gap-1">
+          <h2 id="guide-more" className="text-base font-semibold tracking-tight">
+            How to handle specific tasks
+          </h2>
+          <p className="text-xs text-muted-foreground sm:text-sm">
+            Quick step-by-step references for actions outside the 6-scene intro
+            tour, such as make-up meetings, roster edits, and retry recovery.
+          </p>
+        </div>
+        <div className="grid gap-2">
+          {walkthroughs.map(([title, role, start, result, description]) => (
+            <details key={title} className="beadle-disclosure">
+              <summary className="flex items-center justify-between gap-3 text-sm">
+                <span>{title}</span>
+                <Badge variant="secondary" className="font-medium">
+                  {role}
+                </Badge>
+              </summary>
+              <div className="grid gap-3 px-4 pt-3 pb-4 text-sm">
+                <ol className="grid items-center gap-2 sm:grid-cols-2">
+                  <li className="rounded-[var(--radius-inner)] border border-border-subtle bg-background/70 px-3 py-2 text-xs font-medium text-foreground">
+                    {start}
+                  </li>
+                  <li className="flex items-center gap-2 rounded-[var(--radius-inner)] bg-secondary/70 px-3 py-2 text-xs font-semibold text-foreground">
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="size-3.5 shrink-0 rotate-90 text-brand-text sm:rotate-0"
+                    />
+                    <span>{result}</span>
+                  </li>
+                </ol>
+                <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+                  {description}
+                </p>
+              </div>
+            </details>
+          ))}
+        </div>
+      </section>
+
       <Card className="min-w-0 gap-4 py-5">
         <CardHeader className="gap-1">
           <h2 className="text-base font-semibold tracking-tight">
@@ -555,6 +666,9 @@ export function GuidePage() {
 }
 
 export function AboutPage() {
+  const { state } = useAuth();
+  const isSignedIn = state.status === "pending-access";
+
   return (
     <section
       aria-labelledby="about-heading"
@@ -569,7 +683,7 @@ export function AboutPage() {
       </div>
 
       <Card className="min-w-0 gap-4 py-5 sm:py-6">
-        <CardContent className="grid min-w-0 gap-4 text-sm leading-relaxed text-muted-foreground">
+        <CardContent className="grid min-w-0 gap-5 text-sm leading-relaxed text-muted-foreground">
           <div className="grid gap-1.5">
             <h2 className="text-base font-semibold tracking-tight text-foreground">
               Why Beadles++
@@ -583,32 +697,96 @@ export function AboutPage() {
             </p>
           </div>
 
-          <div className="grid gap-1.5 border-t border-border-subtle pt-4">
-            <h2 className="text-base font-semibold tracking-tight text-foreground">
-              Independent student project
-            </h2>
-            <p>
-              Beadles++ is built and operated independently by student
-              developer{" "}
-              <span className="font-medium text-foreground">
-                John Francis Espiritu
-              </span>
-              . It is not an official university system, and it does not claim
-              endorsement or institutional adoption from Ateneo de Naga
-              University.
-            </p>
+          <div className="grid gap-3 border-t border-border-subtle pt-4">
+            <div className="grid gap-1.5">
+              <h2 className="text-base font-semibold tracking-tight text-foreground">
+                Independent student project
+              </h2>
+              <p>
+                Beadles++ is built and operated independently by student
+                developer{" "}
+                <span className="font-medium text-foreground">
+                  John Francis Espiritu
+                </span>
+                . It is not an official university system, and it does not claim
+                endorsement or institutional adoption from Ateneo de Naga
+                University.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <Button asChild variant="outline" size="sm">
+                <a
+                  href="https://johnfrancisespiritu.vercel.app/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Globe aria-hidden="true" className="size-4 text-brand-text" />
+                  <span>Web portfolio</span>
+                  <ExternalLink aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                </a>
+              </Button>
+              <Button asChild variant="outline" size="sm">
+                <a
+                  href="https://github.com/Jeyep18"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <Code2 aria-hidden="true" className="size-4 text-brand-text" />
+                  <span>GitHub (@Jeyep18)</span>
+                  <ExternalLink aria-hidden="true" className="size-3.5 text-muted-foreground" />
+                </a>
+              </Button>
+            </div>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-border-subtle pt-4">
-            <p className="text-sm text-foreground">
-              Serving as a class beadle and want to test Beadles++?
-            </p>
-            <Button asChild size="sm">
-              <Link to={APPLY_PATH}>
-                <span>Apply for the beadle beta</span>
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </Link>
-            </Button>
+          <div className="grid gap-3 border-t border-border-subtle pt-4">
+            <div className="grid gap-1.5">
+              <h2 className="text-base font-semibold tracking-tight text-foreground">
+                Issues, questions, and contact
+              </h2>
+              <p>
+                Found a bug, have a suggestion, or have questions about the
+                Beadles++ closed beta?{" "}
+                {isSignedIn ? (
+                  <>
+                    Use <strong className="font-medium text-foreground">Send feedback</strong>{" "}
+                    inside the app to message John directly — your note goes
+                    straight to his inbox so he can reply to your @adnu.edu.ph
+                    email.
+                  </>
+                ) : (
+                  <>
+                    Signed-in users can reach John directly via{" "}
+                    <strong className="font-medium text-foreground">Send feedback</strong>{" "}
+                    in the account menu, or contact him anytime through his web
+                    portfolio or GitHub profile above.
+                  </>
+                )}
+              </p>
+              <p className="text-xs text-muted-foreground">
+                For attendance mark corrections or excuse verification, contact
+                your class beadle directly through the channel listed on your
+                class page.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {isSignedIn && (
+                <Button asChild variant="secondary" size="sm">
+                  <Link to="/feedback">
+                    <MessageSquare aria-hidden="true" className="size-4 text-brand-text" />
+                    <span>Send feedback</span>
+                  </Link>
+                </Button>
+              )}
+              <Button asChild size="sm">
+                <Link to={APPLY_PATH}>
+                  <span>Apply for the beadle beta</span>
+                  <ArrowRight aria-hidden="true" className="size-4" />
+                </Link>
+              </Button>
+            </div>
           </div>
         </CardContent>
       </Card>

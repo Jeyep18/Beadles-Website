@@ -75,7 +75,7 @@ beforeAll(async () => {
     create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
     grant usage on schema auth to authenticated,anon; grant execute on function auth.uid() to authenticated,anon;`);
   for (const file of (await readdir("../backend/supabase/migrations"))
-    .filter((f) => f.endsWith(".sql") && f !== lifecycleMigration && f !== capacityMigration && !f.endsWith("_beta_review_and_progress.sql"))
+    .filter((f) => f.endsWith(".sql") && f !== lifecycleMigration && f !== capacityMigration && !f.endsWith("_beta_review_and_progress.sql") && !f.endsWith("_feedback_star_rating.sql"))
     .sort())
     await db.exec(await readFile(`../backend/supabase/migrations/${file}`, "utf8"));
   for (let n = 1; n <= 6; n++) {

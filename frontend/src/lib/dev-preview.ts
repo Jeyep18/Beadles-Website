@@ -4,7 +4,7 @@
 
 import type { User } from "@supabase/supabase-js";
 import type { AuthGateway } from "@/features/auth/gateway";
-import { markOnboardingSeen } from "@/features/auth/onboarding";
+import { markOnboardingSeen, resetPreviewTour } from "@/features/auth/onboarding";
 import {
   ClassCommandError,
   type BeadleApplication,
@@ -136,7 +136,9 @@ export function createDevPreviewGateways(role: PreviewRole): {
   const isApprovedBeadle = isBeadleAccount;
   const hasActiveManagerAccess = isApprovedBeadle && managerAccessOpen;
 
-  if (!isApplicantAccount) {
+  const scenario = new URLSearchParams(window.location.search).get("tour");
+  if (scenario === "new" || scenario === "returning") resetPreviewTour(activeUserId);
+  if (!isApplicantAccount && scenario !== "new") {
     markOnboardingSeen(activeUserId);
   }
 

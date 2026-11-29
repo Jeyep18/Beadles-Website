@@ -2,7 +2,6 @@ import { Navigate } from "@tanstack/react-router";
 import { Card, CardContent } from "@/components/ui/card";
 import {
   APPLY_PATH,
-  clearApplyIntent,
   hasApplyIntent,
 } from "@/features/apply/apply-intent";
 import { useAuth } from "@/features/auth/context";
@@ -39,19 +38,9 @@ export function CallbackPage() {
     return <Navigate to="/beta-review/$applicationId" params={{ applicationId }} replace />;
   }
   if (state.status === "pending-access") {
-    if (hasApplyIntent()) {
-      clearApplyIntent();
-      if (readInviteIntent()) {
-        return <Navigate to="/join" replace />;
-      }
-      return <Navigate to={APPLY_PATH} replace />;
-    }
-    const target = hasSeenOnboarding(state.userId)
-      ? readInviteIntent()
-        ? "/join"
-        : "/classes"
-      : "/";
-    return <Navigate to={target} replace />;
+    if (readInviteIntent()) return <Navigate to="/join" replace />;
+    if (hasApplyIntent()) return <Navigate to={APPLY_PATH} replace />;
+    return <Navigate to={hasSeenOnboarding(state.userId) ? "/classes" : "/"} replace />;
   }
   return <SignInPage />;
 }

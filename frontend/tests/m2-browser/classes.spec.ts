@@ -367,11 +367,10 @@ test("private invite fragment is scrubbed and a student joins without roster bro
   });
   const token = "ab".repeat(32);
   await page.goto(`/#join=${token}`);
-  await expect(page).toHaveURL("http://127.0.0.1:4174/");
-  await expect(page.getByText("Invite ready", { exact: true })).toBeVisible();
-  await page.getByRole("button", { name: /Student/ }).click();
-  await page.getByRole("link", { name: "Continue to join class" }).click();
-  await expect(page).toHaveURL(/\/join$/);
+  await expect(page).toHaveURL("http://127.0.0.1:4174/join");
+  await expect(
+    page.getByRole("heading", { name: "Join via invitation link" }),
+  ).toBeVisible();
   await expect(page.getByText("Class list", { exact: true })).toHaveCount(0);
   await page.getByLabel("Surname").fill("Cruz");
   await page.getByLabel("Given name").fill("Synthetic");
@@ -537,19 +536,12 @@ test("manager edits class details, adds/renames/removes student cleanly", async 
   ]);
 });
 
-test("post-sign-in role chooser directs unapproved beadle to /apply and approves verified beadle", async ({
-  page,
-}) => {
+test("a new student can skip the tour and reach their authorized classes", async ({ page }) => {
   await setup(page, { manager: false, skipOnboarding: false });
   await page.goto("/");
-  await expect(
-    page.getByRole("heading", { name: "How will you use Beadles++?" }),
-  ).toBeVisible();
-  await page.getByRole("button", { name: /Beadle/ }).click();
-  await expect(
-    page.getByRole("heading", { name: "Beadle access required" }),
-  ).toBeVisible();
-  await expect(
-    page.getByRole("link", { name: "Apply for the beadle beta" }),
-  ).toHaveAttribute("href", "/apply");
+  await expect(page.getByRole("heading", { name: /Was I marked present/ })).toBeVisible();
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(page).toHaveURL(/\/classes$/);
+  await expect(page.getByRole("link", { name: "Create class" })).toHaveCount(0);
+  await expect(page.getByText("New: Take the Beadles++ tour")).toHaveCount(0);
 });

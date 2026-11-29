@@ -1,3 +1,4 @@
+import { setApplyIntent } from "@/features/apply/apply-intent";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
@@ -10,7 +11,7 @@ import { AuthContext } from "@/features/auth/context";
 import { ClassesContext } from "@/features/classes/context";
 import type { ClassesGateway, WorkspaceData } from "@/features/classes/gateway";
 import { captureInviteIntent, clearInviteIntent, readInviteIntent } from "@/features/classes/invite-intent";
-import { clearOnboardingSeen, markOnboardingSeen } from "@/features/auth/onboarding";
+import { acknowledgeTour, clearOnboardingSeen, markOnboardingSeen, resetPreviewTour, shouldAnnounceTour } from "@/features/auth/onboarding";
 import { makeRouter } from "@/app/router";
 import { GoogleSignIn } from "@/features/auth/google-sign-in";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -209,60 +210,18 @@ describe("local UI", () => {
     ).not.toBeInTheDocument();
   });
 
-  it("verifies approved beadle access on the post-sign-in role chooser", async () => {
+  it.each([true, false])("offers the tour on first ordinary sign-in with manager access %s", async canCreate => {
     clearInviteIntent();
-    clearOnboardingSeen();
+    resetPreviewTour("synthetic-user");
     const controller = new AuthController(signedInGateway(), new QueryClient());
     await controller.refresh();
-    const classesGateway: ClassesGateway = {
-      load: vi.fn(async () => emptyWorkspace(true)),
-      command: vi.fn(),
-    };
-    show(controller, "/", classesGateway);
-    expect(
-      await screen.findByRole("heading", { name: "How will you use Beadles++?" }),
-    ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Beadle/ }));
-    expect(
-      await screen.findByRole("heading", { name: "Beadle workspace" }),
-    ).toBeInTheDocument();
-    expect(classesGateway.load).toHaveBeenCalledWith("synthetic-user");
-    expect(
-      screen.getByRole("link", { name: "Continue to classes" }),
-    ).toHaveAttribute("href", "/classes");
-  });
-
-  it("shows the beta application link when beadle access is not yet granted", async () => {
-    clearInviteIntent();
-    clearOnboardingSeen();
-    const gateway = signedInGateway("student.synthetic@adnu.edu.ph");
-    const signOutSpy = vi.spyOn(gateway, "signOut");
-    const controller = new AuthController(gateway, new QueryClient());
-    await controller.refresh();
-    const classesGateway: ClassesGateway = {
-      load: vi.fn(async () => emptyWorkspace(false)),
-      command: vi.fn(),
-    };
-    show(controller, "/", classesGateway);
-    await userEvent.click(await screen.findByRole("button", { name: /Beadle/ }));
-    expect(
-      await screen.findByRole("heading", { name: "Beadle access required" }),
-    ).toBeInTheDocument();
-    expect(screen.getByText(/John Francis Espiritu/)).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Apply for the beadle beta" }),
-    ).toHaveAttribute("href", "/apply");
-    await userEvent.click(
-      screen.getByRole("button", { name: "Continue as student" }),
-    );
-    expect(
-      await screen.findByRole("heading", { name: "Student workspace" }),
-    ).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Beadle/ }));
-    await userEvent.click(
-      await screen.findByRole("button", { name: "Use another account" }),
-    );
-    expect(signOutSpy).toHaveBeenCalledOnce();
+    const command = vi.fn();
+    show(controller, "/auth/callback", { load: async () => emptyWorkspace(canCreate), command });
+    expect(await screen.findByRole("heading", { name: /Was I marked present/ })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /skip/i }));
+    expect(await screen.findByRole("heading", { name: "Classes" })).toBeVisible();
+    expect(shouldAnnounceTour("synthetic-user")).toBe(false);
+    expect(command).not.toHaveBeenCalled();
   });
 
   it("lets a verified user submit a private beadle beta application on /apply", async () => {
@@ -322,50 +281,54 @@ describe("local UI", () => {
     ).toBeInTheDocument();
   });
 
-  it("distinguishes permission check failure from denial and supports retry", async () => {
+  it("preserves an application callback destination", async () => {
     clearInviteIntent();
     clearOnboardingSeen();
+    setApplyIntent();
     const controller = new AuthController(signedInGateway(), new QueryClient());
     await controller.refresh();
-    const load = vi
-      .fn<ClassesGateway["load"]>()
-      .mockRejectedValueOnce(new Error("Temporary network error"))
-      .mockResolvedValueOnce(emptyWorkspace(true));
-    show(controller, "/", { load, command: vi.fn() });
-    await userEvent.click(await screen.findByRole("button", { name: /Beadle/ }));
-    expect(
-      await screen.findByRole("heading", { name: "Beadle access check unavailable" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.queryByRole("heading", { name: "Beadle access required" }),
-    ).not.toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: "Retry" }));
-    expect(
-      await screen.findByRole("heading", { name: "Beadle workspace" }),
-    ).toBeInTheDocument();
-    expect(load).toHaveBeenCalledTimes(2);
+    show(controller, "/auth/callback", { load: async () => emptyWorkspace(false), command: vi.fn() });
+    expect(await screen.findByRole("heading", { name: "Beadle beta access" })).toBeVisible();
   });
 
-  it("suggests student path and preserves invite intent across role selection", async () => {
+  it("returns a skipped Profile replay to the guide without rearming the announcement", async () => {
+    markOnboardingSeen("synthetic-user");
+    acknowledgeTour("synthetic-user");
+    const controller = new AuthController(signedInGateway(), new QueryClient());
+    await controller.refresh();
+    show(controller, "/guide");
+    await userEvent.click(await screen.findByRole("button", { name: /Replay the tour/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    expect(await screen.findByRole("heading", { name: "Feature guide" })).toBeVisible();
+    expect(shouldAnnounceTour("synthetic-user")).toBe(false);
+  });
+
+  it("preserves an invitation on first sign-in", async () => {
     clearOnboardingSeen();
     const token = "cd".repeat(32);
     captureInviteIntent(new URL(`http://localhost/#join=${token}`), vi.fn());
     const controller = new AuthController(signedInGateway(), new QueryClient());
     await controller.refresh();
-    show(controller, "/", {
-      load: vi.fn(async () => emptyWorkspace(false)),
-      command: vi.fn(),
-    });
-    expect(await screen.findByText(/Invite ready/)).toBeInTheDocument();
-    await userEvent.click(screen.getByRole("button", { name: /Student/ }));
-    expect(
-      await screen.findByRole("heading", { name: "Student workspace" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByRole("link", { name: "Continue to join class" }),
-    ).toHaveAttribute("href", "/join");
+    show(controller, "/auth/callback", { load: async () => emptyWorkspace(false), command: vi.fn() });
+    expect(await screen.findByRole("heading", { name: "Join via invitation link" })).toBeVisible();
     expect(readInviteIntent()).toBe(token);
     clearInviteIntent();
+  });
+
+  it("dismisses the current announcement per account across restored workspace visits", async () => {
+    resetPreviewTour("synthetic-user");
+    markOnboardingSeen("synthetic-user");
+    markOnboardingSeen("other-user");
+    localStorage.setItem("beadle.tour-announcement.v0", JSON.stringify(["synthetic-user"]));
+    const controller = new AuthController(signedInGateway(), new QueryClient());
+    await controller.refresh();
+    const restored = show(controller, "/classes");
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+    restored.unmount();
+    show(controller, "/classes");
+    await screen.findByText(/Class access is unavailable/);
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(shouldAnnounceTour("other-user")).toBe(true);
   });
 
   it("skips the role chooser after first sign-in and exposes guide from Account", async () => {
@@ -381,7 +344,7 @@ describe("local UI", () => {
       await screen.findByText(/Class access is unavailable/),
     ).toBeInTheDocument();
     expect(
-      screen.queryByRole("heading", { name: "How will you use Beadles++?" }),
+      screen.queryByRole("heading", { name: /Was I marked present/ }),
     ).not.toBeInTheDocument();
     returning.unmount();
 
@@ -392,5 +355,31 @@ describe("local UI", () => {
     });
     expect(guideLink).toHaveAttribute("href", "/guide");
     clearOnboardingSeen();
+  });
+
+  it("exposes John's portfolio, GitHub, and contact options on About Beadles++", async () => {
+    show(new AuthController(null, new QueryClient()), "/about");
+    expect(
+      await screen.findByRole("heading", { name: "About Beadles++" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Web portfolio/i })).toHaveAttribute(
+      "href",
+      "https://johnfrancisespiritu.vercel.app/",
+    );
+    expect(screen.getByRole("link", { name: /GitHub/i })).toHaveAttribute(
+      "href",
+      "https://github.com/Jeyep18",
+    );
+  });
+
+  it("renders the 1-5 star rating selector on Send feedback", async () => {
+    const controller = new AuthController(signedInGateway(), new QueryClient());
+    await controller.refresh();
+    show(controller, "/feedback");
+    const fiveStar = await screen.findByRole("radio", { name: /5 stars/i });
+    expect(fiveStar).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(fiveStar);
+    expect(fiveStar).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText(/5 \/ 5 · Excellent/)).toBeInTheDocument();
   });
 });

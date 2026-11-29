@@ -1,4 +1,5 @@
-import { useContext, useState } from "react";
+import { clearApplyIntent } from "@/features/apply/apply-intent";
+import { useContext, useEffect, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import {
@@ -15,6 +16,7 @@ import { useClassesData } from "../queries";
 import { JoinClassForm, OwnJoinRequestsList } from "./join-form";
 
 export function JoinPage({ userId }: { userId: string }) {
+  useEffect(clearApplyIntent, [userId]);
   const gateway = useContext(ClassesContext);
   if (!gateway) {
     return (
