@@ -408,6 +408,7 @@ function MeetingContent({
         <AttendanceReportDialog
           open={reportOpen}
           onOpenChange={setReportOpen}
+          userId={userId}
           cls={cls}
           patterns={patterns}
           attendance={attendance}
@@ -1038,8 +1039,9 @@ function CorrectionDialog({
             <strong className="font-medium text-foreground">
               {student.roster_name}
             </strong>
-            . Before/after marks, server time, and reason are permanently
-            recorded.
+            . Before and after marks, server time, and reason stay with the
+            class record until the class&apos;s scheduled post-semester
+            deletion.
           </DialogDescription>
         </DialogHeader>
 
@@ -1114,6 +1116,10 @@ function CorrectionDialog({
                 value={reason}
                 onChange={(event) => setReason(event.target.value)}
               />
+              <p className="text-xs text-muted-foreground">
+                Keep reasons brief and factual. Do not include medical details
+                or private documents.
+              </p>
             </div>
 
             <label className="flex min-h-11 cursor-pointer items-center gap-3 rounded-[var(--radius-inner)] border border-border-subtle bg-card px-3 py-2 text-sm font-medium select-none">

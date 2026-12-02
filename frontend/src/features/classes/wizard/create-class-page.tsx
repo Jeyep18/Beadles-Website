@@ -38,9 +38,15 @@ import { ClassesContext } from "../context";
 import type { ClassesGateway } from "../gateway";
 import {
   composeRosterName,
+  computeDeletionDate,
   defaultSchoolYear,
+  formatCalendarDate,
+  formatMinutesAsHours,
+  formatMonthYear,
   formatPattern,
   formatSchoolYear,
+  parseCourseHoursToMinutes,
+  PRIVACY_NOTICE_VERSION,
   scheduleSummary,
   semesterLabels,
   validatePatterns,
@@ -49,12 +55,14 @@ import { useClassesData } from "../queries";
 import { useClassCommand } from "../use-command";
 import {
   ClassDetailsFields,
+  PreEntryConsentBox,
   SchedulePatternsEditor,
   StudentRowsEditor,
 } from "./class-form-sections";
 import {
   analyzeStudentRows,
   computeWizardProgress,
+  defaultTermMonths,
   isRowEmpty,
   makePattern,
   makeStudentRow,
@@ -94,14 +102,16 @@ function CreateClassBody({
   const initialSchoolYear = defaultSchoolYear(today);
 
   const [step, setStep] = useState<WizardStep>(1);
-  const [details, setDetails] = useState<ClassDetailsDraft>({
+  const [details, setDetails] = useState<ClassDetailsDraft>(() => ({
     title: "",
     code: "",
     section: "",
     semester: "first",
     school_year: initialSchoolYear,
-  });
+    ...defaultTermMonths("first", initialSchoolYear),
+  }));
   const [units, setUnits] = useState(3);
+  const [courseHoursText, setCourseHoursText] = useState("");
   const [patterns, setPatterns] = useState<EditablePattern[]>(() => [
     makePattern(),
   ]);
@@ -111,6 +121,7 @@ function CreateClassBody({
   const [beadleSurname, setBeadleSurname] = useState("");
   const [beadleGivenName, setBeadleGivenName] = useState("");
   const [verified, setVerified] = useState(false);
+  const [consentAttested, setConsentAttested] = useState(false);
 
   const [attemptedStep1, setAttemptedStep1] = useState(false);
   const [attemptedStep2, setAttemptedStep2] = useState(false);
@@ -124,8 +135,11 @@ function CreateClassBody({
   const step2Ref = useRef<HTMLInputElement>(null);
   const step3Ref = useRef<HTMLInputElement>(null);
   const step4Ref = useRef<HTMLButtonElement>(null);
+  const consentRef = useRef<HTMLButtonElement>(null);
   const verifyCheckboxId = useId();
   const verifyErrorId = useId();
+  const consentCheckboxId = useId();
+  const consentErrorId = useId();
   const beadleSurnameId = useId();
   const beadleGivenId = useId();
 
@@ -133,11 +147,13 @@ function CreateClassBody({
     details.title.trim().length > 0 ||
     details.code.trim().length > 0 ||
     details.section.trim().length > 0 ||
+    courseHoursText.trim().length > 0 ||
     patterns.some((p) => p.weekdays.length > 0) ||
     beadleSurname.trim().length > 0 ||
     beadleGivenName.trim().length > 0 ||
     rows.some((r) => !isRowEmpty(r)) ||
-    verified;
+    verified ||
+    consentAttested;
 
   useEffect(() => {
     const warnUnload = (event: BeforeUnloadEvent) => {
@@ -238,6 +254,7 @@ function CreateClassBody({
 
   const detailsErrors = validateDetails(details);
   const patternIssues = validatePatterns(patterns);
+  const courseHoursParsed = parseCourseHoursToMinutes(courseHoursText);
   const rosterAnalysis = analyzeStudentRows(rows, { requireAtLeastOne: true });
   const progressValue = computeWizardProgress({
     details,
@@ -245,9 +262,15 @@ function CreateClassBody({
     patterns,
     rows,
     verified,
+    courseHoursError: courseHoursParsed.error,
+    consentAttested,
   });
   const schoolYears = schoolYearOptions(today, details.school_year);
   const schedStats = scheduleSummary(patterns);
+  const deletionDate =
+    !detailsErrors.term_months && details.term_end_month
+      ? computeDeletionDate(details.term_end_month)
+      : null;
 
   function goNextFromStep1() {
     setAttemptedStep1(true);
@@ -256,7 +279,8 @@ function CreateClassBody({
       detailsErrors.code ||
       detailsErrors.section ||
       detailsErrors.semester ||
-      detailsErrors.school_year
+      detailsErrors.school_year ||
+      detailsErrors.term_months
     ) {
       if (detailsErrors.title) step1Ref.current?.focus();
       return;
@@ -270,6 +294,7 @@ function CreateClassBody({
       !Number.isFinite(units) ||
       units < 0.5 ||
       units > 12 ||
+      Boolean(courseHoursParsed.error) ||
       patterns.length === 0 ||
       patternIssues.length > 0
     ) {
@@ -325,10 +350,16 @@ function CreateClassBody({
       step4Ref.current?.focus();
       return;
     }
+    if (!consentAttested) {
+      consentRef.current?.focus();
+      return;
+    }
     if (
       detailsErrors.title ||
       detailsErrors.code ||
       detailsErrors.section ||
+      detailsErrors.term_months ||
+      Boolean(courseHoursParsed.error) ||
       patternIssues.length > 0 ||
       rosterAnalysis.validRows.length === 0 ||
       rosterAnalysis.rowErrors.size > 0 ||
@@ -361,10 +392,15 @@ function CreateClassBody({
         section: details.section.trim(),
         semester: details.semester,
         school_year: details.school_year,
+        term_start_month: details.term_start_month,
+        term_end_month: details.term_end_month,
+        total_course_minutes: courseHoursParsed.minutes,
         units,
         patterns: cleanPatterns,
         names: composedNames,
         verified: true,
+        consent_attested: true,
+        notice_version: PRIVACY_NOTICE_VERSION,
         ...(composedBeadleName ? { beadle_name: composedBeadleName } : {}),
       },
       (result) => {
@@ -382,6 +418,10 @@ function CreateClassBody({
   const verifyError =
     attemptedStep4 && !verified
       ? "Confirm that you checked these student names against the official class list."
+      : undefined;
+  const consentError =
+    attemptedStep4 && !consentAttested
+      ? "Confirm that you obtained informed consent from each listed classmate before saving."
       : undefined;
 
   return (
@@ -442,6 +482,7 @@ function CreateClassBody({
                 errors={detailsErrors}
                 showAllErrors={attemptedStep1}
                 firstFieldRef={step1Ref}
+                showTermMonths
               />
             )}
 
@@ -449,6 +490,9 @@ function CreateClassBody({
               <SchedulePatternsEditor
                 units={units}
                 onUnitsChange={setUnits}
+                courseHoursText={courseHoursText}
+                onCourseHoursTextChange={setCourseHoursText}
+                courseHoursError={courseHoursParsed.error}
                 patterns={patterns}
                 onPatternsChange={setPatterns}
                 showMissingDays={attemptedStep2}
@@ -458,6 +502,8 @@ function CreateClassBody({
 
             {step === 3 && (
               <div className="grid gap-6">
+                <PreEntryConsentBox />
+
                 <section
                   aria-labelledby="wizard-beadle-name-heading"
                   className="grid gap-3.5 rounded-[var(--radius-inner)] border border-primary/25 bg-brand-tint/15 p-4 sm:p-5"
@@ -555,6 +601,15 @@ function CreateClassBody({
                         {semesterLabels[details.semester]}{" "}
                         {formatSchoolYear(details.school_year)}
                       </p>
+                      {details.term_start_month && details.term_end_month && (
+                        <p className="text-xs text-muted-foreground tabular-nums">
+                          Semester: {formatMonthYear(details.term_start_month)}{" "}
+                          to {formatMonthYear(details.term_end_month)}
+                          {deletionDate
+                            ? ` · Scheduled deletion: ${formatCalendarDate(deletionDate)} (Asia/Manila)`
+                            : ""}
+                        </p>
+                      )}
                     </div>
                     <Button
                       type="button"
@@ -576,6 +631,12 @@ function CreateClassBody({
                         {schedStats.meetings}{" "}
                         {schedStats.meetings === 1 ? "meeting" : "meetings"}
                         /week · {schedStats.hours} h/week
+                      </p>
+                      <p className="text-xs text-muted-foreground tabular-nums">
+                        Total course hours:{" "}
+                        {courseHoursParsed.minutes !== null
+                          ? formatMinutesAsHours(courseHoursParsed.minutes)
+                          : "Not set - AF indicator unavailable"}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {patterns.map((p) => (
@@ -670,8 +731,8 @@ function CreateClassBody({
                   </div>
                 </div>
 
-                {/* Privacy reminder + required verification checkbox */}
-                <div className="grid gap-3 rounded-[var(--radius-inner)] border border-border bg-secondary/40 p-4 text-sm">
+                {/* Privacy reminder + required roster verification & consent attestations */}
+                <div className="grid gap-3.5 rounded-[var(--radius-inner)] border border-border bg-secondary/40 p-4 text-sm">
                   <p className="text-muted-foreground">
                     Class lists and attendance records stay restricted to this
                     class. Share the{" "}
@@ -686,39 +747,80 @@ function CreateClassBody({
                     with classmates before recording attendance.
                   </p>
 
-                  <label
-                    htmlFor={verifyCheckboxId}
-                    className="flex min-h-11 cursor-pointer items-center gap-3 font-medium text-foreground select-none"
-                  >
-                    <Checkbox
-                      ref={step4Ref}
-                      id={verifyCheckboxId}
-                      checked={verified}
-                      disabled={command.busy}
-                      onCheckedChange={(checked) => {
-                        setVerified(checked === true);
-                      }}
-                      aria-invalid={Boolean(verifyError)}
-                      aria-describedby={verifyError ? verifyErrorId : undefined}
-                    />
-                    <span>
-                      I verified these student names against the official class
-                      list.
-                    </span>
-                  </label>
-
-                  {verifyError && (
-                    <p
-                      id={verifyErrorId}
-                      className="flex items-center gap-1.5 text-xs font-medium text-absent"
+                  <div className="grid gap-1.5">
+                    <label
+                      htmlFor={verifyCheckboxId}
+                      className="flex min-h-11 cursor-pointer items-center gap-3 font-medium text-foreground select-none"
                     >
-                      <AlertCircle
-                        className="size-3.5 shrink-0"
-                        aria-hidden="true"
+                      <Checkbox
+                        ref={step4Ref}
+                        id={verifyCheckboxId}
+                        checked={verified}
+                        disabled={command.busy}
+                        onCheckedChange={(checked) => {
+                          setVerified(checked === true);
+                        }}
+                        aria-invalid={Boolean(verifyError)}
+                        aria-describedby={verifyError ? verifyErrorId : undefined}
                       />
-                      <span>{verifyError}</span>
-                    </p>
-                  )}
+                      <span>
+                        I verified these student names against the official
+                        class list.
+                      </span>
+                    </label>
+
+                    {verifyError && (
+                      <p
+                        id={verifyErrorId}
+                        className="flex items-center gap-1.5 text-xs font-medium text-absent"
+                      >
+                        <AlertCircle
+                          className="size-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>{verifyError}</span>
+                      </p>
+                    )}
+                  </div>
+
+                  <div className="grid gap-1.5">
+                    <label
+                      htmlFor={consentCheckboxId}
+                      className="flex min-h-11 cursor-pointer items-center gap-3 font-medium text-foreground select-none"
+                    >
+                      <Checkbox
+                        ref={consentRef}
+                        id={consentCheckboxId}
+                        checked={consentAttested}
+                        disabled={command.busy}
+                        onCheckedChange={(checked) => {
+                          setConsentAttested(checked === true);
+                        }}
+                        aria-invalid={Boolean(consentError)}
+                        aria-describedby={
+                          consentError ? consentErrorId : undefined
+                        }
+                      />
+                      <span>
+                        I shared the privacy notice and obtained affirmative
+                        informed consent from each classmate listed here before
+                        entering their name.
+                      </span>
+                    </label>
+
+                    {consentError && (
+                      <p
+                        id={consentErrorId}
+                        className="flex items-center gap-1.5 text-xs font-medium text-absent"
+                      >
+                        <AlertCircle
+                          className="size-3.5 shrink-0"
+                          aria-hidden="true"
+                        />
+                        <span>{consentError}</span>
+                      </p>
+                    )}
+                  </div>
                 </div>
 
                 <div aria-live="polite">

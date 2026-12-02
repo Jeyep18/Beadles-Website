@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -26,7 +26,10 @@ import { formatMeetingDate, formatMeetingTime } from "./mark-display";
 import { localToday, type AttendanceData } from "./model";
 import {
   buildAttendanceReport,
+  dismissPdfNotice,
   downloadAttendancePdf,
+  hasDismissedPdfNotice,
+  resetPdfNoticeDismissal,
 } from "./report-pdf";
 
 function shortColDate(localDate: string): string {
@@ -43,6 +46,7 @@ function shortColDate(localDate: string): string {
 export function AttendanceReportDialog({
   open,
   onOpenChange,
+  userId,
   cls,
   patterns,
   attendance,
@@ -50,12 +54,16 @@ export function AttendanceReportDialog({
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  userId?: string | undefined;
   cls: ClassRecord;
   patterns: readonly SchedulePattern[];
   attendance: AttendanceData;
   /** When set, skips date selection and opens straight to the single-meeting report preview. */
   singleSessionId?: string | undefined;
 }) {
+  const effectiveUserId = userId?.trim() || "default";
+  const dismissCheckId = useId();
+
   const publishedSessions = useMemo(
     () =>
       attendance.sessions
@@ -73,8 +81,11 @@ export function AttendanceReportDialog({
       ? [singleSessionId]
       : publishedSessions.map((s) => s.id),
   );
-  const [step, setStep] = useState<"select" | "preview">(
+  const [step, setStep] = useState<"select" | "preview" | "notice">(
     singleSessionId ? "preview" : "select",
+  );
+  const [dontShowAgain, setDontShowAgain] = useState<boolean>(() =>
+    hasDismissedPdfNotice(effectiveUserId),
   );
 
   const appUrl =
@@ -100,7 +111,7 @@ export function AttendanceReportDialog({
     );
   }
 
-  function handleDownload() {
+  function triggerPdfDownload() {
     const safeCode = `${cls.code}-${cls.section}`
       .replace(/[^a-zA-Z0-9-_]+/g, "-")
       .replace(/^-|-$/g, "");
@@ -109,6 +120,30 @@ export function AttendanceReportDialog({
         ? report.sessions[0].local_date
         : localToday();
     downloadAttendancePdf(report, `${safeCode}-attendance-${suffix}`);
+  }
+
+  function handleDownloadClick() {
+    if (hasDismissedPdfNotice(effectiveUserId)) {
+      triggerPdfDownload();
+      return;
+    }
+    setDontShowAgain(false);
+    setStep("notice");
+  }
+
+  function handleOpenNotice() {
+    setDontShowAgain(hasDismissedPdfNotice(effectiveUserId));
+    setStep("notice");
+  }
+
+  function handleConfirmNoticeAndDownload() {
+    if (dontShowAgain) {
+      dismissPdfNotice(effectiveUserId);
+    } else {
+      resetPdfNoticeDismissal(effectiveUserId);
+    }
+    triggerPdfDownload();
+    setStep("preview");
   }
 
   return (
@@ -127,13 +162,17 @@ export function AttendanceReportDialog({
             <span className="min-w-0 [overflow-wrap:anywhere]">
               {step === "select"
                 ? "Create attendance report"
-                : "Attendance report preview"}
+                : step === "notice"
+                  ? "Sharing and temporary copies"
+                  : "Attendance report preview"}
             </span>
           </DialogTitle>
           <DialogDescription>
             {step === "select"
               ? "Choose which published meetings to include in the PDF sheet."
-              : "Review the attendance sheet below before downloading the PDF."}
+              : step === "notice"
+                ? "Review these sharing and copy rules before downloading the PDF."
+                : "Review the attendance sheet below before downloading the PDF."}
           </DialogDescription>
         </DialogHeader>
 
@@ -211,21 +250,75 @@ export function AttendanceReportDialog({
               </>
             )}
           </div>
+        ) : step === "notice" ? (
+          <div className="grid min-h-0 min-w-0 flex-1 gap-3.5 overflow-y-auto pr-1">
+            <div className="grid gap-2.5 rounded-[var(--radius-inner)] border border-primary/25 bg-brand-tint/30 p-3.5 text-sm leading-relaxed text-foreground">
+              <div className="flex items-start gap-2.5">
+                <Shield
+                  aria-hidden="true"
+                  className="mt-0.5 size-4 shrink-0 text-brand-text"
+                />
+                <div className="grid min-w-0 gap-2 text-xs sm:text-sm">
+                  <p>
+                    Exported attendance PDFs are strictly between you, as the
+                    assigned class beadle, and your course professor over an
+                    agreed private channel. Do not post sheets in class group
+                    chats or shared folders.
+                  </p>
+                  <p className="text-muted-foreground">
+                    Downloaded files leave Beadles++ access controls and
+                    scheduled post-semester deletion. Delete temporary copies
+                    from shared or borrowed devices after your professor
+                    receives the report.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <label
+              htmlFor={dismissCheckId}
+              className="flex min-h-11 min-w-0 cursor-pointer items-start gap-3 rounded-[var(--radius-inner)] border border-border-subtle bg-card px-3.5 py-2.5 text-sm select-none"
+            >
+              <Checkbox
+                id={dismissCheckId}
+                checked={dontShowAgain}
+                onCheckedChange={(checked) =>
+                  setDontShowAgain(checked === true)
+                }
+                className="mt-0.5"
+              />
+              <span className="min-w-0 leading-snug text-foreground">
+                I understand. Don&apos;t show this notice again for future
+                downloads.
+              </span>
+            </label>
+          </div>
         ) : (
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-3">
             <Alert
               role="status"
-              className="flex min-w-0 items-start gap-2.5 border-primary/25 bg-brand-tint/35 px-3 py-2.5 text-xs sm:px-3.5"
+              className="flex min-w-0 flex-wrap items-start justify-between gap-2.5 border-primary/25 bg-brand-tint/35 px-3 py-2.5 text-xs sm:flex-nowrap sm:items-center sm:px-3.5"
             >
-              <Shield
-                aria-hidden="true"
-                className="mt-0.5 size-4 shrink-0 text-brand-text"
-              />
-              <AlertDescription className="min-w-0 text-xs leading-relaxed text-foreground">
-                Share this PDF only with your instructor or another explicitly
-                authorized recipient through an agreed private channel.
-                Downloaded files are separate copies.
-              </AlertDescription>
+              <div className="flex min-w-0 flex-1 items-start gap-2.5">
+                <Shield
+                  aria-hidden="true"
+                  className="mt-0.5 size-4 shrink-0 text-brand-text"
+                />
+                <AlertDescription className="min-w-0 text-xs leading-relaxed text-foreground">
+                  Share this PDF exclusively between you and your course
+                  professor through an agreed private channel. Downloaded files
+                  are separate copies.
+                </AlertDescription>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="h-8 min-h-0 shrink-0 px-2.5 text-xs"
+                onClick={handleOpenNotice}
+              >
+                Sharing notice
+              </Button>
             </Alert>
 
             <div className="beadle-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-auto rounded-[var(--radius-inner)] border border-border bg-secondary/45 p-2.5 sm:p-4">
@@ -404,56 +497,81 @@ export function AttendanceReportDialog({
         )}
 
         <DialogFooter className="grid grid-cols-2 gap-2 border-t border-border-subtle pt-3 sm:flex sm:flex-row sm:items-center sm:justify-between">
-          {step === "preview" && !singleSessionId ? (
-            <Button
-              type="button"
-              variant="outline"
-              size="sm"
-              className="order-2 w-full sm:order-1 sm:w-auto"
-              onClick={() => setStep("select")}
-            >
-              <ArrowLeft aria-hidden="true" className="size-4" />
-              Choose dates
-            </Button>
+          {step === "notice" ? (
+            <>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="order-2 col-span-2 w-full sm:order-1 sm:w-auto"
+                onClick={() => setStep("preview")}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="button"
+                className="order-1 col-span-2 w-full sm:order-2 sm:ml-auto sm:w-auto"
+                disabled={report.sessions.length === 0}
+                onClick={handleConfirmNoticeAndDownload}
+              >
+                <Download aria-hidden="true" className="size-4" />
+                Confirm and download PDF
+              </Button>
+            </>
           ) : (
-            <Badge
-              variant="secondary"
-              className="order-2 h-9 justify-center self-center tabular-nums sm:order-1 sm:h-auto"
-            >
-              {report.students.length}{" "}
-              {report.students.length === 1 ? "student" : "students"}
-            </Badge>
-          )}
+            <>
+              {step === "preview" && !singleSessionId ? (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="order-2 w-full sm:order-1 sm:w-auto"
+                  onClick={() => setStep("select")}
+                >
+                  <ArrowLeft aria-hidden="true" className="size-4" />
+                  Choose dates
+                </Button>
+              ) : (
+                <Badge
+                  variant="secondary"
+                  className="order-2 h-9 justify-center self-center tabular-nums sm:order-1 sm:h-auto"
+                >
+                  {report.students.length}{" "}
+                  {report.students.length === 1 ? "student" : "students"}
+                </Badge>
+              )}
 
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            className="order-3 w-full sm:order-2 sm:ml-auto sm:w-auto"
-            onClick={() => onOpenChange(false)}
-          >
-            Close
-          </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                className="order-3 w-full sm:order-2 sm:ml-auto sm:w-auto"
+                onClick={() => onOpenChange(false)}
+              >
+                Close
+              </Button>
 
-          {step === "select" ? (
-            <Button
-              type="button"
-              className="order-1 col-span-2 w-full sm:order-3 sm:w-auto"
-              disabled={selectedIds.length === 0}
-              onClick={() => setStep("preview")}
-            >
-              Preview report
-            </Button>
-          ) : (
-            <Button
-              type="button"
-              className="order-1 col-span-2 w-full sm:order-3 sm:w-auto"
-              disabled={report.sessions.length === 0}
-              onClick={handleDownload}
-            >
-              <Download aria-hidden="true" className="size-4" />
-              Download PDF
-            </Button>
+              {step === "select" ? (
+                <Button
+                  type="button"
+                  className="order-1 col-span-2 w-full sm:order-3 sm:w-auto"
+                  disabled={selectedIds.length === 0}
+                  onClick={() => setStep("preview")}
+                >
+                  Preview report
+                </Button>
+              ) : (
+                <Button
+                  type="button"
+                  className="order-1 col-span-2 w-full sm:order-3 sm:w-auto"
+                  disabled={report.sessions.length === 0}
+                  onClick={handleDownloadClick}
+                >
+                  <Download aria-hidden="true" className="size-4" />
+                  Download PDF
+                </Button>
+              )}
+            </>
           )}
         </DialogFooter>
       </DialogContent>

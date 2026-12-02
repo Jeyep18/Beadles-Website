@@ -108,3 +108,78 @@ For local acceptance, run `node backend/scripts/test-beta-native.mjs` from the r
 ## Expanded synthetic pilot
 
 The earlier capacity migration provided 23 class slots, and V3 enforces up to 10 active classes per enabled beadle while V4 adds global approval gating via `manager_access_open()`. Confirm the target migration ledger, gate state, and occupied class count before adding test accounts. Verify the current Google sign-in audience, remaining write and provider budgets, and one authorized synthetic smoke pass before onboarding the full cohort. Measure overlapping attendance writes on the target staging setup before treating an expanded cohort as ready.
+
+## V5 public launch retention, privacy requests, and incident ownership
+
+Beadles++ is an independent, optional attendance tool for ADNU beadles and students running alongside the existing university attendance process, where the course professor remains responsible for attendance decisions and final grades.
+
+### Owner responsibility and privacy contact
+
+- John Francis Espiritu (or the designated app owner) handles technical crashes, suspected data leaks, policy violations, and app-level privacy requests.
+- Public privacy and support contact: `jfrancis.espiritu@gmail.com` (configured via `VITE_PRIVACY_CONTACT` in Cloudflare Pages build variables so it can be overridden before launch without code changes).
+- Active privacy notice and PDF sharing notice version: `2026-12-02` (stored in `private.privacy_policy_config.active_notice_version` and exposed via `public.active_privacy_notice_version()`).
+
+### Daily scheduled expiry job (`retention-cron.sql`)
+
+- [retention-cron.sql](supabase/retention-cron.sql) schedules `private.purge_expired_classes(25)` daily at `02:15 Asia/Manila` (`18:15 UTC`) under job name `'beadles-retention-purge'`. Install it only after applying `20261202120000_v5_public_launch_controls.sql`.
+- Check job runs and `private.class_retention_log` for `'purge_expired'` and `'purge_failed'` actions. Log entries store only `class_id`, `action`, `scheduled_delete_after`, and safe counts or `sqlstate` + `as_of_date`, with zero student names or attendance data.
+- If a run records `'purge_failed'` or leaves `remaining_expired > 0`:
+  1. Inspect the logged `sqlstate` and `class_id` in `private.class_retention_log`.
+  2. Check `cron.job_run_details` for lock timeouts or statement errors.
+  3. Retry safely in an operator SQL session with `select private.purge_expired_classes(25);` (or inspect a single blocked class and run `select private.purge_single_class('<class-uuid>', 'scheduled_expiry');`).
+- Whenever an early class deletion or privacy erasure removes a whole class before its `delete_after` date, copy the returned `class_id` into the operator's external off-DB tombstone UUID ledger immediately so backup restores cannot reintroduce it.
+
+### Owner-only SQL procedures (`20261202120000_v5_public_launch_controls.sql`)
+
+All owner maintenance routines live in `private`, run with `security definer`, and have `execute` revoked from `public`, `anon`, `authenticated`, and `service_role`. Run them only from an authorized operator SQL session.
+
+- **Correct a mistaken semester month.** If a beadle selected the wrong `term_start_month` or `term_end_month` at class creation (`edit_class` rejects term month changes in normal UI), run:
+
+  ```sql
+  select private.correct_class_term_months(
+    '<class-uuid>',
+    'YYYY-MM-01',
+    'YYYY-MM-01',
+    '<factual reason>'
+  );
+  ```
+
+  This validates the 1-to-12-month span, recalculates `delete_after` via `private.compute_class_delete_after`, increments `revision`, and logs `'owner_term_correction'` in `private.class_retention_log`. Rejects `synthetic_beta` and tombstoned classes.
+
+- **Handle an RA 10173 withdrawal, access, correction, or erasure request (with or without an account).**
+  1. **Identity check and turnaround.** Verify the requester's identity before acting. For students without a Beadles++ account, confirm class code/section, full roster name, and corroborating course details through a direct private reply (or via the class beadle/professor without exposing other classmates' data). Acknowledge requests within 48 hours and target completion within 7 calendar days for routine withdrawal/erasure or correction triage.
+  2. **Withdrawal for future meetings vs. full erasure.** If a classmate simply withdraws from future Beadles++ tracking and stays on the existing university attendance sheet, the class beadle uses `remove_enrollment` (`m2_command`), which sets `removed_at`, revokes join requests, clears `linked_user_id`, and removes student membership while keeping historical snapshots if already published. If the classmate requests full RA 10173 erasure (including past records) or has no account and withdraws completely, the owner runs:
+
+     ```sql
+     select private.erase_student_enrollment(
+       '<class-uuid>',
+       '<enrollment-uuid>',
+       '<factual reason>'
+     );
+     ```
+
+     This scrubs the student's entries from `attendance_corrections`, `attendance_records`, `session_roster`, `attendance_drafts` (`marks` and `roster`), `join_requests`, `enrollments`, `class_memberships` (student role only), `audit_events`, and `mutation_receipts` without altering other classmates' marks, and logs `'owner_student_erasure'` with zero student PII in `private.class_retention_log`.
+
+- **Legacy beta classes (`record_kind = 'synthetic_beta'`).** Existing pre-V5 classes are tagged `record_kind = 'synthetic_beta'` with `null` `term_start_month`, `term_end_month`, and `delete_after` (enforced by `classes_retention_consistency`). Keep them explicitly on the synthetic practice path; never guess semester dates or silently convert them into `real` classes.
+
+### Fallback custodian and instructor substitution continuity
+
+- **Beadle fallback custody.** Each class's main beadle keeps an access-restricted paper or spreadsheet fallback sheet alongside Beadles++, restricted solely to the assigned beadle and the course professor.
+- **Compromised or unavailable beadle.** If a beadle account is compromised, suspended, or suspected of policy violations, revoke manager access immediately in SQL:
+
+  ```sql
+  update public.pilot_beadles
+  set enabled = false
+  where user_id = '<auth-user-uuid>'
+  returning user_id;
+  ```
+
+  Keep the disabled row in `public.pilot_beadles` so re-signing in does not re-enable it.
+- **Instructor substitution.** When the main beadle is absent or paused, the course professor records attendance on the restricted fallback sheet or designates a substitute under the class's existing process. Never share a beadle's Google session or issue temporary in-app manager grants for a single meeting.
+- **Reconciliation on return.** Once the main beadle returns or a verified replacement is approved, refresh the class roster and meeting state and reconcile the fallback sheet row-by-row against Beadles++ by stable enrollment ID before resuming app-led publication.
+
+### Capacity and first-intake guardrails
+
+- Keep first-intake onboarding capped through the manual approval gate (`private.manager_access_config.approvals_open`), the per-beadle cap of 10 active classes, and the 23 active class slots in the existing capacity migration.
+- Monitor the shared write ceiling of 8,000 `mutation_receipts` and 64 MiB of receipt plus audit storage (with the 128 KiB reserve, 120 writes per actor per minute limit, and shared advisory lock `7726002`).
+- Review budget consumption after each week of the initial cohort, stop expanding approvals at 75%, pause app-led recording before 90%, and confirm database lock waits and latency before lifting the cohort cap.

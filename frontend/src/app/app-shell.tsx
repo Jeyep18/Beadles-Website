@@ -38,8 +38,14 @@ import { useAuth } from "@/features/auth/context";
 import { BETA_REVIEW_PREFIX } from "@/features/beta/review-intent";
 import type { ClassRecord } from "@/features/classes/gateway";
 import { classRole, useClassesData } from "@/features/classes/queries";
+import {
+  isLaunchHoldBypassPath,
+  isLaunchHoldEnabled,
+  isLaunchHoldOperator,
+} from "@/lib/launch-hold";
 import { useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
+import { LaunchHoldScreen } from "./launch-hold";
 
 const SIDEBAR_STORAGE_KEY = "beadle-sidebar-open";
 const DESKTOP_MEDIA_QUERY = "(min-width: 1024px)";
@@ -269,8 +275,8 @@ function SidebarNav({
 
 function pageTitleForPath(pathname: string): string {
   if (pathname === "/") return "Beadles++ | Class attendance for university beadles";
-  if (pathname === "/apply") return "Apply for the beadle beta | Beadles++";
-  if (pathname.startsWith(BETA_REVIEW_PREFIX)) return "Review beta application | Beadles++";
+  if (pathname === "/apply") return "Request beadle access | Beadles++";
+  if (pathname.startsWith(BETA_REVIEW_PREFIX)) return "Review beadle access request | Beadles++";
   if (pathname === "/privacy") return "Privacy notice | Beadles++";
   if (pathname === "/guide") return "Feature guide | Beadles++";
   if (pathname === "/about") return "About Beadles++";
@@ -320,7 +326,15 @@ export function AppShell() {
   const [mobileOpenPath, setMobileOpenPath] = useState<string | null>(null);
 
   const isSignedIn = state.status === "pending-access";
+  const launchHoldActive = isLaunchHoldEnabled();
+  const isOperatorPreview =
+    launchHoldActive && isSignedIn && isLaunchHoldOperator(state.email);
+  const isHoldBlocked =
+    launchHoldActive &&
+    !isOperatorPreview &&
+    !isLaunchHoldBypassPath(pathname);
   const showSidebar =
+    !isHoldBlocked &&
     isSignedIn &&
     pathname !== "/" &&
     pathname !== "/apply" &&
@@ -390,10 +404,10 @@ export function AppShell() {
             )}
 
             <Link
-              to={isSignedIn ? "/classes" : "/"}
+              to={isSignedIn && !isHoldBlocked ? "/classes" : "/"}
               className={cn(
                 "inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-inner)] px-1.5 font-semibold tracking-tight text-foreground transition-colors can-hover:hover:text-primary",
-                !isSignedIn && "lg:gap-2.5 lg:text-[1.0625rem]",
+                (!isSignedIn || isHoldBlocked) && "lg:gap-2.5 lg:text-[1.0625rem]",
               )}
             >
               <BrandMark />
@@ -402,18 +416,20 @@ export function AppShell() {
           </div>
 
           <div className="flex items-center gap-1">
-            {!isSignedIn ? (
+            {!isSignedIn || isHoldBlocked ? (
               <>
                 <nav
                   aria-label="Public navigation"
                   className="flex items-center gap-0.5 lg:gap-1"
                 >
-                  <Link
-                    to="/apply"
-                    className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-brand-text transition-colors can-hover:hover:bg-brand-tint/60 sm:px-3.5 lg:px-4 lg:text-[0.9375rem]"
-                  >
-                    Apply
-                  </Link>
+                  {!launchHoldActive && (
+                    <Link
+                      to="/apply"
+                      className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-brand-text transition-colors can-hover:hover:bg-brand-tint/60 sm:px-3.5 lg:px-4 lg:text-[0.9375rem]"
+                    >
+                      Apply
+                    </Link>
+                  )}
                   <Link
                     to="/privacy"
                     className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors can-hover:hover:bg-secondary can-hover:hover:text-foreground sm:px-3.5 lg:px-4 lg:text-[0.9375rem]"
@@ -604,9 +620,34 @@ export function AppShell() {
           className="flex min-w-0 flex-1 flex-col px-4 py-5 sm:px-6 sm:py-8 lg:px-8"
         >
           <div className="mx-auto flex w-full max-w-[68rem] flex-1 flex-col">
+            {isOperatorPreview && (
+              <div
+                role="status"
+                className="mb-4 rounded-[var(--radius-inner)] border border-border bg-secondary/60 px-3.5 py-2 text-xs text-muted-foreground"
+              >
+                <strong className="font-semibold text-foreground">
+                  Pre-launch hold active:
+                </strong>{" "}
+                Public visitors and closed-beta testers see the release update
+                notice. Operator preview is unlocked for {state.email}.
+              </div>
+            )}
             <ConnectionStatus />
             <div key={pathname} className="beadle-page-enter flex min-w-0 flex-1 flex-col">
-              <Outlet />
+              {isHoldBlocked ? (
+                state.status === "loading" ? (
+                  <p
+                    role="status"
+                    className="mx-auto my-auto py-12 text-sm text-muted-foreground"
+                  >
+                    Checking access…
+                  </p>
+                ) : (
+                  <LaunchHoldScreen />
+                )
+              ) : (
+                <Outlet />
+              )}
             </div>
           </div>
         </main>

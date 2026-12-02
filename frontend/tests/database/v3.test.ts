@@ -106,6 +106,14 @@ afterAll(async () => {
   await db.close();
 });
 
+const V5_NOTICE = "2026-12-02";
+const V5_CLASS_META = {
+  term_start_month: "2026-08",
+  term_end_month: "2026-12",
+  consent_attested: true,
+  notice_version: V5_NOTICE,
+};
+
 describe("V3 class-first flow, schedules, contacts, privacy and modality", () => {
   let mainClassId: string;
   let secondClassId: string;
@@ -116,6 +124,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     // Reject unverified class creation
     await expect(
       m2(1, "create_class", {
+        ...V5_CLASS_META,
         title: "Automata 1",
         code: "CSMC313",
         section: "ZC32Am",
@@ -131,6 +140,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     // Reject overlapping weekdays across patterns and roll back atomically
     await expect(
       m2(1, "create_class", {
+        ...V5_CLASS_META,
         title: "Overlap Class",
         code: "OVR101",
         section: "A",
@@ -150,6 +160,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     // Reject duplicate weekday inside a single pattern
     await expect(
       m2(1, "create_class", {
+        ...V5_CLASS_META,
         title: "Dup Day Class",
         code: "DUP101",
         section: "A",
@@ -166,6 +177,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     const createOp = op();
     const payload = {
       operation_id: createOp,
+      ...V5_CLASS_META,
       title: "Automata 1",
       code: "CSMC313",
       section: "ZC32Am",
@@ -244,6 +256,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
 
   it("allows multi-class per beadle and enforces a cap of 10 active classes", async () => {
     const second = await m2(1, "create_class", {
+      ...V5_CLASS_META,
       title: "Data Structures",
       code: "CSMC201",
       section: "B",
@@ -260,6 +273,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     const b2Classes: string[] = [];
     for (let i = 1; i <= 10; i++) {
       const res = await m2(2, "create_class", {
+        ...V5_CLASS_META,
         title: `Synthetic Class ${i}`,
         code: `SYN-${i}`,
         section: "A",
@@ -269,6 +283,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     }
     await expect(
       m2(2, "create_class", {
+        ...V5_CLASS_META,
         title: "Eleventh Class",
         code: "SYN-11",
         section: "A",
@@ -279,6 +294,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     // Archiving one class frees a slot below the 10-class cap
     await m2(2, "archive_class", { class_id: b2Classes[0], revision: 1 });
     const eleventh = await m2(2, "create_class", {
+      ...V5_CLASS_META,
       title: "Replacement Class",
       code: "SYN-11R",
       section: "A",
@@ -311,6 +327,10 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     await expect(
       asUser(1, "select code_hash from public.class_invites"),
     ).rejects.toThrow();
+
+    // Students 3 and 4 acknowledge the current privacy notice before joining
+    await m2(3, "accept_privacy", { notice_version: V5_NOTICE });
+    await m2(4, "accept_privacy", { notice_version: V5_NOTICE });
 
     // Student 3 joins using formatted lowercase code
     const req3 = await m2(3, "request_join", {
@@ -592,6 +612,8 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     const added = await m2(1, "add_roster", {
       class_id: mainClassId,
       names: ["Zeta, Brand New"],
+      consent_attested: true,
+      notice_version: V5_NOTICE,
     });
     const freshId = (added.ids as string[])[0]!;
     const rr1 = (
@@ -717,18 +739,18 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
   });
 
   it("records privacy_consents idempotently with owner-only RLS", async () => {
-    const first = await m2(3, "accept_privacy", { notice_version: "2026-11-27" });
-    expect(first.state).toBe("2026-11-27");
+    const first = await m2(3, "accept_privacy", { notice_version: V5_NOTICE });
+    expect(first.state).toBe(V5_NOTICE);
     // Repeat with new operation_id is idempotent
-    const second = await m2(3, "accept_privacy", { notice_version: "2026-11-27" });
-    expect(second.state).toBe("2026-11-27");
+    const second = await m2(3, "accept_privacy", { notice_version: V5_NOTICE });
+    expect(second.state).toBe(V5_NOTICE);
 
     expect(
       await asUser<{ notice_version: string }>(
         3,
         "select notice_version from public.privacy_consents",
       ),
-    ).toEqual([{ notice_version: "2026-11-27" }]);
+    ).toEqual([{ notice_version: V5_NOTICE }]);
     expect(
       await asUser(1, "select notice_version from public.privacy_consents"),
     ).toHaveLength(0);

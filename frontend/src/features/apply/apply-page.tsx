@@ -100,11 +100,12 @@ function ApplicationPrivacySummary({ compact = false }: { compact?: boolean }) {
         </Badge>
       </div>
       <p className="leading-relaxed text-muted-foreground">
-        Applying collects your verified @adnu.edu.ph email address, your full
-        name, any optional referral note you share, and your submission
-        timestamp. John Francis Espiritu reviews these records privately to
-        manage Beadles++ beta capacity. Do not enter class lists, student
-        attendance marks, or excuse details here.
+        Requesting beadle access collects your verified @adnu.edu.ph email
+        address, your full name, any optional referral note you share, the
+        privacy notice version, and submission and review timestamps. John
+        Francis Espiritu reviews these requests manually to manage Beadles++
+        access and capacity. Do not enter class lists, student attendance marks,
+        or excuse details here.
       </p>
       <div>
         <Link
@@ -122,11 +123,12 @@ function FacultyReviewBanner() {
   return (
     <Alert role="status" className="grid gap-1.5 border-primary/25 bg-brand-tint/35">
       <AlertTitle className="text-sm font-semibold text-foreground">
-        Live beadle manager approvals are paused for faculty review
+        New beadle access approvals are currently paused
       </AlertTitle>
       <AlertDescription className="text-sm text-muted-foreground">
-        Live manager access is closed during school and faculty review and will
-        open once confirmed. Student class access remains available.
+        Manual beadle access approvals are temporarily paused while intake
+        capacity and verification checks are reviewed. Student class access and
+        the existing university attendance process remain available.
       </AlertDescription>
     </Alert>
   );
@@ -194,16 +196,17 @@ export function ApplyPage() {
       className="mx-auto my-auto grid w-full max-w-xl min-w-0 gap-6 py-2 sm:py-6"
     >
       <header className="grid min-w-0 gap-3">
-        <Badge variant="brand">Closed beta</Badge>
-        <h1 id="apply-heading">Apply for the beadle beta</h1>
+        <Badge variant="brand">Beadle access</Badge>
+        <h1 id="apply-heading">Request beadle access</h1>
         <div className="flow-root min-w-0">
           <MascotWrap />
           <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-            Beadles++ is John Francis Espiritu&apos;s student-built attendance
-            project for @adnu.edu.ph beadles, not an official university system.
-            Sign in with your university Google account to request manager
-            access or check an existing application. Approved testers must
-            use fictional rosters and attendance during testing.
+            Beadles++ is an independent, optional attendance tool for ADNU
+            beadles and students that runs alongside the existing university
+            attendance process, where the course professor remains the authority
+            on attendance decisions and final grades. Sign in with your
+            university Google account to request manual beadle approval or
+            check an existing request.
           </p>
         </div>
       </header>
@@ -427,14 +430,14 @@ function SignedInApplyView({
       className="mx-auto my-auto grid w-full max-w-xl min-w-0 gap-5 py-2 sm:py-6"
     >
       <header className="grid min-w-0 gap-2.5">
-        <Badge variant="brand">Closed beta</Badge>
-        <h1 id="apply-signedin-heading">Beadle beta access</h1>
+        <Badge variant="brand">Beadle access</Badge>
+        <h1 id="apply-signedin-heading">Request beadle access</h1>
         <div className="flow-root min-w-0">
           <MascotWrap className="size-24 sm:size-28" />
           <p className="text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
             Signed in as{" "}
             <span className="font-medium text-foreground">{email}</span>.
-            Submit your name below to request manager access.
+            Submit your name below to request manual beadle approval.
           </p>
         </div>
       </header>
@@ -550,12 +553,12 @@ function ExistingApplicationCard({
         </div>
         <CardDescription>
           {status === "pending"
-            ? "Your beadle beta application is on file for private review by John Francis Espiritu."
+            ? "Your beadle access request is on file for manual review by John Francis Espiritu."
             : status === "approved"
               ? accessClosed
-                ? "Your application was approved. Manager access is currently paused."
-                : "Your application was approved. Manager access is currently unavailable for this account."
-              : "This account was not approved for beadle manager access in the current beta cohort. You can still join classes as a student."}
+                ? "Your request was approved. Beadle access is currently paused."
+                : "Your request was approved. Beadle access is currently unavailable for this account."
+              : "This account was not approved for beadle access. You can still join classes as a student or use your class's existing attendance process."}
         </CardDescription>
       </CardHeader>
 
@@ -759,10 +762,11 @@ function ApplicationFormCard({
   return (
     <Card className="min-w-0 gap-4 py-5">
       <CardHeader className="gap-1.5">
-        <CardTitle className="text-xl">Submit your beta application</CardTitle>
+        <CardTitle className="text-xl">Submit your beadle request</CardTitle>
         <CardDescription>
-          Tell John who is requesting beadle access for an @adnu.edu.ph class.
-          Students joining an existing class do not need this form.
+          Tell John Francis Espiritu who is requesting manual beadle approval
+          for an @adnu.edu.ph class. Students joining an existing class do not
+          need this form.
         </CardDescription>
       </CardHeader>
 
@@ -885,7 +889,8 @@ function ApplicationFormCard({
               />
               <span className="min-w-0 font-medium text-foreground">
                 I read the application privacy notice above and agree to submit
-                my verified @adnu.edu.ph email and name for beadle beta review.
+                my verified @adnu.edu.ph email and name for manual beadle access
+                review.
               </span>
             </label>
             {noticeError && (
@@ -939,7 +944,7 @@ function ApplicationFormCard({
                 disabled={busy || !canSubmitNetwork}
                 className="w-full sm:w-auto sm:min-w-48"
               >
-                {busy ? "Submitting..." : "Submit beta application"}
+                {busy ? "Submitting..." : "Submit access request"}
               </Button>
             </div>
 

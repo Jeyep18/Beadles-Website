@@ -341,6 +341,11 @@ test("permitted main beadle creates class via V3 wizard without 320px overflow",
       name: /I verified these student names against the official class list/,
     })
     .click();
+  await page
+    .getByRole("checkbox", {
+      name: /I shared the privacy notice and obtained affirmative informed consent/,
+    })
+    .click();
   await page.getByRole("button", { name: "Create class" }).click();
 
   await expect(page).toHaveURL(new RegExp(`/classes/${classId}$`));
@@ -466,7 +471,7 @@ test("closed approvals hide manager controls while keeping student access and /a
   await page.getByLabel(/Full name/i).fill("Cruz, Amihan");
   await page.getByLabel(/How did you hear about Beadles\+\+/i).fill("Department group");
   await page.getByRole("checkbox").click();
-  await page.getByRole("button", { name: /Submit beta application/i }).click();
+  await page.getByRole("button", { name: /Submit access request/i }).click();
   await expect(
     page.getByRole("heading", { name: /Pending review/i }),
   ).toBeVisible();
@@ -490,7 +495,7 @@ test("approved application reports paused manager access", async ({ page }) => {
     },
   });
   await page.goto("/apply");
-  await expect(page.getByText("Your application was approved. Manager access is currently paused.")).toBeVisible();
+  await expect(page.getByText("Your request was approved. Beadle access is currently paused.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Create class" })).toHaveCount(0);
 });
 
@@ -505,6 +510,9 @@ test("manager edits class details, adds/renames/removes student cleanly", async 
 
   await page.getByLabel("Surname").fill("Ñolasco");
   await page.getByLabel("Given name").fill("Synthetic");
+  await page
+    .getByRole("checkbox", { name: /I shared the privacy notice and obtained informed consent/i })
+    .click();
   await page.getByRole("button", { name: "Add to class list" }).click();
   await expect(page.getByText("Students added to the class list.")).toBeVisible();
 

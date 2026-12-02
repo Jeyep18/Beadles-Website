@@ -89,13 +89,11 @@ export function FeedbackPage({
   const canSubmitNetwork = Boolean(client) && online && !paused;
 
   const emailId = useId();
-  const ratingErrorId = useId();
   const contextId = useId();
   const contextErrorId = useId();
   const messageId = useId();
   const messageErrorId = useId();
 
-  const firstStarRef = useRef<HTMLButtonElement>(null);
   const contextInputRef = useRef<HTMLInputElement>(null);
   const messageInputRef = useRef<HTMLTextAreaElement>(null);
   const attemptRef = useRef<{ signature: string; operationId: string } | null>(
@@ -117,11 +115,6 @@ export function FeedbackPage({
 
   const trimmedContext = contextNote.trim();
   const trimmedMessage = message.trim();
-
-  const ratingError =
-    submitAttempted && rating === null
-      ? "Choose a star rating from 1 to 5."
-      : "";
 
   const contextError =
     trimmedContext.length > 200
@@ -153,10 +146,6 @@ export function FeedbackPage({
     if (submittingRef.current || !canSubmitNetwork || !client) return;
     setSubmitAttempted(true);
 
-    if (rating === null) {
-      firstStarRef.current?.focus();
-      return;
-    }
     if (trimmedContext.length > 200) {
       contextInputRef.current?.focus();
       return;
@@ -233,7 +222,7 @@ export function FeedbackPage({
     >
       <header className="grid min-w-0 gap-2">
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="brand">Beta feedback</Badge>
+          <Badge variant="brand">Feedback</Badge>
         </div>
         <h1 id="feedback-heading">Send feedback</h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
@@ -350,19 +339,20 @@ export function FeedbackPage({
               <fieldset className="grid min-w-0 gap-2" disabled={busy}>
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <legend className="text-sm font-medium text-foreground">
-                    Overall rating
+                    Overall rating{" "}
+                    <span className="font-normal text-muted-foreground">
+                      (optional)
+                    </span>
                   </legend>
                   <span className="text-xs font-medium text-muted-foreground tabular-nums">
                     {(hoverRating ?? rating) !== null
                       ? `${hoverRating ?? rating} / 5 · ${RATING_LABELS[(hoverRating ?? rating) as number]}`
-                      : "1 (lowest) to 5 (highest)"}
+                      : "Optional, 1 (lowest) to 5 (highest)"}
                   </span>
                 </div>
                 <div
                   role="radiogroup"
                   aria-label="Overall rating from 1 to 5 stars"
-                  aria-invalid={Boolean(ratingError)}
-                  aria-describedby={ratingError ? ratingErrorId : undefined}
                   onMouseLeave={() => setHoverRating(null)}
                   className="grid w-full grid-cols-5 gap-2"
                 >
@@ -372,15 +362,14 @@ export function FeedbackPage({
                     return (
                       <button
                         key={value}
-                        ref={value === 1 ? firstStarRef : undefined}
                         type="button"
                         role="radio"
                         aria-checked={selected}
-                        aria-label={`${value} ${value === 1 ? "star" : "stars"} — ${RATING_LABELS[value]}`}
+                        aria-label={`${value} ${value === 1 ? "star" : "stars"} - ${RATING_LABELS[value]}`}
                         disabled={busy}
                         onMouseEnter={() => setHoverRating(value)}
                         onClick={() => {
-                          setRating(value);
+                          setRating((prev) => (prev === value ? null : value));
                           if (submitError) setSubmitError("");
                         }}
                         className={cn(
@@ -403,16 +392,6 @@ export function FeedbackPage({
                     );
                   })}
                 </div>
-                {ratingError && (
-                  <p
-                    id={ratingErrorId}
-                    role="alert"
-                    className="flex items-center gap-1.5 text-xs font-medium text-absent"
-                  >
-                    <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
-                    <span>{ratingError}</span>
-                  </p>
-                )}
               </fieldset>
 
               <div className="grid min-w-0 gap-1.5">
@@ -508,11 +487,12 @@ export function FeedbackPage({
                   </Badge>
                 </div>
                 <p className="leading-relaxed text-muted-foreground">
-                  Sending feedback stores your verified @adnu.edu.ph email and
-                  message privately and delivers them to John Francis Espiritu
-                  through Resend with open and click tracking off. Do not
-                  include student names, real attendance records, excuse
-                  details, or class invite links.
+                  Sending feedback stores your verified @adnu.edu.ph email,
+                  category, optional 1-to-5 star rating, optional device or
+                  page note, message, notice version, and timestamp privately
+                  and delivers them to John Francis Espiritu through Resend with
+                  open and click tracking off. Do not enter student names,
+                  attendance marks, excuse details, or class invite links.
                 </p>
                 <div>
                   <Link

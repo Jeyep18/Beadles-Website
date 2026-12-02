@@ -9,6 +9,13 @@ import {
   startOfWeek,
   subMonths,
 } from "date-fns";
+import {
+  computeEmptyAfIndicator,
+  computeEnrollmentAfIndicator,
+  isEnrollmentEligibleOnDate,
+  type AfEnrollment,
+  type AfIndicator,
+} from "@/features/attendance/af-threshold";
 import { formatMeetingTime } from "@/features/attendance/mark-display";
 import {
   localToday,
@@ -62,6 +69,7 @@ export interface StudentProjection {
   byDate: Map<string, StudentMeetingEntry[]>;
   flaggedEntries: StudentMeetingEntry[];
   metrics: StudentMetrics;
+  afIndicator: AfIndicator;
   hasUnknown: boolean;
   contacts: StudentContactRow[];
   legacyContact: string | null;
@@ -151,6 +159,29 @@ function resolveAllowedEnrollmentIds(
   return { allowedIds: new Set(), viewerEligibleFallback: false, linkedRows: [] };
 }
 
+function resolveTotalCourseMinutesOption(
+  classId: string,
+  classesData: WorkspaceData | undefined,
+  totalCourseMinutes?:
+    | number
+    | null
+    | { totalCourseMinutes?: number | null | undefined },
+): number | null {
+  if (typeof totalCourseMinutes === "number" || totalCourseMinutes === null) {
+    return totalCourseMinutes;
+  }
+  if (
+    totalCourseMinutes &&
+    typeof totalCourseMinutes === "object" &&
+    "totalCourseMinutes" in totalCourseMinutes &&
+    totalCourseMinutes.totalCourseMinutes !== undefined
+  ) {
+    return totalCourseMinutes.totalCourseMinutes ?? null;
+  }
+  const classRow = classesData?.classes.find((row) => row.id === classId);
+  return classRow?.total_course_minutes ?? null;
+}
+
 /**
  * Computes strictly the signed-in student's own published/cancelled history.
  * Never reads drafts, other students' snapshots/marks, or class-wide counts.
@@ -160,10 +191,19 @@ export function resolveStudentProjection(
   classId: string,
   classesData: WorkspaceData | undefined,
   attendanceData: AttendanceData,
+  totalCourseMinutes?:
+    | number
+    | null
+    | { totalCourseMinutes?: number | null | undefined },
 ): StudentProjection {
   const serverNow = Date.parse(attendanceData.serverTime);
   const { allowedIds, viewerEligibleFallback, linkedRows } =
     resolveAllowedEnrollmentIds(userId, classId, classesData, attendanceData);
+  const resolvedTotalCourseMinutes = resolveTotalCourseMinutesOption(
+    classId,
+    classesData,
+    totalCourseMinutes,
+  );
 
   const ownSnapshots = attendanceData.snapshots.filter((row) =>
     allowedIds.has(row.enrollment_id),
@@ -174,6 +214,86 @@ export function resolveStudentProjection(
   const ownCorrections = attendanceData.corrections.filter((row) =>
     allowedIds.has(row.enrollment_id),
   );
+
+  const ownEnrollments: AfEnrollment[] = [...allowedIds].map((id) => {
+    const fromLinked = linkedRows.find((row) => row.id === id);
+    if (fromLinked) return fromLinked;
+    const fromAttendance = attendanceData.enrollments.find(
+      (row) => row.id === id,
+    );
+    if (fromAttendance) {
+      return {
+        id: fromAttendance.id,
+        class_id: classId,
+        eligible_from: fromAttendance.eligible_from,
+        eligible_until: fromAttendance.eligible_until,
+      };
+    }
+    return {
+      id,
+      class_id: classId,
+      eligible_from: "-infinity",
+      eligible_until: null,
+    };
+  });
+
+  const ownScopedAttendance: AttendanceData = {
+    ...attendanceData,
+    sessions: attendanceData.sessions.filter(
+      (session) => !session.class_id || session.class_id === classId,
+    ),
+    drafts: [],
+    records: ownRecords,
+    corrections: ownCorrections,
+    snapshots: ownSnapshots,
+  };
+
+  let afIndicator: AfIndicator;
+  if (ownEnrollments.length === 0) {
+    afIndicator = computeEmptyAfIndicator(resolvedTotalCourseMinutes);
+  } else if (ownEnrollments.length === 1 && ownEnrollments[0]) {
+    afIndicator = computeEnrollmentAfIndicator({
+      attendance: ownScopedAttendance,
+      enrollment: ownEnrollments[0],
+      totalCourseMinutes: resolvedTotalCourseMinutes,
+    });
+  } else {
+    // Deduplicate per session if the student has multiple own enrollments
+    const synthId = "__own_student__";
+    const dedupedRecords: AttendanceData["records"] = [];
+    for (const session of ownScopedAttendance.sessions) {
+      const matching = ownEnrollments
+        .filter((enr) => isEnrollmentEligibleOnDate(enr, session.local_date))
+        .map((enr) =>
+          ownRecords.find(
+            (rec) => rec.session_id === session.id && rec.enrollment_id === enr.id,
+          ),
+        )
+        .find((rec) => rec?.mark === "A");
+      if (matching) {
+        dedupedRecords.push({
+          session_id: session.id,
+          enrollment_id: synthId,
+          mark: "A",
+          ...(matching.excused ? { excused: true } : {}),
+        });
+      }
+    }
+    afIndicator = computeEnrollmentAfIndicator({
+      attendance: {
+        ...ownScopedAttendance,
+        records: dedupedRecords,
+        snapshots: [],
+      },
+      enrollment: {
+        id: synthId,
+        class_id: classId,
+        eligible_from: "-infinity",
+        eligible_until: null,
+      },
+      totalCourseMinutes: resolvedTotalCourseMinutes,
+    });
+  }
 
   const visibleSessions = attendanceData.sessions
     .filter((session) => {
@@ -293,6 +413,7 @@ export function resolveStudentProjection(
       meetingsHeld,
       markedMeetings,
     },
+    afIndicator,
     hasUnknown,
     contacts,
     legacyContact,

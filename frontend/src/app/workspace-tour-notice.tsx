@@ -21,19 +21,19 @@ const WHATS_NEW_ITEMS = [
     icon: Sparkles,
     title: "Interactive 6-step Kiko tour",
     detail:
-      "A quick animated walkthrough of rosters, private drafts, publishing, and PDF reports.",
+      "A quick animated walkthrough of consent-backed rosters, private drafts, publishing, and instructor-only PDF reports.",
   },
   {
     icon: BookOpen,
     title: "Updated Feature guide",
     detail:
-      "Replay any tour step or check quick task references anytime from your account menu.",
+      "Replay any tour step or check rules for pre-entry consent, 3-month post-semester retention, the >20% AF indicator, and PDF sharing anytime.",
   },
   {
     icon: Star,
-    title: "5-star beta feedback",
+    title: "Optional 5-star feedback",
     detail:
-      "Rate your experience and send suggestions straight to John from Send feedback.",
+      "Optionally rate your experience and send suggestions straight to John from Send feedback.",
   },
 ] as const;
 
@@ -132,7 +132,7 @@ export function WorkspaceTourNotice({ userId }: { userId: string }) {
               </p>
             </div>
             <p className="text-xs text-muted-foreground">
-              See the new 6-step Kiko walkthrough, updated Feature guide, and 5-star feedback.
+              See the 6-step Kiko walkthrough, updated Feature guide, and optional 5-star feedback.
             </p>
           </div>
         </div>

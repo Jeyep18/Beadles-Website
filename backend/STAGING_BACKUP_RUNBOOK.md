@@ -65,3 +65,34 @@ On November 22, 2026, the post-M4 staging export restored locally. All 17 checke
 On November 27, 2026, two additional isolated restores verified the V3 staging release under local Windows DPAPI encryption. The pre-reset export matched all 17 checked tables and validated 32 foreign keys before applying `20261127120000_v3_class_flow.sql`, and the post-release export matched all 20 checked tables and validated 36 foreign keys while preserving seven Google accounts and four enabled beadle approvals. Both disposable restore databases were dropped after verification.
 
 Staging currently uses local custody on John's PC. Off-PC portable encrypted custody and a provider-compatible full-project restore remain required before relying on Beadles++ for live semester records. No scheduled job or expiry automation is active.
+
+## V5 retention, backup expiry, restore tombstones, and temporary copies
+
+Beadles++ operates as an independent, optional attendance tool for ADNU beadles and students alongside the existing university attendance process, where the course professor remains responsible for attendance decisions and final grades. Real class records remain available through the semester and a three-month post-semester recovery window, then expire on `delete_after` (the last day of the third calendar month after `term_end_month` in `Asia/Manila` time).
+
+### How deletion applies to backups
+
+- Keep only the latest three verified encrypted off-PC snapshots in John's portable backup location.
+- Discard expired snapshots older than the active retention window, and retire or replace snapshots before reusing a backup set past any real class's `delete_after` deadline.
+- Maintain a small encrypted off-DB tombstone ledger alongside the backups recording any `<class-uuid>` deleted early or erased under privacy requests (with deletion date and non-identifying reason code, never student names). If a class is purged early via `private.purge_single_class` or erased, add its UUID to that external ledger immediately so no older snapshot can resurrect it.
+
+### Mandatory post-restore sequence before serving traffic
+
+Never resume application traffic or scheduled jobs directly after restoring a database snapshot. Run these steps in order:
+
+1. **Restore with writes and cron paused.** Restore `schema.sql` and `data.sql` into the target or disposable PostgreSQL database while Cloudflare Pages or application writes are paused and both `pg_cron` schedules (`beadles-retention-purge` and `beadles-beta-email`) are paused or unscheduled.
+2. **Verify immediate access-boundary blocking.** Confirm `private.class_is_accessible(id)` immediately returns `false` across RLS, `private.class_summaries()`, `m2_command`, and `m3_workspace` for every `real` class whose `delete_after <= (clock_timestamp() at time zone 'Asia/Manila')::date` or whose UUID exists in `private.deleted_class_tombstones`.
+3. **Reapply external tombstones and purge expired classes.** Pass the operator's maintained off-DB UUID array of early-deleted or privacy-erased classes to:
+
+   ```sql
+   select private.reapply_deletion_tombstones(<external_tombstone_uuid_array>, null);
+   ```
+
+   This inserts the external UUIDs into `private.deleted_class_tombstones`, runs `private.purge_single_class(cid, 'tombstone_reapplied')` for each matching class in the restored snapshot, and runs `private.purge_expired_classes(100, null)` for any class whose `delete_after` has passed as of the current `Asia/Manila` date.
+4. **Re-verify zero leaked rows before resuming traffic.** Confirm zero expired (`record_kind = 'real'` and `delete_after <= (clock_timestamp() at time zone 'Asia/Manila')::date`) or tombstoned classes remain in `public.classes`, `public.enrollments`, `public.session_roster`, `public.attendance_records`, `public.attendance_corrections`, `public.attendance_drafts`, `public.class_sessions`, `public.class_attendance_contacts`, `public.class_schedule_patterns`, `public.join_requests`, `public.class_invites`, `public.class_consent_attestations`, `public.class_memberships`, `public.audit_events`, and `public.mutation_receipts`. Check `private.class_retention_log` for any `'purge_failed'` entries before re-enabling cron and traffic.
+
+### Temporary PDF exports and fallback copies
+
+- Exported attendance PDFs and paper or spreadsheet fallback sheets live outside Beadles++ database backups and scheduled database deletion.
+- Beadles share exported PDFs exclusively with the course professor over an agreed private channel (never in class group chats or shared drives) and delete temporary PDF copies from shared or borrowed devices immediately after delivery.
+- Paper and spreadsheet fallback copies remain restricted to the assigned main beadle and the course professor, and must be disposed of securely once the three-month post-semester recovery window closes.

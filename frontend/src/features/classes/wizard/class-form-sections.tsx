@@ -1,5 +1,15 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { AlertCircle, AlertTriangle, Plus, Trash2, X } from "lucide-react";
+import { Link } from "@tanstack/react-router";
+import {
+  AlertCircle,
+  AlertTriangle,
+  Check,
+  ChevronDown,
+  Copy,
+  Plus,
+  Trash2,
+  X,
+} from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,10 +22,15 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 import {
   composeRosterName,
+  computeDeletionDate,
+  formatCalendarDate,
+  formatMonthYear,
   parsePastedNames,
+  PRE_ENTRY_CONSENT_MESSAGE,
   ROSTER_LIMIT,
   scheduleSummary,
   semesterLabels,
@@ -27,9 +42,11 @@ import {
   type Weekday,
 } from "../model";
 import {
+  defaultTermMonths,
   isRowEmpty,
   makePattern,
   makeStudentRow,
+  termYearOptions,
   type ClassDetailsDraft,
   type DetailsErrors,
   type EditablePattern,
@@ -50,6 +67,30 @@ function FieldError({ id, message }: { id: string; message?: string | undefined 
   );
 }
 
+const MONTH_OPTIONS = [
+  { value: "01", label: "January" },
+  { value: "02", label: "February" },
+  { value: "03", label: "March" },
+  { value: "04", label: "April" },
+  { value: "05", label: "May" },
+  { value: "06", label: "June" },
+  { value: "07", label: "July" },
+  { value: "08", label: "August" },
+  { value: "09", label: "September" },
+  { value: "10", label: "October" },
+  { value: "11", label: "November" },
+  { value: "12", label: "December" },
+] as const;
+
+function splitYearMonth(
+  value: string | undefined,
+  fallback: string,
+): { year: string; month: string } {
+  const source = value && /^\d{4}-\d{2}/.test(value) ? value : fallback;
+  const [year = "2026", month = "08"] = source.split("-");
+  return { year, month: month.slice(0, 2) };
+}
+
 export function ClassDetailsFields({
   details,
   onChange,
@@ -57,6 +98,7 @@ export function ClassDetailsFields({
   errors,
   showAllErrors,
   firstFieldRef,
+  showTermMonths,
   disabled = false,
 }: {
   details: ClassDetailsDraft;
@@ -65,6 +107,7 @@ export function ClassDetailsFields({
   errors: DetailsErrors;
   showAllErrors: boolean;
   firstFieldRef?: React.RefObject<HTMLInputElement | null> | undefined;
+  showTermMonths?: boolean | undefined;
   disabled?: boolean | undefined;
 }) {
   const idPrefix = useId();
@@ -79,6 +122,33 @@ export function ClassDetailsFields({
   const sectionError =
     (showAllErrors || touched.section) ? errors.section : undefined;
 
+  const hasTermMonths =
+    showTermMonths ??
+    (details.term_start_month !== undefined ||
+      details.term_end_month !== undefined);
+  const currentDefaults = defaultTermMonths(
+    details.semester,
+    details.school_year,
+  );
+  const startParts = splitYearMonth(
+    details.term_start_month,
+    currentDefaults.term_start_month,
+  );
+  const endParts = splitYearMonth(
+    details.term_end_month,
+    currentDefaults.term_end_month,
+  );
+  const yearChoices = termYearOptions(schoolYears, [
+    details.term_start_month,
+    details.term_end_month,
+  ]);
+  const termEndMonth =
+    details.term_end_month ?? currentDefaults.term_end_month;
+  const deletionDate =
+    hasTermMonths && !errors.term_months
+      ? computeDeletionDate(termEndMonth)
+      : null;
+
   const titleId = `${idPrefix}-title`;
   const titleErrorId = `${idPrefix}-title-error`;
   const codeId = `${idPrefix}-code`;
@@ -87,6 +157,51 @@ export function ClassDetailsFields({
   const sectionErrorId = `${idPrefix}-section-error`;
   const semesterId = `${idPrefix}-semester`;
   const schoolYearId = `${idPrefix}-school-year`;
+  const startMonthId = `${idPrefix}-start-month`;
+  const startYearId = `${idPrefix}-start-year`;
+  const endMonthId = `${idPrefix}-end-month`;
+  const endYearId = `${idPrefix}-end-year`;
+  const termMonthsErrorId = `${idPrefix}-term-months-error`;
+
+  function handleSemesterChange(nextSemester: Semester) {
+    if (!hasTermMonths) {
+      onChange({ ...details, semester: nextSemester });
+      return;
+    }
+    const matchesPrevDefault =
+      details.term_start_month === currentDefaults.term_start_month &&
+      details.term_end_month === currentDefaults.term_end_month;
+    if (matchesPrevDefault) {
+      const nextDefaults = defaultTermMonths(nextSemester, details.school_year);
+      onChange({
+        ...details,
+        semester: nextSemester,
+        ...nextDefaults,
+      });
+      return;
+    }
+    onChange({ ...details, semester: nextSemester });
+  }
+
+  function handleSchoolYearChange(nextSchoolYear: string) {
+    if (!hasTermMonths) {
+      onChange({ ...details, school_year: nextSchoolYear });
+      return;
+    }
+    const matchesPrevDefault =
+      details.term_start_month === currentDefaults.term_start_month &&
+      details.term_end_month === currentDefaults.term_end_month;
+    if (matchesPrevDefault) {
+      const nextDefaults = defaultTermMonths(details.semester, nextSchoolYear);
+      onChange({
+        ...details,
+        school_year: nextSchoolYear,
+        ...nextDefaults,
+      });
+      return;
+    }
+    onChange({ ...details, school_year: nextSchoolYear });
+  }
 
   return (
     <div className="grid gap-4">
@@ -177,9 +292,7 @@ export function ClassDetailsFields({
           <Label htmlFor={semesterId}>Semester</Label>
           <Select
             value={details.semester}
-            onValueChange={(val) =>
-              onChange({ ...details, semester: val as Semester })
-            }
+            onValueChange={(val) => handleSemesterChange(val as Semester)}
             disabled={disabled}
           >
             <SelectTrigger
@@ -202,9 +315,7 @@ export function ClassDetailsFields({
           <Label htmlFor={schoolYearId}>School year</Label>
           <Select
             value={details.school_year}
-            onValueChange={(val) =>
-              onChange({ ...details, school_year: val })
-            }
+            onValueChange={handleSchoolYearChange}
             disabled={disabled}
           >
             <SelectTrigger
@@ -227,6 +338,214 @@ export function ClassDetailsFields({
           </Select>
         </div>
       </div>
+
+      {/* 6. Semester start and end months + live retention preview */}
+      {hasTermMonths && (
+        <div className="grid gap-3 rounded-[var(--radius-inner)] border border-border bg-secondary/35 p-4">
+          <div className="grid gap-0.5">
+            <p className="text-sm font-semibold text-foreground">
+              Semester months and data retention
+            </p>
+            <p className="text-xs text-muted-foreground">
+              Choose the actual start and end month of this class term (up to 12
+              months apart).
+            </p>
+          </div>
+
+          <div className="grid gap-4 sm:grid-cols-2">
+            <fieldset className="grid gap-1.5" disabled={disabled}>
+              <legend className="text-xs font-medium text-muted-foreground">
+                Start month and year
+              </legend>
+              <div className="grid grid-cols-[1fr_auto] gap-2">
+                <div>
+                  <Label htmlFor={startMonthId} className="sr-only">
+                    Start month
+                  </Label>
+                  <Select
+                    value={startParts.month}
+                    onValueChange={(month) =>
+                      onChange({
+                        ...details,
+                        term_start_month: `${startParts.year}-${month}`,
+                      })
+                    }
+                    disabled={disabled}
+                  >
+                    <SelectTrigger
+                      id={startMonthId}
+                      aria-label="Start month"
+                      aria-invalid={Boolean(errors.term_months)}
+                      aria-describedby={
+                        errors.term_months ? termMonthsErrorId : undefined
+                      }
+                      className="min-h-11 w-full rounded-[var(--radius-inner)] border-input bg-card px-3 text-sm shadow-2xs"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      {MONTH_OPTIONS.map((m) => (
+                        <SelectItem
+                          key={m.value}
+                          value={m.value}
+                          className="min-h-10"
+                        >
+                          {m.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor={startYearId} className="sr-only">
+                    Start year
+                  </Label>
+                  <Select
+                    value={startParts.year}
+                    onValueChange={(year) =>
+                      onChange({
+                        ...details,
+                        term_start_month: `${year}-${startParts.month}`,
+                      })
+                    }
+                    disabled={disabled}
+                  >
+                    <SelectTrigger
+                      id={startYearId}
+                      aria-label="Start year"
+                      aria-invalid={Boolean(errors.term_months)}
+                      aria-describedby={
+                        errors.term_months ? termMonthsErrorId : undefined
+                      }
+                      className="min-h-11 w-24 rounded-[var(--radius-inner)] border-input bg-card px-3 text-sm tabular-nums shadow-2xs"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      {yearChoices.map((yr) => (
+                        <SelectItem
+                          key={yr}
+                          value={yr}
+                          className="min-h-10 tabular-nums"
+                        >
+                          {yr}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </fieldset>
+
+            <fieldset className="grid gap-1.5" disabled={disabled}>
+              <legend className="text-xs font-medium text-muted-foreground">
+                End month and year
+              </legend>
+              <div className="grid grid-cols-[1fr_auto] gap-2">
+                <div>
+                  <Label htmlFor={endMonthId} className="sr-only">
+                    End month
+                  </Label>
+                  <Select
+                    value={endParts.month}
+                    onValueChange={(month) =>
+                      onChange({
+                        ...details,
+                        term_end_month: `${endParts.year}-${month}`,
+                      })
+                    }
+                    disabled={disabled}
+                  >
+                    <SelectTrigger
+                      id={endMonthId}
+                      aria-label="End month"
+                      aria-invalid={Boolean(errors.term_months)}
+                      aria-describedby={
+                        errors.term_months ? termMonthsErrorId : undefined
+                      }
+                      className="min-h-11 w-full rounded-[var(--radius-inner)] border-input bg-card px-3 text-sm shadow-2xs"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      {MONTH_OPTIONS.map((m) => (
+                        <SelectItem
+                          key={m.value}
+                          value={m.value}
+                          className="min-h-10"
+                        >
+                          {m.label}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+
+                <div>
+                  <Label htmlFor={endYearId} className="sr-only">
+                    End year
+                  </Label>
+                  <Select
+                    value={endParts.year}
+                    onValueChange={(year) =>
+                      onChange({
+                        ...details,
+                        term_end_month: `${year}-${endParts.month}`,
+                      })
+                    }
+                    disabled={disabled}
+                  >
+                    <SelectTrigger
+                      id={endYearId}
+                      aria-label="End year"
+                      aria-invalid={Boolean(errors.term_months)}
+                      aria-describedby={
+                        errors.term_months ? termMonthsErrorId : undefined
+                      }
+                      className="min-h-11 w-24 rounded-[var(--radius-inner)] border-input bg-card px-3 text-sm tabular-nums shadow-2xs"
+                    >
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent position="popper">
+                      {yearChoices.map((yr) => (
+                        <SelectItem
+                          key={yr}
+                          value={yr}
+                          className="min-h-10 tabular-nums"
+                        >
+                          {yr}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+            </fieldset>
+          </div>
+
+          {errors.term_months && (
+            <FieldError id={termMonthsErrorId} message={errors.term_months} />
+          )}
+
+          {deletionDate && (
+            <div
+              role="status"
+              className="grid gap-1 rounded-[var(--radius-inner)] border border-border-subtle bg-card px-3.5 py-2.5 text-xs"
+            >
+              <p className="font-semibold text-foreground tabular-nums">
+                Scheduled deletion: {formatCalendarDate(deletionDate)}{" "}
+                (Asia/Manila)
+              </p>
+              <p className="leading-relaxed text-muted-foreground">
+                Class records stay available during the 3-month post-semester
+                recovery window after {formatMonthYear(termEndMonth)} until
+                scheduled deletion.
+              </p>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -234,6 +553,9 @@ export function ClassDetailsFields({
 export function SchedulePatternsEditor({
   units,
   onUnitsChange,
+  courseHoursText,
+  onCourseHoursTextChange,
+  courseHoursError,
   patterns,
   onPatternsChange,
   showMissingDays,
@@ -243,6 +565,9 @@ export function SchedulePatternsEditor({
 }: {
   units: number;
   onUnitsChange: (units: number) => void;
+  courseHoursText?: string | undefined;
+  onCourseHoursTextChange?: ((value: string) => void) | undefined;
+  courseHoursError?: string | null | undefined;
   patterns: readonly EditablePattern[];
   onPatternsChange: (patterns: EditablePattern[]) => void;
   showMissingDays: boolean;
@@ -253,6 +578,9 @@ export function SchedulePatternsEditor({
   const idPrefix = useId();
   const unitsId = `${idPrefix}-units`;
   const unitsErrorId = `${idPrefix}-units-err`;
+  const courseHoursId = `${idPrefix}-course-hours`;
+  const courseHoursHelpId = `${idPrefix}-course-hours-help`;
+  const courseHoursErrorId = `${idPrefix}-course-hours-err`;
   const [unitsText, setUnitsText] = useState(() =>
     Number.isFinite(units) && units > 0 ? String(units) : "",
   );
@@ -338,12 +666,48 @@ export function SchedulePatternsEditor({
         <p className="text-sm font-medium text-muted-foreground tabular-nums">
           {Number.isFinite(units) && units > 0
             ? `${units} ${units === 1 ? "unit" : "units"}`
-            : "— units"}{" "}
+            : "0 units"}{" "}
           · {summary.meetings}{" "}
           {summary.meetings === 1 ? "meeting" : "meetings"}/week ·{" "}
           {summary.hours} h/week
         </p>
       </div>
+
+      {onCourseHoursTextChange && (
+        <div className="grid gap-1.5 rounded-[var(--radius-inner)] border border-border bg-secondary/35 p-4">
+          <Label htmlFor={courseHoursId}>
+            Total course hours (instructor-confirmed)
+          </Label>
+          <Input
+            id={courseHoursId}
+            type="text"
+            inputMode="decimal"
+            placeholder="e.g. 54"
+            value={courseHoursText ?? ""}
+            disabled={disabled}
+            onChange={(event) => onCourseHoursTextChange(event.target.value)}
+            aria-invalid={Boolean(courseHoursError)}
+            aria-describedby={
+              courseHoursError
+                ? `${courseHoursHelpId} ${courseHoursErrorId}`
+                : courseHoursHelpId
+            }
+            className="text-base tabular-nums sm:max-w-52 [@media(pointer:fine)]:text-sm"
+          />
+          <p
+            id={courseHoursHelpId}
+            className="text-xs leading-relaxed text-muted-foreground"
+          >
+            Used for the 20% AF attendance indicator. Leave blank if not yet
+            confirmed by the professor; the indicator will show as unavailable
+            until set.
+          </p>
+          <FieldError
+            id={courseHoursErrorId}
+            message={courseHoursError ?? undefined}
+          />
+        </div>
+      )}
 
       <div className="grid gap-3">
         {patterns.map((pattern, index) => {
@@ -819,5 +1183,131 @@ export function StudentRowsEditor({
         </Alert>
       )}
     </div>
+  );
+}
+
+export function PreEntryConsentBox({
+  compact = false,
+}: {
+  compact?: boolean | undefined;
+}) {
+  const [copied, setCopied] = useState(false);
+  const [showText, setShowText] = useState(false);
+  const [copyFailed, setCopyFailed] = useState(false);
+  const copyTimerRef = useRef<number | undefined>(undefined);
+  const messageBoxRef = useRef<HTMLTextAreaElement>(null);
+  const messageFieldId = useId();
+  const headingId = useId();
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(copyTimerRef.current);
+    };
+  }, []);
+
+  async function handleCopyMessage() {
+    if (!navigator.clipboard) {
+      setCopyFailed(true);
+      setShowText(true);
+      window.setTimeout(() => messageBoxRef.current?.select(), 0);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(PRE_ENTRY_CONSENT_MESSAGE);
+      setCopyFailed(false);
+      setCopied(true);
+      window.clearTimeout(copyTimerRef.current);
+      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setCopyFailed(true);
+      setShowText(true);
+      window.setTimeout(() => messageBoxRef.current?.select(), 0);
+    }
+  }
+
+  return (
+    <section
+      aria-labelledby={headingId}
+      className="grid gap-3 rounded-[var(--radius-inner)] border border-border bg-secondary/40 p-4 text-sm"
+    >
+      <div className="grid gap-1">
+        <h3 id={headingId} className="text-sm font-semibold text-foreground">
+          Before entering names: collect classmate consent
+        </h3>
+        <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
+          Share the{" "}
+          <Link
+            to="/privacy"
+            target="_blank"
+            rel="noreferrer"
+            className="font-medium text-brand-text underline"
+          >
+            privacy notice
+          </Link>{" "}
+          in your class channel and get each classmate&apos;s affirmative
+          agreement before entering their name. Anyone who declines stays on the
+          existing class attendance sheet with no penalty.
+        </p>
+        {!compact && (
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Keep only minimal proof outside Beadles++, such as the date, class
+            channel used, and poll or reply record.
+          </p>
+        )}
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void handleCopyMessage()}
+        >
+          {copied ? (
+            <Check className="size-3.5" aria-hidden="true" />
+          ) : (
+            <Copy className="size-3.5" aria-hidden="true" />
+          )}
+          <span>{copied ? "Copied message" : "Copy consent message"}</span>
+        </Button>
+
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          aria-expanded={showText}
+          aria-controls={messageFieldId}
+          onClick={() => setShowText((prev) => !prev)}
+        >
+          <span>{showText ? "Hide message" : "View message"}</span>
+          <ChevronDown
+            className={cn(
+              "size-3.5 motion-safe:transition-transform motion-safe:duration-150",
+              showText && "rotate-180",
+            )}
+            aria-hidden="true"
+          />
+        </Button>
+      </div>
+
+      {showText && (
+        <div className="grid gap-1.5">
+          <Label htmlFor={messageFieldId} className="text-xs">
+            {copyFailed
+              ? "Clipboard is unavailable. Select and copy the message below:"
+              : "Reusable class channel message"}
+          </Label>
+          <Textarea
+            ref={messageBoxRef}
+            id={messageFieldId}
+            readOnly
+            rows={4}
+            value={PRE_ENTRY_CONSENT_MESSAGE}
+            onFocus={(event) => event.currentTarget.select()}
+            className="text-xs leading-relaxed sm:text-sm"
+          />
+        </div>
+      )}
+    </section>
   );
 }

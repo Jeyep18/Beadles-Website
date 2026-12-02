@@ -1,4 +1,5 @@
 -- Install only on the authorized target after applying the beta migration.
+-- See retention-cron.sql for the daily V5 class-retention purge schedule.
 begin;
 create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;

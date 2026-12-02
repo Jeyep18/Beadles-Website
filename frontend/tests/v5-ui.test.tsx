@@ -1,0 +1,481 @@
+import { render, screen, waitFor } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import type { User } from "@supabase/supabase-js";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { makeRouter } from "@/app/router";
+import {
+  AttendanceContext,
+  type AttendanceGateway,
+} from "@/features/attendance/gateway";
+import type { AttendanceData } from "@/features/attendance/model";
+import { AttendanceReportDialog } from "@/features/attendance/report-dialog";
+import {
+  resetPdfNoticeDismissal,
+} from "@/features/attendance/report-pdf";
+import * as reportPdfModule from "@/features/attendance/report-pdf";
+import { AuthContext } from "@/features/auth/context";
+import { AuthController } from "@/features/auth/controller";
+import type { AuthGateway } from "@/features/auth/gateway";
+import { ClassesContext } from "@/features/classes/context";
+import type {
+  ClassesGateway,
+  ClassRecord,
+  CommandResult,
+  WorkspaceData,
+} from "@/features/classes/gateway";
+import {
+  DEFAULT_PRIVACY_CONTACT,
+  PDF_NOTICE_VERSION,
+  PRIVACY_NOTICE_VERSION,
+} from "@/features/classes/model";
+import {
+  DEVELOPER_GITHUB_URL,
+  isLaunchHoldBypassPath,
+  isLaunchHoldEnabled,
+  isLaunchHoldOperator,
+} from "@/lib/launch-hold";
+
+beforeAll(() => {
+  if (typeof Element !== "undefined") {
+    if (!Element.prototype.hasPointerCapture) Element.prototype.hasPointerCapture = () => false;
+    if (!Element.prototype.setPointerCapture) Element.prototype.setPointerCapture = () => {};
+    if (!Element.prototype.releasePointerCapture) Element.prototype.releasePointerCapture = () => {};
+    if (!Element.prototype.scrollIntoView) Element.prototype.scrollIntoView = () => {};
+  }
+  if (typeof window !== "undefined" && !("ResizeObserver" in window)) {
+    class MockResizeObserver {
+      observe() {}
+      unobserve() {}
+      disconnect() {}
+    }
+    vi.stubGlobal("ResizeObserver", MockResizeObserver);
+  }
+});
+
+beforeEach(() => {
+  resetPdfNoticeDismissal(undefined, PDF_NOTICE_VERSION);
+  vi.stubGlobal(
+    "matchMedia",
+    vi.fn().mockImplementation((query: string) => ({
+      matches: query.includes("min-width"),
+      media: query,
+      onchange: null,
+      addListener: vi.fn(),
+      removeListener: vi.fn(),
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+      dispatchEvent: vi.fn(),
+    })),
+  );
+});
+
+afterEach(() => {
+  vi.restoreAllMocks();
+});
+
+function signedInAuthGateway(userId: string, email: string): AuthGateway {
+  return {
+    onChange: () => () => {},
+    getUser: async () =>
+      ({ id: userId, email, app_metadata: { provider: "google" } }) as User,
+    eligibleProfile: async () => true,
+    beginSignIn: async () => {},
+    exchangeCode: async () => {},
+    signOut: async () => {},
+  };
+}
+
+async function renderApp({
+  path,
+  userId = "user-beadle",
+  email = "beadle.synthetic@adnu.edu.ph",
+  workspace,
+  attendance,
+  onClassCommand,
+}: {
+  path: string;
+  userId?: string;
+  email?: string;
+  workspace: WorkspaceData;
+  attendance?: AttendanceData;
+  onClassCommand?: (action: string, input: Record<string, unknown>) => Promise<CommandResult>;
+}) {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const controller = new AuthController(signedInAuthGateway(userId, email), queryClient);
+  await controller.refresh();
+  const classesGateway: ClassesGateway = {
+    load: vi.fn(async () => workspace),
+    command: vi.fn(async (action, input) =>
+      onClassCommand ? onClassCommand(action, input) : { id: "ok" },
+    ),
+  };
+  const attendanceGateway: AttendanceGateway = {
+    load: vi.fn(async () =>
+      attendance ?? {
+        serverTime: "2026-12-02T08:00:00Z",
+        sessions: [],
+        drafts: [],
+        records: [],
+        corrections: [],
+        snapshots: [],
+        contact: null,
+        rosterRevision: 1,
+        enrollments: [],
+      },
+    ),
+    command: vi.fn(async () => ({ id: "ok" })),
+  };
+  const router = makeRouter();
+  router.update({ history: createMemoryHistory({ initialEntries: [path] }) });
+  const rendered = render(
+    <QueryClientProvider client={queryClient}>
+      <AuthContext.Provider value={controller}>
+        <ClassesContext.Provider value={classesGateway}>
+          <AttendanceContext.Provider value={attendanceGateway}>
+            <RouterProvider router={router} />
+          </AttendanceContext.Provider>
+        </ClassesContext.Provider>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
+  );
+  return { classesGateway, attendanceGateway, unmount: rendered.unmount };
+}
+
+const realClass: ClassRecord = {
+  id: "cls-real",
+  main_beadle_id: "user-beadle",
+  title: "Automata 1",
+  code: "CSMC313",
+  section: "ZC32Am",
+  term: "First semester 2026-2027",
+  semester: "first",
+  school_year: "2026-2027",
+  units: 3,
+  timezone: "Asia/Manila",
+  archived_at: null,
+  revision: 2,
+  roster_revision: 1,
+  record_kind: "real",
+  term_start_month: "2026-08-01",
+  term_end_month: "2026-12-01",
+  delete_after: "2027-03-31",
+  total_course_minutes: 3240,
+};
+
+describe("V5 public launch UI workflows", () => {
+  it("renders finalized public-launch privacy notice with 2026-12-02 version, copyable consent message, and private no-account contact", async () => {
+    await renderApp({
+      path: "/privacy",
+      workspace: {
+        canCreate: false,
+        classes: [],
+        enrollments: [],
+        requests: [],
+        invites: [],
+        consentVersion: PRIVACY_NOTICE_VERSION,
+      },
+    });
+    expect(await screen.findByText(`Notice version ${PRIVACY_NOTICE_VERSION}`)).toBeInTheDocument();
+    expect(screen.queryByText(/Closed beta uses fictional attendance records/i)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: DEFAULT_PRIVACY_CONTACT })).toHaveAttribute(
+      "href",
+      `mailto:${DEFAULT_PRIVACY_CONTACT}`,
+    );
+    expect(screen.getByRole("button", { name: /Copy.*message/i })).toBeInTheDocument();
+  });
+
+  it("shows read-only deletion date on EditClassPage and requires consent attestation when adding students", async () => {
+    const user = userEvent.setup();
+    const { classesGateway } = await renderApp({
+      path: "/classes/cls-real/edit",
+      workspace: {
+        canCreate: true,
+        classes: [realClass],
+        enrollments: [
+          {
+            id: "enr-1",
+            class_id: "cls-real",
+            roster_name: "Cruz, Amihan",
+            linked_user_id: null,
+            eligible_from: "-infinity",
+            eligible_until: null,
+          },
+        ],
+        requests: [],
+        invites: [],
+        patterns: [
+          {
+            id: "pat-1",
+            class_id: "cls-real",
+            weekdays: [1, 3],
+            start_time: "09:00:00",
+            end_time: "10:30:00",
+            position: 0,
+          },
+        ],
+        consentVersion: PRIVACY_NOTICE_VERSION,
+      },
+    });
+
+    expect(await screen.findByText(/March 31, 2027/)).toBeInTheDocument();
+    // Adding a student without checking informed consent attestation is blocked
+    await user.type(screen.getByLabelText("Surname"), "Santos");
+    await user.type(screen.getByLabelText("Given name"), "Laya");
+    await user.click(screen.getByRole("button", { name: "Add to class list" }));
+    expect(classesGateway.command).not.toHaveBeenCalled();
+
+    // Checking consent attestation sends add_roster with consent_attested & notice_version
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: /I shared the privacy notice and obtained informed consent/i,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Add to class list" }));
+    await waitFor(() =>
+      expect(classesGateway.command).toHaveBeenCalledWith(
+        "add_roster",
+        {
+          class_id: "cls-real",
+          names: ["Santos, Laya"],
+          consent_attested: true,
+          notice_version: PRIVACY_NOTICE_VERSION,
+        },
+        expect.any(String),
+      ),
+    );
+  });
+
+  it("renders synthetic_beta badge on EditClassPage without guessing retention dates", async () => {
+    const betaClass: ClassRecord = {
+      ...realClass,
+      id: "cls-beta",
+      record_kind: "synthetic_beta",
+      term_start_month: null,
+      term_end_month: null,
+      delete_after: null,
+      total_course_minutes: null,
+    };
+    await renderApp({
+      path: "/classes/cls-beta/edit",
+      workspace: {
+        canCreate: true,
+        classes: [betaClass],
+        enrollments: [],
+        requests: [],
+        invites: [],
+        patterns: [
+          {
+            id: "pat-1",
+            class_id: "cls-beta",
+            weekdays: [1],
+            start_time: "09:00:00",
+            end_time: "10:00:00",
+            position: 0,
+          },
+        ],
+        consentVersion: PRIVACY_NOTICE_VERSION,
+      },
+    });
+
+    expect(await screen.findAllByText(/Beta practice class/i)).toHaveLength(2);
+    expect(screen.queryByText(/March 31, 2027/)).not.toBeInTheDocument();
+  });
+
+  it("displays AF indicator on StudentDashboard (within 20%, over 20%, and unavailable when hours unset)", async () => {
+    const attendance: AttendanceData = {
+      serverTime: "2026-12-02T08:00:00Z",
+      sessions: [
+        {
+          id: "s1",
+          class_id: "cls-real",
+          local_date: "2026-10-01",
+          scheduled_time: "09:00:00",
+          scheduled_start: "2026-10-01T01:00:00Z",
+          duration_minutes: 660, // 11h > 10.8h (20% of 54h)
+          state: "published",
+          revision: 2,
+          cancellation_reason: null,
+          modality: "f2f",
+          pattern_id: null,
+        },
+      ],
+      drafts: [],
+      snapshots: [
+        { session_id: "s1", enrollment_id: "enr-student", roster_name: "Cruz, Amihan" },
+      ],
+      records: [
+        { session_id: "s1", enrollment_id: "enr-student", mark: "A", excused: true },
+      ],
+      corrections: [],
+      contact: null,
+      rosterRevision: 1,
+      enrollments: [
+        { id: "enr-student", roster_name: "Cruz, Amihan", eligible_from: "-infinity", eligible_until: null },
+      ],
+    };
+
+    await renderApp({
+      path: "/classes/cls-real",
+      userId: "user-student",
+      email: "student.synthetic@adnu.edu.ph",
+      workspace: {
+        canCreate: false,
+        classes: [realClass],
+        enrollments: [
+          {
+            id: "enr-student",
+            class_id: "cls-real",
+            roster_name: "Cruz, Amihan",
+            linked_user_id: "user-student",
+            eligible_from: "-infinity",
+            eligible_until: null,
+          },
+        ],
+        requests: [],
+        invites: [],
+        consentVersion: PRIVACY_NOTICE_VERSION,
+      },
+      attendance,
+    });
+
+    expect(await screen.findByText("Over 20% (AF review)")).toBeInTheDocument();
+    expect(screen.getByText(/11 h absent \(11 h excused\)/)).toBeInTheDocument();
+    expect(screen.getByText(/course professor decides the final grade/i)).toBeInTheDocument();
+    expect(screen.getByText(/Scheduled deletion: March 31, 2027/)).toBeInTheDocument();
+  });
+
+  it("shows pre-download PDF sharing notice, persists dismissal, and keeps notice reopenable", async () => {
+    const user = userEvent.setup();
+    const downloadSpy = vi
+      .spyOn(reportPdfModule, "downloadAttendancePdf")
+      .mockImplementation(() => {});
+
+    const attendance: AttendanceData = {
+      serverTime: "2026-12-02T08:00:00Z",
+      sessions: [
+        {
+          id: "s1",
+          class_id: "cls-real",
+          local_date: "2026-11-15",
+          scheduled_time: "09:00:00",
+          scheduled_start: "2026-11-15T01:00:00Z",
+          duration_minutes: 90,
+          state: "published",
+          revision: 2,
+          cancellation_reason: null,
+          modality: "f2f",
+          pattern_id: null,
+        },
+      ],
+      drafts: [],
+      snapshots: [
+        { session_id: "s1", enrollment_id: "enr-1", roster_name: "Cruz, Amihan" },
+      ],
+      records: [
+        { session_id: "s1", enrollment_id: "enr-1", mark: "P", excused: false },
+      ],
+      corrections: [],
+      contact: null,
+      rosterRevision: 1,
+      enrollments: [
+        { id: "enr-1", roster_name: "Cruz, Amihan", eligible_from: "-infinity", eligible_until: null },
+      ],
+    };
+
+    render(
+      <AttendanceReportDialog
+        open
+        onOpenChange={() => {}}
+        userId="beadle-pdf-test"
+        cls={realClass}
+        patterns={[]}
+        attendance={attendance}
+        singleSessionId="s1"
+      />,
+    );
+
+    // First click on Download PDF opens the sharing notice step instead of downloading immediately
+    await user.click(screen.getByRole("button", { name: "Download PDF" }));
+    expect(downloadSpy).not.toHaveBeenCalled();
+    expect(screen.getByText(/Sharing and temporary copies/i)).toBeInTheDocument();
+
+    // Check "don't show again" and confirm download
+    await user.click(
+      screen.getByRole("checkbox", {
+        name: /Don't show this notice again for future downloads/i,
+      }),
+    );
+    await user.click(screen.getByRole("button", { name: "Confirm and download PDF" }));
+    expect(downloadSpy).toHaveBeenCalledTimes(1);
+
+    // Next click on Download PDF downloads directly without showing notice again
+    await user.click(screen.getByRole("button", { name: "Download PDF" }));
+    expect(downloadSpy).toHaveBeenCalledTimes(2);
+
+    // Sharing notice remains available to reopen anytime
+    await user.click(screen.getByRole("button", { name: /Sharing notice/i }));
+    expect(screen.getByText(/Sharing and temporary copies/i)).toBeInTheDocument();
+  });
+
+  it("blocks non-operators with the closed-beta-ended hold screen when VITE_LAUNCH_HOLD=true and allows operator bypass", async () => {
+    expect(isLaunchHoldEnabled("true")).toBe(true);
+    expect(isLaunchHoldEnabled("false")).toBe(false);
+    expect(isLaunchHoldOperator("jfespiritu@adnu.edu.ph")).toBe(true);
+    expect(isLaunchHoldOperator("tester@adnu.edu.ph")).toBe(false);
+    expect(isLaunchHoldBypassPath("/privacy")).toBe(true);
+    expect(isLaunchHoldBypassPath("/auth/callback")).toBe(true);
+    expect(isLaunchHoldBypassPath("/classes")).toBe(false);
+
+    vi.stubEnv("VITE_LAUNCH_HOLD", "true");
+    try {
+      const minimalWorkspace: WorkspaceData = {
+        canCreate: true,
+        classes: [],
+        enrollments: [],
+        requests: [],
+        invites: [],
+        patterns: [],
+        consentVersion: PRIVACY_NOTICE_VERSION,
+      };
+      const first = await renderApp({
+        path: "/classes",
+        email: "closed-beta-tester@adnu.edu.ph",
+        workspace: minimalWorkspace,
+      });
+      expect(
+        await screen.findByRole("heading", {
+          name: /Beadles\+\+ is undergoing updates for official release/i,
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getByText(/closed-beta-tester@adnu\.edu\.ph/i)).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: DEFAULT_PRIVACY_CONTACT }),
+      ).toHaveAttribute("href", `mailto:${DEFAULT_PRIVACY_CONTACT}`);
+      expect(
+        screen.getByRole("link", { name: /github\.com\/Jeyep18/i }),
+      ).toHaveAttribute("href", DEVELOPER_GITHUB_URL);
+      expect(
+        screen.getByRole("link", { name: /Read privacy notice/i }),
+      ).toBeInTheDocument();
+      first.unmount();
+
+      await renderApp({
+        path: "/classes",
+        email: "jfespiritu@adnu.edu.ph",
+        workspace: minimalWorkspace,
+      });
+      expect(await screen.findByText(/Pre-launch hold active:/i)).toBeInTheDocument();
+      expect(
+        screen.queryByRole("heading", {
+          name: /Beadles\+\+ is undergoing updates for official release/i,
+        }),
+      ).not.toBeInTheDocument();
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+});

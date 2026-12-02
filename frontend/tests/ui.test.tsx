@@ -90,7 +90,7 @@ describe("local UI", () => {
       await screen.findByRole("heading", { name: "Sign in to Beadles++" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Apply for the beadle beta" }),
+      screen.getByRole("link", { name: "Request beadle access" }),
     ).toHaveAttribute("href", "/apply");
     expect(
       screen.getByRole("button", { name: "Continue with student sign-in" }),
@@ -115,8 +115,8 @@ describe("local UI", () => {
     });
     expect(notice).toHaveAttribute("id", "privacy");
     expect(
-      screen.getByText(/Student sign-in is optional/),
-    ).toBeInTheDocument();
+      screen.getAllByText(/Student sign-in (is|remains) optional/i).length,
+    ).toBeGreaterThan(0);
     expect(screen.queryByRole("button", { name: "Sign in with Google" }))
       .not.toBeInTheDocument();
   });
@@ -266,7 +266,7 @@ describe("local UI", () => {
     );
     await user.click(screen.getByRole("checkbox"));
     await user.click(
-      screen.getByRole("button", { name: /Submit beta application/i }),
+      screen.getByRole("button", { name: /Submit access request/i }),
     );
     expect(classesGateway.command).toHaveBeenCalledWith(
       "submit_beadle_application",
@@ -288,7 +288,7 @@ describe("local UI", () => {
     const controller = new AuthController(signedInGateway(), new QueryClient());
     await controller.refresh();
     show(controller, "/auth/callback", { load: async () => emptyWorkspace(false), command: vi.fn() });
-    expect(await screen.findByRole("heading", { name: "Beadle beta access" })).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Request beadle access" })).toBeVisible();
   });
 
   it("returns a skipped Profile replay to the guide without rearming the announcement", async () => {

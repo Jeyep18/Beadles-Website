@@ -67,7 +67,7 @@ try {
     update private.beta_settings
       set operator_user_id='${operator}', operator_email='fictional-operator@adnu.edu.ph';
     insert into public.beadle_applications(id,user_id,applicant_email,applicant_name,notice_version)
-      values ('${application}','${applicant}','fictional-applicant@adnu.edu.ph','Fictional Applicant','synthetic-v1');
+      values ('${application}','${applicant}','fictional-applicant@adnu.edu.ph','Fictional Applicant','2026-12-02');
   `);
   const readOnly = actAs("authenticated", operator, `select public.get_beta_application('${application}');`)
     .replace("begin;", "begin read only;");
@@ -99,11 +99,11 @@ try {
       'category', 'bug',
       'context_note', 'Android Chrome',
       'message', 'Synthetic feedback body for native worker test.',
-      'notice_version', 'synthetic-v1'
+      'notice_version', '2026-12-02'
     ));
   `)));
   assert.equal(feedback.state, "queued");
-  await psql("update private.beta_settings set email_notice_version='synthetic-v1';");
+  await psql("update private.beta_settings set email_notice_version='2026-12-02';");
   const claim = actAs("service_role", "", "select public.claim_beta_email(); select pg_sleep(0.6);");
   const jobs = (await Promise.all([psql(claim), psql(claim)])).map((row) => JSON.parse(row));
   assert.notEqual(jobs[0].id, jobs[1].id);
@@ -141,7 +141,15 @@ try {
   assert.match(cron, /beadles-beta-email \* \* \* \* \*/);
   assert.match(cron, /beadles-beta-progress 0 18 \* \* \*/);
   assert.equal(await psql("select to_regclass('cron.job') is not null;", "postgres"), jobsBefore);
-  console.log("PASS Cron job registration in a rolled-back transaction");
+  const retentionSchedule = await readFile(new URL("../supabase/retention-cron.sql", import.meta.url), "utf8");
+  const retentionCron = await psql(retentionSchedule.replace(/commit;\s*$/, `
+    select jobname || ' ' || schedule from cron.job
+    where jobname = 'beadles-retention-purge';
+    rollback;
+  `), "postgres");
+  assert.match(retentionCron, /beadles-retention-purge 15 18 \* \* \*/);
+  assert.equal(await psql("select to_regclass('cron.job') is not null;", "postgres"), jobsBefore);
+  console.log("PASS Cron job registration (beta + V5 retention) in rolled-back transactions");
 
   const browser = spawnSync(process.execPath, [
     fileURLToPath(new URL("../../node_modules/@playwright/test/cli.js", import.meta.url)),

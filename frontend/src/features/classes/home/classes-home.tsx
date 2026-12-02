@@ -102,7 +102,7 @@ function BeadleBetaPrompt({ data }: { data: WorkspaceData }) {
     return (
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 text-xs text-muted-foreground">
         <span className="min-w-0 [overflow-wrap:anywhere]">
-          Beadle beta application:{" "}
+          Beadle access request:{" "}
           <strong className="font-semibold text-foreground">
             {data.application.status === "pending"
               ? "Pending review"
@@ -129,7 +129,7 @@ function BeadleBetaPrompt({ data }: { data: WorkspaceData }) {
         to={APPLY_PATH}
         className="inline-flex min-h-10 items-center gap-1 font-medium text-brand-text underline underline-offset-4"
       >
-        <span>Apply for the beadle beta</span>
+        <span>Request beadle access</span>
         <ArrowRight className="size-3.5" aria-hidden="true" />
       </Link>
     </div>

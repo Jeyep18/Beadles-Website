@@ -3,6 +3,7 @@ import {
   defaultSchoolYear,
   ROSTER_LIMIT,
   validatePatterns,
+  validateTermMonths,
   type PatternInput,
   type Semester,
   type StudentName,
@@ -24,6 +25,8 @@ export interface ClassDetailsDraft {
   section: string;
   semester: Semester;
   school_year: string;
+  term_start_month?: string | undefined;
+  term_end_month?: string | undefined;
 }
 
 export interface EditablePattern {
@@ -80,12 +83,57 @@ export function schoolYearOptions(
   return [...years].sort();
 }
 
+export function defaultTermMonths(
+  semester: Semester,
+  schoolYear: string,
+): { term_start_month: string; term_end_month: string } {
+  const [startStr = "2026", endStr = "2027"] = schoolYear.split("-");
+  const startYear = Number(startStr) || 2026;
+  const endYear = Number(endStr) || startYear + 1;
+  if (semester === "second") {
+    return {
+      term_start_month: `${endYear}-01`,
+      term_end_month: `${endYear}-05`,
+    };
+  }
+  if (semester === "intersession") {
+    return {
+      term_start_month: `${endYear}-06`,
+      term_end_month: `${endYear}-07`,
+    };
+  }
+  return {
+    term_start_month: `${startYear}-08`,
+    term_end_month: `${startYear}-12`,
+  };
+}
+
+export function termYearOptions(
+  schoolYears: readonly string[],
+  currentMonths?: readonly (string | undefined)[],
+): string[] {
+  const years = new Set<string>(["2025", "2026", "2027", "2028", "2029"]);
+  for (const sy of schoolYears) {
+    const [a, b] = sy.split("-");
+    if (a && /^\d{4}$/.test(a)) years.add(a);
+    if (b && /^\d{4}$/.test(b)) years.add(b);
+  }
+  if (currentMonths) {
+    for (const month of currentMonths) {
+      const y = month?.slice(0, 4);
+      if (y && /^\d{4}$/.test(y)) years.add(y);
+    }
+  }
+  return [...years].sort();
+}
+
 export interface DetailsErrors {
   title?: string | undefined;
   code?: string | undefined;
   section?: string | undefined;
   semester?: string | undefined;
   school_year?: string | undefined;
+  term_months?: string | undefined;
 }
 
 export function validateDetails(details: ClassDetailsDraft): DetailsErrors {
@@ -104,6 +152,18 @@ export function validateDetails(details: ClassDetailsDraft): DetailsErrors {
   }
   if (!/^\d{4}-\d{4}$/.test(details.school_year)) {
     errors.school_year = "Choose a school year.";
+  }
+  if (
+    details.term_start_month !== undefined ||
+    details.term_end_month !== undefined
+  ) {
+    const termErr = validateTermMonths(
+      details.term_start_month ?? "",
+      details.term_end_month ?? "",
+    );
+    if (termErr) {
+      errors.term_months = termErr;
+    }
   }
   return errors;
 }
@@ -236,6 +296,8 @@ export function computeWizardProgress(params: {
   patterns: readonly EditablePattern[];
   rows: readonly EditableStudentRow[];
   verified: boolean;
+  courseHoursError?: string | null | undefined;
+  consentAttested?: boolean | undefined;
 }): number {
   const detailsErrors = validateDetails(params.details);
   const patternIssues = validatePatterns(params.patterns);
@@ -249,12 +311,15 @@ export function computeWizardProgress(params: {
     !detailsErrors.section,
     !detailsErrors.semester,
     !detailsErrors.school_year,
+    !detailsErrors.term_months,
     params.units >= 1 && params.units <= 9,
+    !params.courseHoursError,
     params.patterns.length > 0 && patternIssues.length === 0,
     rosterAnalysis.validRows.length > 0 &&
       rosterAnalysis.rowErrors.size === 0 &&
       !rosterAnalysis.overLimit,
     params.verified,
+    params.consentAttested ?? true,
   ];
 
   const completed = checks.filter(Boolean).length;

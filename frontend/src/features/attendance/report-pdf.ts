@@ -11,6 +11,13 @@ import {
 } from "./mark-display";
 import type { AttendanceData, Mark, Meeting } from "./model";
 
+export {
+  dismissPdfNotice,
+  hasDismissedPdfNotice,
+  pdfNoticeStorageKey,
+  resetPdfNoticeDismissal,
+} from "@/lib/pdf-notice";
+
 export interface ReportStudentRow {
   enrollmentId: string;
   name: string;
@@ -72,24 +79,42 @@ export function buildAttendanceReport({
       ),
     );
 
-  // Build union of students from session snapshots (plus current enrollments if empty)
-  const nameById = new Map<string, string>();
-  for (const s of sessions) {
-    for (const snap of attendance.snapshots) {
-      if (snap.session_id === s.id) {
-        nameById.set(snap.enrollment_id, snap.roster_name);
-      }
-    }
-  }
+  // Build report roster strictly from selected published sessions:
+  // 1. Use historical session snapshots (chronological order so latest selected snapshot name wins).
+  // 2. Explicit legacy fallback ONLY when a selected published session has zero snapshot rows:
+  //    include enrollments that actually have a published record for that session.
+  const enrollmentNameById = new Map<string, string>();
   for (const enr of attendance.enrollments) {
-    if (!nameById.has(enr.id)) {
-      nameById.set(enr.id, enr.roster_name);
+    if (enr.roster_name.trim().length > 0) {
+      enrollmentNameById.set(enr.id, enr.roster_name);
     }
   }
 
+  const nameById = new Map<string, string>();
+  for (const s of sessions) {
+    const sessionSnapshots = attendance.snapshots.filter(
+      (snap) => snap.session_id === s.id,
+    );
+    if (sessionSnapshots.length > 0) {
+      for (const snap of sessionSnapshots) {
+        nameById.set(snap.enrollment_id, snap.roster_name);
+      }
+    } else {
+      for (const rec of attendance.records) {
+        if (rec.session_id === s.id && !nameById.has(rec.enrollment_id)) {
+          nameById.set(
+            rec.enrollment_id,
+            enrollmentNameById.get(rec.enrollment_id) ?? "Former student",
+          );
+        }
+      }
+    }
+  }
+
+  const publishedSessionIds = new Set(sessions.map((s) => s.id));
   const recordMap = new Map<string, { mark: Mark; excused: boolean }>();
   for (const rec of attendance.records) {
-    if (idSet.has(rec.session_id)) {
+    if (publishedSessionIds.has(rec.session_id)) {
       recordMap.set(`${rec.session_id}:${rec.enrollment_id}`, {
         mark: rec.mark,
         excused: Boolean(rec.excused && rec.mark === "A"),
@@ -397,7 +422,7 @@ export function generateAttendancePdfBlob(report: AttendanceReportData): Blob {
       "0.84 0.86 0.90 RG 0.5 w",
       `${marginX} ${footerY + 12} m ${marginX + contentW} ${footerY + 12} l S`,
       "0.35 0.39 0.45 rg",
-      `BT /F1 7.5 Tf ${marginX} ${footerY} Td ${pdfStr(`Verified attendance sheet generated with Beadles++ (${report.appUrl})`)} Tj ET`,
+      `BT /F1 7.5 Tf ${marginX} ${footerY} Td ${pdfStr(`For course professor use only · Generated with Beadles++ (${report.appUrl})`)} Tj ET`,
       `BT /F1 7.5 Tf ${pageW - marginX - 54} ${footerY} Td ${pdfStr(`Page ${index + 1} of ${totalPages}`)} Tj ET`,
     ].join("\n");
     return `${stream}\n${footer}`;

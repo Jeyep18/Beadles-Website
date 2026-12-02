@@ -1,6 +1,6 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
-import { AlertTriangle, ArrowLeft, ShieldAlert } from "lucide-react";
+import { AlertCircle, AlertTriangle, ArrowLeft, ShieldAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -12,6 +12,7 @@ import {
   CardHeader,
   CardTitle,
 } from "@/components/ui/card";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Skeleton } from "@/components/ui/skeleton";
 import { localToday } from "@/features/attendance/model";
 import { ClassesContext } from "../context";
@@ -24,7 +25,13 @@ import type {
 import { inferSemesterFromTerm } from "../home/home-helpers";
 import {
   composeRosterName,
+  computeDeletionDate,
   defaultSchoolYear,
+  formatCalendarDate,
+  formatMonthYear,
+  getPrivacyContact,
+  parseCourseHoursToMinutes,
+  PRIVACY_NOTICE_VERSION,
   validatePatterns,
 } from "../model";
 import {
@@ -36,6 +43,7 @@ import {
 import { useClassCommand } from "../use-command";
 import {
   ClassDetailsFields,
+  PreEntryConsentBox,
   SchedulePatternsEditor,
   StudentRowsEditor,
 } from "../wizard/class-form-sections";
@@ -187,6 +195,17 @@ function hydratePatterns(
   }));
 }
 
+function hydrateCourseHours(totalMinutes?: number | null): string {
+  if (
+    typeof totalMinutes !== "number" ||
+    !Number.isFinite(totalMinutes) ||
+    totalMinutes <= 0
+  ) {
+    return "";
+  }
+  return String(Number((totalMinutes / 60).toFixed(2)));
+}
+
 function EditClassBody({
   gateway,
   userId,
@@ -202,11 +221,26 @@ function EditClassBody({
 }) {
   const today = localToday();
   const isArchived = Boolean(current.archived_at);
+  const isBetaPractice = current.record_kind === "synthetic_beta";
+  const isRealRetention =
+    !isBetaPractice &&
+    (current.record_kind === "real" ||
+      Boolean(current.delete_after) ||
+      Boolean(current.term_start_month && current.term_end_month));
+  const scheduledDeletionIso =
+    current.delete_after ??
+    (current.term_end_month
+      ? computeDeletionDate(current.term_end_month)
+      : null);
+  const privacyContact = getPrivacyContact();
 
   const [details, setDetails] = useState<ClassDetailsDraft>(() =>
     hydrateDetails(current, today),
   );
   const [units, setUnits] = useState<number>(() => current.units ?? 3);
+  const [courseHoursText, setCourseHoursText] = useState<string>(() =>
+    hydrateCourseHours(current.total_course_minutes),
+  );
   const [patterns, setPatterns] = useState<EditablePattern[]>(() =>
     hydratePatterns(serverPatterns),
   );
@@ -216,7 +250,12 @@ function EditClassBody({
   const [newRows, setNewRows] = useState<EditableStudentRow[]>(() => [
     makeStudentRow(),
   ]);
+  const [consentAttested, setConsentAttested] = useState(false);
   const [attemptedRoster, setAttemptedRoster] = useState(false);
+
+  const rosterConsentCheckboxId = useId();
+  const rosterConsentErrorId = useId();
+  const rosterConsentRef = useRef<HTMLButtonElement>(null);
 
   const editCommand = useClassCommand(gateway, userId);
   const rosterCommand = useClassCommand(gateway, userId);
@@ -253,11 +292,16 @@ function EditClassBody({
 
   const detailsErrors = validateDetails(details);
   const patternIssues = validatePatterns(patterns);
+  const courseHoursParsed = parseCourseHoursToMinutes(courseHoursText);
   const rosterAnalysis = analyzeStudentRows(newRows, {
     existingNames,
     requireAtLeastOne: true,
   });
   const schoolYears = schoolYearOptions(today, details.school_year);
+  const rosterConsentError =
+    attemptedRoster && !consentAttested
+      ? "Confirm that you obtained informed consent from each listed classmate before saving."
+      : undefined;
 
   function markEditing() {
     setBaseRevision((rev) => rev ?? current.revision);
@@ -266,6 +310,7 @@ function EditClassBody({
   function reloadFromServer() {
     setDetails(hydrateDetails(current, today));
     setUnits(current.units ?? 3);
+    setCourseHoursText(hydrateCourseHours(current.total_course_minutes));
     setPatterns(hydratePatterns(serverPatterns));
     setBaseRevision(null);
     setAttemptedEdit(false);
@@ -282,6 +327,7 @@ function EditClassBody({
       detailsErrors.section ||
       detailsErrors.semester ||
       detailsErrors.school_year ||
+      Boolean(courseHoursParsed.error) ||
       patterns.length === 0 ||
       patternIssues.length > 0
     ) {
@@ -306,6 +352,7 @@ function EditClassBody({
         section: details.section.trim(),
         semester: details.semester,
         school_year: details.school_year,
+        total_course_minutes: courseHoursParsed.minutes,
         units,
         patterns: cleanPatterns,
       },
@@ -328,6 +375,10 @@ function EditClassBody({
     ) {
       return;
     }
+    if (!consentAttested) {
+      rosterConsentRef.current?.focus();
+      return;
+    }
 
     const names = rosterAnalysis.validRows.map(composeRosterName);
     void rosterCommand.run(
@@ -335,9 +386,12 @@ function EditClassBody({
       {
         class_id: current.id,
         names,
+        consent_attested: true,
+        notice_version: PRIVACY_NOTICE_VERSION,
       },
       () => {
         setNewRows([makeStudentRow()]);
+        setConsentAttested(false);
         setAttemptedRoster(false);
       },
     );
@@ -365,9 +419,23 @@ function EditClassBody({
               {current.code} · {current.section}
             </p>
           </div>
-          {isArchived && <Badge variant="outline">Archived</Badge>}
+          <div className="flex flex-wrap items-center gap-2">
+            {isBetaPractice && (
+              <Badge variant="secondary">Beta practice class</Badge>
+            )}
+            {isArchived && <Badge variant="outline">Archived</Badge>}
+          </div>
         </div>
       </div>
+
+      {isBetaPractice && (
+        <Alert variant="default" role="status">
+          <AlertDescription>
+            Beta practice class - synthetic data path; not converted to a real
+            class.
+          </AlertDescription>
+        </Alert>
+      )}
 
       {isArchived && (
         <Alert variant="warning" role="status">
@@ -401,6 +469,42 @@ function EditClassBody({
               disabled={isArchived}
             />
 
+            {isRealRetention && (
+              <div className="grid gap-1.5 rounded-[var(--radius-inner)] border border-border bg-secondary/35 p-4 text-xs">
+                <p className="text-sm font-semibold text-foreground">
+                  Semester retention window
+                </p>
+                {current.term_start_month && current.term_end_month && (
+                  <p className="text-muted-foreground tabular-nums">
+                    Semester months: {formatMonthYear(current.term_start_month)}{" "}
+                    to {formatMonthYear(current.term_end_month)}
+                  </p>
+                )}
+                {scheduledDeletionIso && (
+                  <p className="font-medium text-foreground tabular-nums">
+                    Scheduled deletion:{" "}
+                    {formatCalendarDate(scheduledDeletionIso)} (Asia/Manila)
+                  </p>
+                )}
+                <p className="leading-relaxed text-muted-foreground">
+                  To correct a mistaken semester month, contact the app owner at{" "}
+                  {privacyContact.isEmail ? (
+                    <a
+                      href={`mailto:${privacyContact.value}`}
+                      className="font-medium text-brand-text underline"
+                    >
+                      {privacyContact.value}
+                    </a>
+                  ) : (
+                    <span className="font-medium text-foreground">
+                      {privacyContact.value}
+                    </span>
+                  )}{" "}
+                  (logged with an audit record).
+                </p>
+              </div>
+            )}
+
             <div className="border-t border-border-subtle pt-5">
               <SchedulePatternsEditor
                 units={units}
@@ -408,6 +512,12 @@ function EditClassBody({
                   markEditing();
                   setUnits(nextUnits);
                 }}
+                courseHoursText={courseHoursText}
+                onCourseHoursTextChange={(nextHours) => {
+                  markEditing();
+                  setCourseHoursText(nextHours);
+                }}
+                courseHoursError={courseHoursParsed.error}
                 patterns={patterns}
                 onPatternsChange={(nextPatterns) => {
                   markEditing();
@@ -492,6 +602,8 @@ function EditClassBody({
           </CardHeader>
 
           <CardContent className="grid gap-4">
+            <PreEntryConsentBox compact />
+
             <StudentRowsEditor
               rows={newRows}
               onRowsChange={setNewRows}
@@ -500,6 +612,44 @@ function EditClassBody({
               existingCount={existingNames.length}
               disabled={isArchived}
             />
+
+            <div className="grid gap-1.5 rounded-[var(--radius-inner)] border border-border bg-secondary/35 p-3.5 text-sm">
+              <label
+                htmlFor={rosterConsentCheckboxId}
+                className="flex min-h-11 cursor-pointer items-center gap-3 font-medium text-foreground select-none"
+              >
+                <Checkbox
+                  ref={rosterConsentRef}
+                  id={rosterConsentCheckboxId}
+                  checked={consentAttested}
+                  disabled={rosterCommand.busy || isArchived}
+                  onCheckedChange={(checked) => {
+                    setConsentAttested(checked === true);
+                  }}
+                  aria-invalid={Boolean(rosterConsentError)}
+                  aria-describedby={
+                    rosterConsentError ? rosterConsentErrorId : undefined
+                  }
+                />
+                <span>
+                  I shared the privacy notice and obtained informed consent from
+                  each newly added classmate before entering their name.
+                </span>
+              </label>
+
+              {rosterConsentError && (
+                <p
+                  id={rosterConsentErrorId}
+                  className="flex items-center gap-1.5 text-xs font-medium text-absent"
+                >
+                  <AlertCircle
+                    className="size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                  <span>{rosterConsentError}</span>
+                </p>
+              )}
+            </div>
 
             <div aria-live="polite">
               {rosterCommand.message && (

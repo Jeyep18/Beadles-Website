@@ -3,18 +3,19 @@ import { sceneTitles } from "./tour-scenes";
 import { AttendanceTour } from "./attendance-tour";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
-  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   BookOpen,
+  Check,
   Code2,
+  Copy,
   ExternalLink,
   Globe,
   Info,
+  Mail,
   MessageSquare,
   Shield,
 } from "lucide-react";
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -25,7 +26,11 @@ import {
 } from "@/components/ui/card";
 import { APPLY_PATH } from "@/features/apply/apply-intent";
 import { useAuth } from "@/features/auth/context";
-import { PRIVACY_NOTICE_VERSION } from "@/features/classes/model";
+import {
+  getPrivacyContact,
+  PRE_ENTRY_CONSENT_MESSAGE,
+  PRIVACY_NOTICE_VERSION,
+} from "@/features/classes/model";
 
 function InfoPageFooter({
   current,
@@ -80,7 +85,77 @@ function InfoPageFooter({
   );
 }
 
+function PreEntryConsentBox() {
+  const [copied, setCopied] = useState(false);
+  const [manualFallback, setManualFallback] = useState(false);
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const timerRef = useRef<number | undefined>(undefined);
+
+  useEffect(() => {
+    return () => {
+      window.clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  async function handleCopy() {
+    if (!navigator.clipboard?.writeText) {
+      setManualFallback(true);
+      window.setTimeout(() => textareaRef.current?.select(), 0);
+      return;
+    }
+    try {
+      await navigator.clipboard.writeText(PRE_ENTRY_CONSENT_MESSAGE);
+      setManualFallback(false);
+      setCopied(true);
+      window.clearTimeout(timerRef.current);
+      timerRef.current = window.setTimeout(() => setCopied(false), 2000);
+    } catch {
+      setManualFallback(true);
+      window.setTimeout(() => textareaRef.current?.select(), 0);
+    }
+  }
+
+  return (
+    <div className="grid min-w-0 gap-2.5 rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/40 p-3.5 sm:p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-semibold tracking-wide text-foreground uppercase">
+          Shareable pre-entry consent message
+        </span>
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => void handleCopy()}
+        >
+          {copied ? (
+            <Check aria-hidden="true" className="size-3.5 text-present" />
+          ) : (
+            <Copy aria-hidden="true" className="size-3.5" />
+          )}
+          <span>{copied ? "Copied" : "Copy message"}</span>
+        </Button>
+      </div>
+      <textarea
+        ref={textareaRef}
+        readOnly
+        aria-label="Shareable pre-entry consent message"
+        rows={5}
+        value={PRE_ENTRY_CONSENT_MESSAGE}
+        onFocus={(event) => event.currentTarget.select()}
+        className="w-full resize-none rounded-[var(--radius-sm)] border border-border-subtle bg-background/85 p-2.5 text-xs leading-relaxed text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+      />
+      {manualFallback && (
+        <p role="status" className="text-xs text-muted-foreground">
+          Automatic copy was blocked. Select and copy the message above manually.
+        </p>
+      )}
+    </div>
+  );
+}
+
 export function PrivacyPage() {
+  const privacyContact = getPrivacyContact();
+
   return (
     <section
       id="privacy"
@@ -98,73 +173,12 @@ export function PrivacyPage() {
         </div>
         <h1 id="privacy-heading">Privacy and data use</h1>
         <p className="text-sm text-muted-foreground sm:text-base">
-          This notice explains how Beadles++ collects, uses, stores, and
-          protects personal data under the Philippine Data Privacy Act of 2012,
-          Republic Act No. 10173, and National Privacy Commission guidance.
+          This notice explains how Beadles++ collects, uses, stores, retains,
+          and protects personal data under the Philippine Data Privacy Act of
+          2012, Republic Act No. 10173, and National Privacy Commission
+          guidance.
         </p>
       </div>
-
-      <Alert
-        variant="warning"
-        role="region"
-        aria-labelledby="privacy-pending-decisions"
-        className="grid min-w-0 gap-2.5 p-4 sm:p-5"
-      >
-        <div className="flex items-start gap-2.5">
-          <AlertTriangle aria-hidden="true" className="mt-0.5 size-5 shrink-0" />
-          <div className="grid min-w-0 gap-1">
-            <AlertTitle id="privacy-pending-decisions" className="text-base">
-              Closed beta uses fictional attendance records
-            </AlertTitle>
-            <AlertDescription className="grid gap-2 text-sm">
-              <p>
-                Approved testers must use fictional names, rosters, and
-                attendance. John will consult an authorized university
-                representative before real roster or attendance entry.
-              </p>
-              <ul className="grid list-disc gap-1.5 pl-5">
-                <li>
-                  <strong>Authorization and responsibility.</strong> Confirm who
-                  can authorize the roster transfer and who will control and
-                  operate the proposed pilot.
-                </li>
-                <li>
-                  <strong>Processing basis.</strong> Final confirmation of the
-                  applicable lawful basis under Sections 12 and 13 of RA 10173
-                  for identifiable education attendance records.
-                </li>
-                <li>
-                  <strong>Notice to classmates who never sign in.</strong> How
-                  each participating class shares this privacy notice in its
-                  existing class channel and reaches students who choose not to
-                  register in Beadles++.
-                </li>
-                <li>
-                  <strong>Access and correction.</strong> John Francis Espiritu
-                  is the proposed first contact. Confirm the private contact
-                  channel and the professor's role in verifying disputed marks.
-                </li>
-                <li>
-                  <strong>Incident response.</strong> John is the proposed
-                  technical contact. Confirm who receives escalations and who
-                  is responsible for any required notifications.
-                </li>
-                <li>
-                  <strong>Proposed retention.</strong> Remove live pilot
-                  attendance data within 30 days of first entry. Confirm backup
-                  expiry and the cleanup of temporary PDFs and fallback sheets
-                  before accepting real records.
-                </li>
-                <li>
-                  <strong>Approved PDF recipients and channels.</strong> Which
-                  instructors or authorized recipients may receive exported PDF
-                  sheets and which private delivery channels are approved.
-                </li>
-              </ul>
-            </AlertDescription>
-          </div>
-        </div>
-      </Alert>
 
       <Card className="min-w-0 gap-5 py-5 sm:py-6">
         <CardContent className="grid min-w-0 gap-5 text-sm leading-relaxed text-foreground">
@@ -173,14 +187,59 @@ export function PrivacyPage() {
               id="privacy-operator"
               className="text-base font-semibold tracking-tight"
             >
-              Operator and project status
+              Operator and independent status
             </h2>
             <p className="text-muted-foreground">
               John Francis Espiritu built and operates Beadles++ as an
-              independent student project for classes using @adnu.edu.ph
-              accounts. Beadles++ is not an official institutional information
-              system of Ateneo de Naga University and claims no university
-              endorsement.
+              independent, optional attendance tool for ADNU beadles and
+              students using @adnu.edu.ph accounts. Beadles++ is not an official
+              information system of Ateneo de Naga University and claims no
+              university endorsement.
+            </p>
+            <p className="text-muted-foreground">
+              Beadles++ runs alongside the existing university attendance
+              process. Your course professor remains the authority on attendance
+              decisions and final grades.
+            </p>
+          </section>
+
+          <section
+            aria-labelledby="privacy-pre-entry"
+            className="grid gap-2.5 border-t border-border-subtle pt-4"
+          >
+            <h2
+              id="privacy-pre-entry"
+              className="text-base font-semibold tracking-tight"
+            >
+              Pre-entry classmate consent (RA 10173)
+            </h2>
+            <p className="text-muted-foreground">
+              Education attendance records are sensitive personal information
+              under RA 10173. Before creating a real class or adding classmates
+              to an existing roster later, the beadle must share this privacy
+              notice and obtain affirmative informed consent from each classmate
+              whose name will be entered, then attest to that consent in
+              Beadles++.
+            </p>
+            <PreEntryConsentBox />
+            <p className="text-muted-foreground">
+              Keep minimal outside documentation of pre-entry consent, such as
+              the date you shared the notice, the class channel used, and which
+              classmates gave affirmative consent, storing only the minimum
+              information needed.
+            </p>
+            <p className="text-muted-foreground">
+              A beadle&apos;s in-app attestation records the beadle&apos;s
+              confirmation that pre-entry consent was collected. A signed-in
+              student&apos;s notice acknowledgment serves a separate purpose: it
+              records that the signed-in user received this notice before using
+              the class flow.
+            </p>
+            <p className="text-muted-foreground">
+              Student sign-in remains optional. Classmates who decline
+              Beadles++, choose never to sign in, or later withdraw consent can
+              use the existing university attendance process with no attendance
+              penalty.
             </p>
           </section>
 
@@ -192,22 +251,21 @@ export function PrivacyPage() {
               id="privacy-application"
               className="text-base font-semibold tracking-tight"
             >
-              1. Application privacy for beadle beta applicants
+              1. Beadle access requests (/apply)
             </h2>
             <p className="text-muted-foreground">
-              When you apply for class manager access at /apply, Beadles++
-              collects your verified @adnu.edu.ph email address, your full
-              name, your optional note on how you heard about Beadles++, the
-              privacy notice version you acknowledged, and submission and
-              review timestamps.
+              When you request beadle access at /apply, Beadles++ collects your
+              verified @adnu.edu.ph email address, your full name, your optional
+              referral note on how you heard about Beadles++, the privacy notice
+              version you acknowledged, and submission and review timestamps.
             </p>
             <p className="text-muted-foreground">
-              John Francis Espiritu reviews application records privately to
-              manage beta capacity and enable approved beadle accounts. Class
-              rosters, attendance marks, and student excuse details are never
-              collected on the application form. Automated alerts for new
-              applications contain only a generic notice and a private review
-              link, without applicant names or emails in the email body.
+              John Francis Espiritu reviews access requests manually to manage
+              capacity and enable approved beadle accounts. Class rosters,
+              attendance marks, and excuse details are never collected on the
+              access request form. Automated alerts for new requests contain
+              only a generic notice and a private review link, without
+              applicant names or emails in the email body.
             </p>
           </section>
 
@@ -219,20 +277,21 @@ export function PrivacyPage() {
               id="privacy-feedback"
               className="text-base font-semibold tracking-tight"
             >
-              2. In-app feedback from students and beadles
+              2. In-app feedback (/feedback)
             </h2>
             <p className="text-muted-foreground">
               When a signed-in user submits feedback at /feedback, Beadles++
               stores their verified @adnu.edu.ph email address, selected
-              category, optional device or page note, feedback message, notice
-              version, and timestamp privately in Supabase, and delivers the
-              message to John Francis Espiritu through Resend so he can read
-              and reply directly by email.
+              category, optional 1-to-5 star rating, optional device or page
+              note, feedback message, privacy notice version, and timestamp
+              privately in Supabase, and delivers the message to John Francis
+              Espiritu through Resend so he can read and reply directly by
+              email.
             </p>
             <p className="text-muted-foreground">
-              Open and click tracking are disabled for Resend deliveries. Do
-              not enter student names, real attendance records, excuse details,
-              or class invite links in the feedback form.
+              Open and click tracking are disabled for Resend deliveries. Never
+              enter student names, attendance marks, excuse details, or class
+              invite links in the feedback form.
             </p>
           </section>
 
@@ -244,7 +303,7 @@ export function PrivacyPage() {
               id="privacy-student"
               className="text-base font-semibold tracking-tight"
             >
-              3. Student attendance privacy
+              3. Class and attendance records
             </h2>
             <ul className="grid list-disc gap-1.5 pl-5 text-muted-foreground">
               <li>
@@ -254,44 +313,66 @@ export function PrivacyPage() {
               </li>
               <li>
                 Class and roster records: subject code, section, weekly
-                schedule, roster name in Surname, Given name format, enrollment
-                dates, and student join requests.
+                schedule, semester start and end months, optional
+                instructor-confirmed total course hours, roster names in
+                Surname, Given name format, enrollment eligibility dates, and
+                student join requests.
               </li>
               <li>
                 Attendance records: meeting dates, session format, private
                 beadle drafts, published Present, Absent, and Late marks, a
-                boolean Excused status tag on verified absences, and
-                timestamped post-publication mark correction reasons.
+                reasonless boolean Excused status tag on verified absences, and
+                timestamped post-publication mark correction reasons (retained
+                until scheduled class deletion, not permanently).
               </li>
               <li>
-                Excuse explanations and medical or supporting documents are not
+                Excuse explanations and medical or supporting evidence are not
                 stored in Beadles++. Those stay in private communication
-                between the student, beadle, and instructor.
+                between the student, beadle, and course professor.
               </li>
               <li>
-                Visible beadle contact channels and privacy notice acceptance
-                timestamps.
+                Visible beadle contact channels, beadle pre-entry consent
+                attestations, and privacy notice acknowledgment timestamps.
               </li>
             </ul>
           </section>
 
           <section
-            aria-labelledby="privacy-optional"
+            aria-labelledby="privacy-retention"
             className="grid gap-1.5 border-t border-border-subtle pt-4"
           >
             <h2
-              id="privacy-optional"
+              id="privacy-retention"
               className="text-base font-semibold tracking-tight"
             >
-              Purpose and optional student sign-in
+              4. Retention, scheduled deletion, backups, and temporary copies
             </h2>
+            <p className="text-muted-foreground tabular-nums">
+              Real classes remain available through the semester and a 3-month
+              post-semester recovery period, then are automatically deleted on
+              the last day of the third calendar month following the semester
+              end month in Asia/Manila time (for example, a semester ending in
+              December 2026 is deleted on March 31, 2027).
+            </p>
             <p className="text-muted-foreground">
-              Beadles++ processes class records only so approved beadles can
-              record, review, publish, correct, and export class attendance,
-              and so linked students can check their own published marks and
-              contact their beadle about mistakes. Student sign-in is optional.
-              Declining to register does not count as an absence, and the
-              class&apos;s existing attendance process remains available.
+              Scheduled deletion removes identifiable class records, including
+              rosters, linking and join request data, private drafts, published
+              snapshots and marks, correction reasons, and class-related logs or
+              receipts that retain identifiable information, while preserving
+              shared accounts and independent classes.
+            </p>
+            <p className="text-muted-foreground">
+              Encrypted backups expire on a documented rotation, and any restore
+              reapplies expired or deleted class tombstones before returning
+              records to service. Downloaded PDF attendance sheets and paper or
+              spreadsheet fallback sheets leave Beadles++ access controls: share
+              exported PDFs exclusively between the assigned beadle and the
+              course professor over a private channel, and delete temporary
+              copies from shared or temporary devices after delivery.
+            </p>
+            <p className="text-muted-foreground">
+              Existing beta practice classes remain explicitly on their
+              synthetic path and are not silently converted into real classes.
             </p>
           </section>
 
@@ -303,35 +384,30 @@ export function PrivacyPage() {
               id="privacy-recipients"
               className="text-base font-semibold tracking-tight"
             >
-              Access isolation, hosting, and PDF exports
+              5. Access isolation and service providers
             </h2>
             <p className="text-muted-foreground">
               Only the approved beadle of a class can view the full class list
               and unpublished drafts. Linked students can view only their own
-              published marks and the beadle&apos;s visible contact channels.
-              Google provides OAuth sign-in, Supabase hosts authentication and
-              the database, Cloudflare serves the web application, and Resend
-              delivers operator notifications and in-app feedback emails with
-              tracking disabled. Personal data is never sold or used for
-              advertising.
-            </p>
-            <p className="text-muted-foreground">
-              Downloaded PDF attendance sheets are separate copies outside the
-              app&apos;s access controls. Beadles must share exported PDFs only
-              with their course instructor or another explicitly authorized
-              recipient over an agreed private channel.
+              published marks, their own review-only attendance indicator when
+              course hours are configured, and the beadle&apos;s visible contact
+              channels. Google provides OAuth sign-in, Supabase hosts
+              authentication and the database, Cloudflare serves the web
+              application, and Resend delivers operator notifications and
+              in-app feedback emails with tracking disabled. Personal data is
+              never sold or used for advertising.
             </p>
           </section>
 
           <section
             aria-labelledby="privacy-rights"
-            className="grid gap-1.5 border-t border-border-subtle pt-4"
+            className="grid gap-2.5 border-t border-border-subtle pt-4"
           >
             <h2
               id="privacy-rights"
               className="text-base font-semibold tracking-tight"
             >
-              Your rights and how to reach us
+              6. Your rights and private privacy contact
             </h2>
             <p className="text-muted-foreground">
               Under RA 10173, you have the right to be informed, access your
@@ -341,13 +417,46 @@ export function PrivacyPage() {
               file a complaint with the National Privacy Commission at
               privacy.gov.ph.
             </p>
+            <div className="grid gap-1.5 rounded-[var(--radius-inner)] border border-primary/25 bg-brand-tint/30 p-3.5 sm:p-4">
+              <div className="flex items-center gap-2 font-semibold text-foreground">
+                <Mail aria-hidden="true" className="size-4 shrink-0 text-brand-text" />
+                <span>Private operator privacy contact (no account needed)</span>
+              </div>
+              <p className="text-muted-foreground">
+                Any classmate, including a classmate without a Beadles++
+                account, can privately request consent withdrawal, access,
+                correction, or erasure directly from John Francis Espiritu:
+              </p>
+              {privacyContact.value ? (
+                privacyContact.isEmail ? (
+                  <p>
+                    <a
+                      href={`mailto:${privacyContact.value}`}
+                      className="inline-flex min-h-11 items-center font-semibold text-brand-text underline [overflow-wrap:anywhere]"
+                    >
+                      {privacyContact.value}
+                    </a>
+                  </p>
+                ) : (
+                  <p className="font-semibold text-foreground [overflow-wrap:anywhere]">
+                    {privacyContact.value}
+                  </p>
+                )
+              ) : (
+                <p className="text-muted-foreground">
+                  Reach John Francis Espiritu through your class beadle or the
+                  contact links on{" "}
+                  <Link to="/about" className="font-medium text-brand-text underline">
+                    About Beadles++
+                  </Link>
+                  .
+                </p>
+              )}
+            </div>
             <p className="text-muted-foreground">
-              For join requests, roster spelling fixes, or attendance mark
-              corrections, contact your class beadle through their listed class
-              channel. For beta application removal, account deletion, or
-              privacy questions about Beadles++, contact the operator, John
-              Francis Espiritu, through your class beadle or agreed campus
-              contact channel.
+              For join requests, roster spelling fixes, or routine attendance
+              mark corrections, you can also contact your class beadle through
+              their listed class channel.
             </p>
           </section>
         </CardContent>
@@ -359,16 +468,19 @@ export function PrivacyPage() {
 }
 
 const walkthroughs = [
-  ["Manager access", "Applicant", "Application submitted", "Decision available on the beta page", "Class creation requires an approved account and active manager access."],
-  ["Application review", "Beta operator", "Pending review", "Approved or declined", "The applicant can see the decision on the beta page. Approved access may still be paused."],
+  ["Beadle access", "Applicant", "Request submitted", "Decision on the beadle access page", "Class creation requires manual beadle approval and active access."],
+  ["Access review", "App operator", "Pending review", "Approved or declined", "You can check the review decision on the beadle access page. Approved access may still be paused."],
+  ["Pre-entry consent", "Class beadle", "Before adding names", "Consent collected and attested", "Share the /privacy notice and consent message first, record minimal outside proof, and keep the existing attendance process open for anyone who declines or withdraws."],
+  ["20% AF indicator", "Class beadle & Student", "Confirmed total hours", "Review-only >20% AF flag", "Flags only when published absence hours (including Excused absences) strictly exceed 20% of instructor-confirmed course hours. Late adds 0 absence hours. Your professor decides final grades."],
+  ["Semester retention", "Class beadle", "Set start and end months", "Deleted 3 months after end month", "Class records stay available through a 3-month post-semester recovery period and are automatically deleted on the last day of the third calendar month following the end month (Asia/Manila)."],
   ["Class and roster edits", "Class beadle", "Roster → Rivera, Miya", "Save roster name → Rivera, Mia", "Edit class details or correct the existing roster entry so its attendance history stays linked."],
   ["Make-up meetings", "Class beadle", "No scheduled class today", "Custom time → 10:00–11:00", "Choose a schedule slot or enter start and end times for the make-up meeting."],
   ["Unconfirmed save or publish", "Class beadle", "Confirmation missing", "Retry the same operation", "Keep the tab open, use your fallback sheet, and reconcile the confirmed draft by enrollment."],
   ["Contact visibility", "Class beadle", "Account → Class email shared", "Linked student → Class email visible", "Choose which channels students can see when they need to ask about their own record."],
   ["Cancel a meeting", "Class beadle", "Meeting details", "Cancelled meeting", "Cancelled attendance is excluded from student totals."],
-  ["Archive a class", "Class beadle", "Publish or cancel remaining drafts", "Archived → Read-only history", "Archiving closes invitations and requests while preserving published attendance."],
-  ["Attendance reports", "Class beadle", "Review attendance sheet", "PDF → Instructor copy", "Share the exported file privately with the instructor or another explicitly authorized recipient."],
-  ["Send feedback", "Signed-in user", "Profile → Send feedback", "Suggestion → Feedback sent", "Send app issues and suggestions to the operator. For a mark correction, contact your beadle."],
+  ["Archive a class", "Class beadle", "Publish or cancel remaining drafts", "Archived → Read-only history", "Archiving closes invitations and requests while preserving published attendance until scheduled deletion."],
+  ["Attendance reports", "Class beadle", "Review attendance sheet", "PDF → Professor copy only", "Share the exported file exclusively between the assigned beadle and course professor over a private channel, and delete temporary copies after delivery."],
+  ["Send feedback", "Signed-in user", "Profile → Send feedback", "Feedback sent", "Send app issues and suggestions to the operator. For a mark correction, contact your beadle."],
 ] as const;
 
 export function GuidePage() {
@@ -445,19 +557,21 @@ export function GuidePage() {
               For beadles
             </h2>
             <CardDescription>
-              Requires approved Beadles++ beta access.
+              Requires manual beadle access approval.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <ol className="grid gap-3 text-sm">
               <li className="grid gap-0.5">
                 <span className="font-semibold text-foreground tabular-nums">
-                  1. Apply and set up your class
+                  1. Request access, gather consent, and set up your class
                 </span>
                 <span className="text-muted-foreground">
-                  Request access on the beadle beta page, then enter course
-                  details, weekly schedule patterns, and your official class
-                  list in Surname, Given name order.
+                  Request access on the beadle access page. Before creating a
+                  real class or adding names later, share the /privacy notice,
+                  get each classmate&apos;s affirmative consent, and enter
+                  semester months, optional confirmed course hours, weekly
+                  schedule patterns, and Surname, Given name rows.
                 </span>
               </li>
               <li className="grid gap-0.5">
@@ -592,24 +706,68 @@ export function GuidePage() {
       <Card className="min-w-0 gap-4 py-5">
         <CardHeader className="gap-1">
           <h2 className="text-base font-semibold tracking-tight">
-            Operating rules for excuses, outages, PDFs, and pilot classes
+            Operating rules for consent, the 20% AF indicator, retention, outages, and PDFs
           </h2>
         </CardHeader>
         <CardContent className="grid min-w-0 gap-4 text-sm text-muted-foreground">
           <div className="grid gap-1">
             <h3 className="font-semibold text-foreground">
-              Observed arrival and reasonless excused absences
+              Pre-entry consent, refusals, and withdrawals
+            </h3>
+            <p>
+              Before creating a real class or adding classmates later, share the{" "}
+              <Link to="/privacy" className="font-medium text-brand-text underline">
+                Privacy notice
+              </Link>{" "}
+              and consent message, obtain affirmative informed consent from each
+              classmate whose name will be entered, and attest to it in
+              Beadles++. Keep minimal outside records (date, channel, and
+              affirmative responses).
+            </p>
+            <p>
+              Student sign-in is optional. Any classmate who declines, chooses
+              never to sign in, or withdraws consent uses the existing
+              university attendance process with no attendance penalty.
+            </p>
+          </div>
+
+          <div className="grid gap-1 border-t border-border-subtle pt-3">
+            <h3 className="font-semibold text-foreground">
+              Observed arrival, reasonless Excused marks, and the 20% AF indicator
             </h3>
             <p className="tabular-nums">
               Arrival up to 15 minutes from the scheduled start is marked
-              Present, and arrival after 15 minutes is marked Late. Beadles++
-              records observed marks only and does not compute grade cuts.
+              Present, and arrival after 15 minutes is marked Late. When a
+              beadle verifies an excused absence, Beadles++ stores only the
+              reasonless Excused tag on the Absent mark. Keep excuse letters,
+              medical notes, and explanations in your existing private
+              conversation with the student and professor.
             </p>
-            <p>
-              When a beadle verifies an excused absence, Beadles++ stores only
-              the Excused tag on the Absent mark. Keep excuse letters, medical
-              notes, and explanations in your existing private conversation
-              with the student and instructor.
+            <p className="tabular-nums">
+              Beadles++ flags the 20% AF attendance indicator only when
+              published absence hours strictly exceed 20% of
+              instructor-confirmed total course hours (exactly 20% stays within
+              the threshold). Published absences marked Excused count toward
+              absence hours, while Late adds 0 absence hours. Future meetings,
+              drafts, cancelled meetings, and dates outside enrollment
+              eligibility are excluded. If total course hours are missing, the
+              indicator stays unavailable. The indicator is for review only;
+              your course professor remains the authority on attendance
+              decisions and final grades.
+            </p>
+          </div>
+
+          <div className="grid gap-1 border-t border-border-subtle pt-3">
+            <h3 className="font-semibold text-foreground">
+              Semester retention and 3-month scheduled deletion
+            </h3>
+            <p className="tabular-nums">
+              Real classes record semester start and end months. Identifiable
+              class records stay accessible through a 3-month post-semester
+              recovery window, then are automatically deleted on the last day of
+              the third calendar month following the semester end month in
+              Asia/Manila time (for example, December 2026 ends lead to
+              deletion on March 31, 2027).
             </p>
           </div>
 
@@ -636,25 +794,25 @@ export function GuidePage() {
 
           <div className="grid gap-1 border-t border-border-subtle pt-3">
             <h3 className="font-semibold text-foreground">
-              PDF report sharing rule
+              Instructor-only PDF sharing and copy cleanup
             </h3>
             <p>
-              Share downloaded PDF attendance sheets only with your course
-              instructor or another explicitly authorized recipient through an
-              agreed private channel. Downloaded PDFs are separate files outside
-              Beadles++ permissions.
+              Downloaded PDF attendance sheets leave Beadles++ access controls.
+              Share exported PDFs exclusively between the assigned beadle and
+              the course professor over an agreed private channel, and delete
+              temporary copies from shared or temporary devices after delivery.
             </p>
           </div>
 
           <div className="grid gap-1 border-t border-border-subtle pt-3">
             <h3 className="font-semibold text-foreground">
-              2-meeting parallel run and 6-meeting pilot evaluation
+              2-meeting parallel check with your existing sheet
             </h3>
             <p className="tabular-nums">
               Run your first 2 held meetings in Beadles++ alongside your
               existing attendance sheet and reconcile both lists before relying
-              on the app. Continue checking accuracy, effort, and recovery
-              across your first 6 held class meetings.
+              on the app. Beadles++ always runs alongside the existing
+              university attendance process.
             </p>
           </div>
         </CardContent>
@@ -677,8 +835,8 @@ export function AboutPage() {
       <div className="grid min-w-0 gap-2">
         <h1 id="about-heading">About Beadles++</h1>
         <p className="text-sm text-muted-foreground sm:text-base">
-          A student-built upgrade to campus roll call for @adnu.edu.ph class
-          beadles and students.
+          An independent, optional attendance tool for ADNU beadles and students
+          that runs alongside the existing university attendance process.
         </p>
       </div>
 
@@ -691,9 +849,11 @@ export function AboutPage() {
             <p>
               The name borrows the ++ increment operator from C to C++. Campus
               classes already rely on student beadles to check roll; Beadles++
-              improves how that system handles class lists, private roll-call
-              drafts, audited mark corrections, clean instructor PDFs, and each
-              student&apos;s private view of their own attendance.
+              improves how that workflow handles consent-backed class lists,
+              private roll-call drafts, audited mark corrections, instructor-only
+              PDFs, and each student&apos;s private view of their own attendance.
+              Your course professor remains the authority on attendance
+              decisions and final grades.
             </p>
           </div>
 
@@ -746,12 +906,12 @@ export function AboutPage() {
                 Issues, questions, and contact
               </h2>
               <p>
-                Found a bug, have a suggestion, or have questions about the
-                Beadles++ closed beta?{" "}
+                Found a bug, have a suggestion, or have questions about
+                Beadles++?{" "}
                 {isSignedIn ? (
                   <>
                     Use <strong className="font-medium text-foreground">Send feedback</strong>{" "}
-                    inside the app to message John directly — your note goes
+                    inside the app to message John directly, and your note goes
                     straight to his inbox so he can reply to your @adnu.edu.ph
                     email.
                   </>
@@ -782,7 +942,7 @@ export function AboutPage() {
               )}
               <Button asChild size="sm">
                 <Link to={APPLY_PATH}>
-                  <span>Apply for the beadle beta</span>
+                  <span>Request beadle access</span>
                   <ArrowRight aria-hidden="true" className="size-4" />
                 </Link>
               </Button>

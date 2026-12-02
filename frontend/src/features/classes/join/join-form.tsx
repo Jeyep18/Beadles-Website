@@ -225,6 +225,16 @@ export function JoinClassForm({
         </div>
       </div>
 
+      <p className="text-xs leading-relaxed text-muted-foreground">
+        Requesting to join links your optional student account only after your
+        beadle approves your match to an existing consented roster entry. Read
+        the{" "}
+        <Link to="/privacy" className="font-medium text-brand-text underline">
+          privacy notice
+        </Link>{" "}
+        before continuing.
+      </p>
+
       <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
         {mode === "token" && onClearInvite && (
           <Button

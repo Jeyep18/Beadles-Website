@@ -21,7 +21,7 @@ export const tourScenes: readonly TourSceneMeta[] = [
     eyebrow: "Class setup",
     title: "One list for your class.",
     caption:
-      "Kiko joins with a 6-character code, and the beadle links his request to row 07.",
+      "After classmates give informed consent, the beadle adds the roster and links Kiko’s optional join request to row 07.",
     ariaDescription:
       "Class code K7P-3QX brings in Kiko’s join request. Clicking Link switches row seven from Unlinked to Linked with a green checkmark.",
   },
@@ -48,7 +48,7 @@ export const tourScenes: readonly TourSceneMeta[] = [
     eyebrow: "Student view",
     title: "Check your own record.",
     caption:
-      "Kiko sees only his own published mark, meeting details, and the beadle’s contact.",
+      "Kiko sees only his own published marks and review-only >20% AF indicator. His professor decides final grades.",
     ariaDescription:
       "Tapping Thursday October 8 on Kiko’s calendar opens his own Design Studio Late record and lets him copy details to message the beadle.",
   },
@@ -57,9 +57,9 @@ export const tourScenes: readonly TourSceneMeta[] = [
     eyebrow: "Audit & export",
     title: "Correct a mark. Keep its history.",
     caption:
-      "Every fix keeps its dated revision and flows straight into a clean PDF report.",
+      "Fixes keep dated reasons through the 3-month post-semester recovery window, and PDFs go only to the course professor.",
     ariaDescription:
-      "Clicking Correct strikes through October 8 Late and logs October 9 revision 2 as Present with reason Arrival time verified, updating the PDF attendance report beside cheering Kiko.",
+      "Clicking Correct strikes through October 8 Late and logs October 9 revision 2 as Present with reason Arrival time verified, updating the instructor-only PDF attendance report beside cheering Kiko.",
   },
 ];
 

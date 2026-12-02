@@ -68,8 +68,8 @@ function JoinPageBody({
           </CardTitle>
           <CardDescription>
             {inviteToken
-              ? "Enter your name as listed on the official class list so your beadle can link your enrollment."
-              : "Enter the 6-character code from your beadle and your name from the official class list."}
+              ? "Enter your name as listed on the consented class list. Requesting to join links your optional student account only after your beadle approves the match."
+              : "Enter the 6-character code from your beadle and your name as listed on the consented class list. Requesting to join links your optional student account only after beadle approval."}
           </CardDescription>
         </CardHeader>
         <CardContent>

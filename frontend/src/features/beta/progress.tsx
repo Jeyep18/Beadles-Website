@@ -14,8 +14,8 @@ interface BetaProgressSnapshot {
 }
 
 const figures = [
-  ["approved_testers", "Approved testers"],
-  ["practice_sessions_published", "Practice sessions published"],
+  ["approved_testers", "Approved beadles"],
+  ["practice_sessions_published", "Sessions published"],
   ["improvements_shipped", "Improvements shipped"],
 ] as const;
 const number = new Intl.NumberFormat("en-PH");
@@ -141,7 +141,7 @@ export function BetaProgress() {
     >
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
         <h2 id="beta-progress-heading" className="text-lg font-semibold tracking-tight lg:text-2xl">
-          Closed beta progress
+          Community activity
         </h2>
         {data && (
           <p className="text-xs text-muted-foreground">
@@ -171,7 +171,7 @@ export function BetaProgress() {
           {showRating && (
             <div className="flex items-baseline justify-between gap-4 py-3 lg:flex-col-reverse lg:items-start lg:gap-2 lg:px-7 lg:py-1 lg:last:pr-0">
               <dt className="text-sm text-muted-foreground lg:text-[0.9375rem]">
-                Tester rating{" "}
+                Average feedback rating{" "}
                 <span className="text-xs tabular-nums">
                   ({number.format(ratingCount)}{" "}
                   {ratingCount === 1 ? "rating" : "ratings"})
@@ -193,10 +193,10 @@ export function BetaProgress() {
       ) : (
         <p role="status" className="text-sm text-muted-foreground">
           {isLoading
-            ? "Loading beta progress…"
+            ? "Loading community activity…"
             : isError
-              ? "Beta progress is temporarily unavailable."
-              : "Beta results will appear after the first testing round."}
+              ? "Community activity is temporarily unavailable."
+              : "Community activity will appear after the first classes publish attendance."}
         </p>
       )}
     </section>

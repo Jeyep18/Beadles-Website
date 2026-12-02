@@ -30,7 +30,7 @@ test("nested route refresh and public navigation", async ({ page }) => {
   await expect(page).toHaveTitle(/Beadles\+\+/);
   await page.getByRole("link", { name: "Apply", exact: true }).click();
   await expect(page).toHaveURL(/\/apply$/);
-  await expect(page).toHaveTitle(/Apply for the beadle beta \| Beadles\+\+/);
+  await expect(page).toHaveTitle(/Request beadle access \| Beadles\+\+/);
   await page.getByRole("link", { name: "Privacy", exact: true }).click();
   await expect(page).toHaveURL(/\/privacy$/);
   await expect(page).toHaveTitle(/Privacy notice \| Beadles\+\+/);

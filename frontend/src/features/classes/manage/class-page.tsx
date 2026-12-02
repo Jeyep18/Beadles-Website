@@ -57,6 +57,11 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import {
+  AF_REVIEW_DISCLAIMER,
+  computeClassAfIndicators,
+  type AfIndicator,
+} from "@/features/attendance/af-threshold";
+import {
   formatMeetingDate,
   formatMeetingTime,
 } from "@/features/attendance/mark-display";
@@ -75,6 +80,8 @@ import type {
   WorkspaceData,
 } from "@/features/classes/gateway";
 import {
+  formatCalendarDate,
+  formatMinutesAsHours,
   formatPattern,
   formatSchoolYear,
   modalityAllowsLate,
@@ -359,6 +366,21 @@ function ManagerClassView({
     return map;
   }, [attendanceQuery.data]);
 
+  const hasCourseHours =
+    typeof cls.total_course_minutes === "number" &&
+    Number.isFinite(cls.total_course_minutes) &&
+    cls.total_course_minutes > 0;
+
+  const afByStudent = useMemo(() => {
+    const att = attendanceQuery.data;
+    if (!att) return new Map<string, AfIndicator>();
+    return computeClassAfIndicators({
+      attendance: att,
+      enrollments: students,
+      totalCourseMinutes: cls.total_course_minutes ?? null,
+    });
+  }, [attendanceQuery.data, students, cls.total_course_minutes]);
+
   const sortedSessions = useMemo(() => {
     const att = attendanceQuery.data;
     if (!att) return [];
@@ -424,12 +446,15 @@ function ManagerClassView({
               <h1 className="min-w-0 text-2xl font-semibold tracking-tight [overflow-wrap:anywhere] sm:text-3xl">
                 {cls.title}
               </h1>
+              {cls.record_kind === "synthetic_beta" && (
+                <Badge variant="secondary">Beta practice</Badge>
+              )}
               {archived && <Badge variant="outline">Archived</Badge>}
             </div>
             <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
               {classSubtitle(cls)}
             </p>
-            {patterns.length > 0 && (
+            {(patterns.length > 0 || hasCourseHours) && (
               <div
                 className="flex min-w-0 flex-wrap items-center gap-1.5 pt-1"
                 aria-label="Class schedule"
@@ -443,7 +468,21 @@ function ManagerClassView({
                     {formatPattern(pattern)}
                   </Badge>
                 ))}
+                {hasCourseHours && cls.total_course_minutes && (
+                  <Badge
+                    variant="secondary"
+                    className="font-medium tabular-nums"
+                  >
+                    {formatMinutesAsHours(cls.total_course_minutes)} total
+                  </Badge>
+                )}
               </div>
+            )}
+            {cls.delete_after && (
+              <p className="min-w-0 text-xs text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
+                Scheduled deletion: {formatCalendarDate(cls.delete_after)}{" "}
+                (Asia/Manila)
+              </p>
             )}
           </div>
 
@@ -627,137 +666,214 @@ function ManagerClassView({
                 />
               </div>
             ) : (
-              <div className="-mx-4 min-w-0 sm:-mx-6">
-                <Table>
-                  <TableHeader>
-                    <TableRow className="border-border-subtle hover:bg-transparent">
-                      <TableHead className="pl-3.5 text-xs font-medium text-muted-foreground sm:pl-6">
-                        Student
-                      </TableHead>
-                      <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-20 sm:px-2">
-                        Absences
-                      </TableHead>
-                      <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-16 sm:px-2">
-                        Lates
-                      </TableHead>
-                      <TableHead className="px-1.5 text-center text-xs font-medium text-muted-foreground sm:w-16 sm:px-2">
-                        Verified
-                      </TableHead>
-                      {!archived && (
-                        <TableHead className="w-12 pr-2 text-right text-xs font-medium text-muted-foreground sm:w-14 sm:pr-5">
-                          <span className="sr-only">Actions</span>
+              <>
+                {!hasCourseHours && (
+                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
+                    <span className="min-w-0 [overflow-wrap:anywhere]">
+                      AF indicator unavailable: set instructor-confirmed total
+                      course hours in Edit class.
+                    </span>
+                    {!archived && (
+                      <Link
+                        to="/classes/$classId/edit"
+                        params={{ classId: cls.id }}
+                        className="shrink-0 font-medium text-brand-text underline underline-offset-2 can-hover:hover:text-foreground"
+                      >
+                        Set course hours
+                      </Link>
+                    )}
+                  </div>
+                )}
+
+                <div className="-mx-4 min-w-0 sm:-mx-6">
+                  <Table>
+                    <TableHeader>
+                      <TableRow className="border-border-subtle hover:bg-transparent">
+                        <TableHead className="min-w-[7.5rem] pl-3.5 text-xs font-medium text-muted-foreground sm:pl-6">
+                          Student
                         </TableHead>
-                      )}
-                    </TableRow>
-                  </TableHeader>
-                  <TableBody>
-                    {students.map((student) => {
-                      const counts = studentCounts.get(student.id) ?? {
-                        A: 0,
-                        L: 0,
-                      };
-                      const loadedAttendance = Boolean(attendanceQuery.data);
-                      return (
-                        <TableRow
-                          key={student.id}
-                          className="border-border-subtle can-hover:hover:bg-secondary/45"
-                        >
-                          <TableCell className="max-w-[11rem] pl-3.5 font-medium whitespace-normal text-foreground [overflow-wrap:anywhere] sm:max-w-none sm:pl-6">
-                            {student.roster_name}
-                          </TableCell>
-                          <TableCell className="px-1.5 text-right tabular-nums sm:px-2">
-                            {loadedAttendance ? (
-                              <span
-                                className={cn(
-                                  "font-medium",
-                                  counts.A > 0
-                                    ? "text-absent"
-                                    : "text-muted-foreground",
-                                )}
-                              >
-                                {counts.A}
-                              </span>
-                            ) : (
-                              <span className="text-muted-foreground">-</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="px-1.5 text-right tabular-nums sm:px-2">
-                            {loadedAttendance ? (
-                              <span
-                                className={cn(
-                                  "font-medium",
-                                  counts.L > 0
-                                    ? "text-late"
-                                    : "text-muted-foreground",
-                                )}
-                              >
-                                {counts.L}
-                              </span>
-                            ) : (
-                              <span className="text-muted-foreground">-</span>
-                            )}
-                          </TableCell>
-                          <TableCell className="px-1.5 text-center sm:px-2">
-                            {student.linked_user_id ? (
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <span
-                                    role="img"
-                                    tabIndex={0}
-                                    aria-label="Account linked"
-                                    className="inline-flex size-8 items-center justify-center rounded-full text-present focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                                  >
-                                    <CheckCircle2
-                                      aria-hidden="true"
-                                      className="size-4"
-                                    />
-                                  </span>
-                                </TooltipTrigger>
-                                <TooltipContent sideOffset={6}>
-                                  Account linked
-                                </TooltipContent>
-                              </Tooltip>
-                            ) : (
-                              <>
-                                <span
-                                  aria-hidden="true"
-                                  className="text-sm text-muted-foreground/60"
-                                >
-                                  -
-                                </span>
-                                <span className="sr-only">Not linked</span>
-                              </>
-                            )}
-                          </TableCell>
-                          {!archived && (
-                            <TableCell className="py-1 pr-2 text-right sm:pr-4">
-                              <Tooltip>
-                                <TooltipTrigger asChild>
-                                  <Button
-                                    type="button"
-                                    variant="ghost"
-                                    size="icon"
-                                    aria-label={`Edit ${student.roster_name}`}
-                                    onClick={() => setEditingStudent(student)}
-                                  >
-                                    <Pencil
-                                      aria-hidden="true"
-                                      className="size-4 text-muted-foreground"
-                                    />
-                                  </Button>
-                                </TooltipTrigger>
-                                <TooltipContent sideOffset={6}>
-                                  Edit student
-                                </TooltipContent>
-                              </Tooltip>
+                        <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-20 sm:px-2">
+                          Absences
+                        </TableHead>
+                        <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-16 sm:px-2">
+                          Lates
+                        </TableHead>
+                        {hasCourseHours && (
+                          <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-28 sm:px-2">
+                            AF check
+                          </TableHead>
+                        )}
+                        <TableHead className="px-1.5 text-center text-xs font-medium text-muted-foreground sm:w-16 sm:px-2">
+                          Verified
+                        </TableHead>
+                        {!archived && (
+                          <TableHead className="w-12 pr-2 text-right text-xs font-medium text-muted-foreground sm:w-14 sm:pr-5">
+                            <span className="sr-only">Actions</span>
+                          </TableHead>
+                        )}
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {students.map((student) => {
+                        const counts = studentCounts.get(student.id) ?? {
+                          A: 0,
+                          L: 0,
+                        };
+                        const af = afByStudent.get(student.id);
+                        const loadedAttendance = Boolean(attendanceQuery.data);
+                        return (
+                          <TableRow
+                            key={student.id}
+                            className="border-border-subtle can-hover:hover:bg-secondary/45"
+                          >
+                            <TableCell className="min-w-[7.5rem] max-w-[11rem] pl-3.5 font-medium whitespace-normal text-foreground [overflow-wrap:anywhere] sm:max-w-none sm:pl-6">
+                              {student.roster_name}
                             </TableCell>
-                          )}
-                        </TableRow>
-                      );
-                    })}
-                  </TableBody>
-                </Table>
-              </div>
+                            <TableCell className="px-1.5 text-right tabular-nums sm:px-2">
+                              {loadedAttendance ? (
+                                <span
+                                  className={cn(
+                                    "font-medium",
+                                    counts.A > 0
+                                      ? "text-absent"
+                                      : "text-muted-foreground",
+                                  )}
+                                >
+                                  {counts.A}
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">-</span>
+                              )}
+                            </TableCell>
+                            <TableCell className="px-1.5 text-right tabular-nums sm:px-2">
+                              {loadedAttendance ? (
+                                <span
+                                  className={cn(
+                                    "font-medium",
+                                    counts.L > 0
+                                      ? "text-late"
+                                      : "text-muted-foreground",
+                                  )}
+                                >
+                                  {counts.L}
+                                </span>
+                              ) : (
+                                <span className="text-muted-foreground">-</span>
+                              )}
+                            </TableCell>
+                            {hasCourseHours && (
+                              <TableCell className="px-1.5 text-right sm:px-2">
+                                {loadedAttendance &&
+                                af &&
+                                af.maxAllowedMinutes !== null ? (
+                                  <div className="inline-flex flex-col items-end gap-0.5">
+                                    {af.status === "exceeded" && (
+                                      <Badge
+                                        variant="destructive"
+                                        className="px-1.5 py-0 text-[10px]"
+                                      >
+                                        AF review
+                                      </Badge>
+                                    )}
+                                    <span
+                                      className={cn(
+                                        "text-xs tabular-nums",
+                                        af.status === "exceeded"
+                                          ? "font-medium text-absent"
+                                          : "text-muted-foreground",
+                                      )}
+                                    >
+                                      {formatMinutesAsHours(af.absenceMinutes)}{" "}
+                                      /{" "}
+                                      {formatMinutesAsHours(
+                                        af.maxAllowedMinutes,
+                                      )}
+                                    </span>
+                                    {af.excusedAbsenceMinutes > 0 && (
+                                      <span className="text-[10px] text-muted-foreground tabular-nums">
+                                        (
+                                        {formatMinutesAsHours(
+                                          af.excusedAbsenceMinutes,
+                                        )}{" "}
+                                        excused)
+                                      </span>
+                                    )}
+                                  </div>
+                                ) : (
+                                  <span className="text-muted-foreground">
+                                    -
+                                  </span>
+                                )}
+                              </TableCell>
+                            )}
+                            <TableCell className="px-1.5 text-center sm:px-2">
+                              {student.linked_user_id ? (
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <span
+                                      role="img"
+                                      tabIndex={0}
+                                      aria-label="Account linked"
+                                      className="inline-flex size-8 items-center justify-center rounded-full text-present focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+                                    >
+                                      <CheckCircle2
+                                        aria-hidden="true"
+                                        className="size-4"
+                                      />
+                                    </span>
+                                  </TooltipTrigger>
+                                  <TooltipContent sideOffset={6}>
+                                    Account linked
+                                  </TooltipContent>
+                                </Tooltip>
+                              ) : (
+                                <>
+                                  <span
+                                    aria-hidden="true"
+                                    className="text-sm text-muted-foreground/60"
+                                  >
+                                    -
+                                  </span>
+                                  <span className="sr-only">Not linked</span>
+                                </>
+                              )}
+                            </TableCell>
+                            {!archived && (
+                              <TableCell className="py-1 pr-2 text-right sm:pr-4">
+                                <Tooltip>
+                                  <TooltipTrigger asChild>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon"
+                                      aria-label={`Edit ${student.roster_name}`}
+                                      onClick={() => setEditingStudent(student)}
+                                    >
+                                      <Pencil
+                                        aria-hidden="true"
+                                        className="size-4 text-muted-foreground"
+                                      />
+                                    </Button>
+                                  </TooltipTrigger>
+                                  <TooltipContent sideOffset={6}>
+                                    Edit student
+                                  </TooltipContent>
+                                </Tooltip>
+                              </TableCell>
+                            )}
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+
+                {Boolean(attendanceQuery.data) && (
+                  <p className="text-xs leading-relaxed text-muted-foreground">
+                    {AF_REVIEW_DISCLAIMER}
+                  </p>
+                )}
+              </>
             )}
           </section>
 
@@ -931,6 +1047,7 @@ function ManagerClassView({
         <AttendanceReportDialog
           open={reportOpen}
           onOpenChange={setReportOpen}
+          userId={userId}
           cls={cls}
           patterns={patterns}
           attendance={attendanceQuery.data}

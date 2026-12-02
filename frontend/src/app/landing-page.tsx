@@ -218,7 +218,7 @@ function WorkflowShowcase() {
           Class workflow
         </h2>
         <p className="text-xs text-muted-foreground sm:text-sm lg:text-base">
-          Fictional sample records.
+          Fictional sample records for interactive preview.
         </p>
       </div>
 
@@ -401,7 +401,7 @@ export function LandingPage() {
             variant="brand"
             className="lg:px-3.5 lg:py-1 lg:text-[0.8125rem]"
           >
-            Closed beta
+            Independent ADNU tool
           </Badge>
           <h1
             id="landing-heading"
@@ -409,9 +409,11 @@ export function LandingPage() {
           >
             Class attendance, in one place
           </h1>
-          <p className="max-w-[30ch] text-center text-sm leading-relaxed text-muted-foreground sm:max-w-md lg:max-w-xl lg:text-lg lg:leading-relaxed">
-            Class management is limited to approved testers. Use fictional
-            rosters and attendance during testing.
+          <p className="max-w-[34ch] text-center text-sm leading-relaxed text-muted-foreground sm:max-w-lg lg:max-w-2xl lg:text-lg lg:leading-relaxed">
+            Beadles++ is an independent, optional attendance tool for ADNU
+            beadles and students. It runs alongside the existing university
+            attendance process, and your course professor remains the authority
+            on attendance decisions and final grades.
           </p>
         </div>
 
@@ -422,7 +424,7 @@ export function LandingPage() {
             className="group w-full max-w-[17rem] pr-5 pl-6 shadow-raised lg:min-h-[3.375rem] lg:max-w-[20rem] lg:pr-6 lg:pl-7 lg:text-base"
           >
             <Link to={APPLY_PATH}>
-              <span>Apply for the beadle beta</span>
+              <span>Request beadle access</span>
               <ArrowRight
                 aria-hidden="true"
                 className="size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5 lg:size-[1.125rem]"
@@ -587,8 +589,8 @@ export function LandingPage() {
               </div>
 
               <p className="text-[11px] text-muted-foreground/85 lg:text-xs">
-                Student-built by John Francis Espiritu · Not an official
-                university system.
+                Independent attendance tool by John Francis Espiritu · Not an
+                official ADNU system.
               </p>
             </div>
           </div>

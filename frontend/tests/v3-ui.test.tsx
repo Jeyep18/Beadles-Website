@@ -477,10 +477,19 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
       ).toBeInTheDocument();
       expect(classesGateway.command).not.toHaveBeenCalled();
 
-      // Check verification checkbox and submit atomic create_class
+      // Check verification checkbox alone must still block on informed-consent attestation
       await user.click(
         screen.getByRole("checkbox", {
           name: /I verified these student names against the official class list/,
+        }),
+      );
+      await user.click(submitBtn);
+      expect(classesGateway.command).not.toHaveBeenCalled();
+
+      // Check consent attestation checkbox and submit atomic create_class
+      await user.click(
+        screen.getByRole("checkbox", {
+          name: /I shared the privacy notice and obtained affirmative informed consent/,
         }),
       );
       await user.click(submitBtn);
@@ -495,6 +504,8 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
             semester: "first",
             units: 3,
             verified: true,
+            consent_attested: true,
+            notice_version: PRIVACY_NOTICE_VERSION,
             names: ["Cruz, Amihan", "Reyes, Marco", "Santos, Laya"],
             patterns: [
               { weekdays: [1, 3], start_time: "09:00", end_time: "10:00" },

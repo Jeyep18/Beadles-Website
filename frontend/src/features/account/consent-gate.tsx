@@ -13,7 +13,10 @@ import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useAuth } from "@/features/auth/context";
 import { ClassesContext } from "@/features/classes/context";
 import type { ClassesGateway } from "@/features/classes/gateway";
-import { PRIVACY_NOTICE_VERSION } from "@/features/classes/model";
+import {
+  getPrivacyContact,
+  PRIVACY_NOTICE_VERSION,
+} from "@/features/classes/model";
 import { useClassesData } from "@/features/classes/queries";
 import { useClassCommand } from "@/features/classes/use-command";
 
@@ -28,6 +31,7 @@ function ConsentPrompt({
 }) {
   const { controller } = useAuth();
   const cmd = useClassCommand(gateway, userId);
+  const privacyContact = getPrivacyContact();
 
   function handleAccept() {
     void cmd.run(
@@ -69,26 +73,46 @@ function ConsentPrompt({
         <CardContent className="grid gap-5 text-sm leading-relaxed">
           <ul className="grid list-disc gap-2 pl-5 text-muted-foreground">
             <li>
-              Beadle is operated independently by{" "}
+              Beadles++ is an independent, optional attendance tool operated by{" "}
               <span className="font-medium text-foreground">
                 John Francis Espiritu
               </span>{" "}
-              for @adnu.edu.ph class attendance.
+              for @adnu.edu.ph classes alongside the existing university
+              attendance process.
+            </li>
+            <li>
+              This acknowledgment applies to your signed-in account and is
+              separate from your beadle&apos;s pre-entry informed consent
+              collection before adding names to a class list.
             </li>
             <li>
               It stores your verified university email and name, class
-              membership, attendance marks (Present, Late, Absent), and
-              timestamped corrections using Google, Supabase, and Cloudflare.
+              membership, attendance marks (Present, Late, Absent), reasonless
+              Excused flags, and timestamped corrections using Google, Supabase,
+              and Cloudflare.
             </li>
             <li>
-              Approved class beadles see their class list and private drafts;
-              linked students see only their own published marks and the
-              beadle&apos;s visible contact channels.
+              Class records remain available during the 3-month post-semester
+              recovery window and expire 3 months after the semester ends.
             </li>
             <li>
-              Student account registration is optional. Declining to use Beadle
-              does not count as an absence; you may sign out and use your
-              class&apos;s existing attendance process.
+              Student account linking is optional. Declining does not count as
+              an absence; you may sign out and use your class&apos;s existing
+              attendance process, or send private withdrawal, access, or
+              correction requests without an account to{" "}
+              {privacyContact.isEmail ? (
+                <a
+                  href={`mailto:${privacyContact.value}`}
+                  className="font-medium text-brand-text underline"
+                >
+                  {privacyContact.value}
+                </a>
+              ) : (
+                <span className="font-medium text-foreground">
+                  {privacyContact.value}
+                </span>
+              )}
+              .
             </li>
           </ul>
 

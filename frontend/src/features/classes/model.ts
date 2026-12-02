@@ -65,7 +65,157 @@ export interface StudentName {
 
 export const ROSTER_LIMIT = 100;
 export const CLASS_CAP_PER_BEADLE = 10;
-export const PRIVACY_NOTICE_VERSION = "2026-11-28";
+export const PRIVACY_NOTICE_VERSION = "2026-12-02";
+export const PDF_NOTICE_VERSION = "2026-12-02";
+
+export type RecordKind = "synthetic_beta" | "real";
+
+export const DEFAULT_PRIVACY_CONTACT = "jfrancis.espiritu@gmail.com";
+
+export interface PrivacyContactInfo {
+  value: string;
+  isEmail: boolean;
+  configured: boolean;
+}
+
+export function getPrivacyContact(): PrivacyContactInfo {
+  const envValue = (import.meta.env as Record<string, unknown> | undefined)
+    ?.VITE_PRIVACY_CONTACT;
+  const trimmed = typeof envValue === "string" ? envValue.trim() : "";
+  const configured = trimmed.length > 0;
+  const value = configured ? trimmed : DEFAULT_PRIVACY_CONTACT;
+  return {
+    value,
+    isEmail: /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value),
+    configured,
+  };
+}
+
+export const PRE_ENTRY_CONSENT_MESSAGE =
+  "Hi classmates! I am using Beadles++ as an independent, optional attendance tool alongside our existing class attendance process. Only your name and attendance marks (Present, Late, Absent) are recorded, linked student login is optional, and class records are automatically deleted 3 months after the semester ends. Please review the privacy notice at https://beadle-app.pages.dev/privacy and reply to confirm if you agree to have your name included. If you decline, please let me know and you will stay on the existing attendance sheet with no penalty.";
+
+const MONTH_NAMES = [
+  "January",
+  "February",
+  "March",
+  "April",
+  "May",
+  "June",
+  "July",
+  "August",
+  "September",
+  "October",
+  "November",
+  "December",
+] as const;
+
+function parseYearMonth(
+  raw: string,
+): { year: number; month: number } | null {
+  const match = /^(\d{4})-(\d{2})(?:-01)?$/.exec(raw.trim());
+  if (!match) return null;
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  if (
+    !Number.isInteger(year) ||
+    year < 2024 ||
+    year > 2100 ||
+    !Number.isInteger(month) ||
+    month < 1 ||
+    month > 12
+  ) {
+    return null;
+  }
+  return { year, month };
+}
+
+/** Last day of the 3rd calendar month following endMonth ("YYYY-MM" or "YYYY-MM-01"). */
+export function computeDeletionDate(endMonth: string): string | null {
+  const parsed = parseYearMonth(endMonth);
+  if (!parsed) return null;
+  const date = new Date(Date.UTC(parsed.year, parsed.month + 3, 0));
+  const y = date.getUTCFullYear();
+  const m = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(date.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
+
+/** Validates startMonth and endMonth ("YYYY-MM" or "YYYY-MM-01"): valid range, end >= start, span <= 12 months. */
+export function validateTermMonths(
+  startMonth: string,
+  endMonth: string,
+): string | null {
+  const start = parseYearMonth(startMonth);
+  const end = parseYearMonth(endMonth);
+  if (!start || !end) {
+    return "Enter valid semester start and end months (up to 12 months apart).";
+  }
+  const span = (end.year - start.year) * 12 + (end.month - start.month);
+  if (span < 0 || span > 11) {
+    return "Enter valid semester start and end months (up to 12 months apart).";
+  }
+  return null;
+}
+
+export function formatMonthYear(month: string): string {
+  const match = /^(\d{4})-(\d{2})(?:-\d{2})?$/.exec(month.trim());
+  if (!match) return month;
+  const year = Number(match[1]);
+  const monthNum = Number(match[2]);
+  const monthName = MONTH_NAMES[monthNum - 1];
+  if (!monthName || !Number.isInteger(year)) return month;
+  return `${monthName} ${year}`;
+}
+
+export function formatCalendarDate(isoDate: string): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})(?:$|T)/.exec(isoDate.trim());
+  if (!match) return isoDate;
+  const year = Number(match[1]);
+  const monthNum = Number(match[2]);
+  const dayNum = Number(match[3]);
+  const monthName = MONTH_NAMES[monthNum - 1];
+  if (!monthName || !Number.isInteger(year) || dayNum < 1 || dayNum > 31) {
+    return isoDate;
+  }
+  return `${monthName} ${dayNum}, ${year}`;
+}
+
+export function parseCourseHoursToMinutes(raw: string): {
+  minutes: number | null;
+  error: string | null;
+} {
+  const trimmed = raw.trim();
+  if (trimmed === "") {
+    return { minutes: null, error: null };
+  }
+  if (!/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(trimmed)) {
+    return {
+      minutes: null,
+      error: "Total course hours must be between 1 and 500 hours.",
+    };
+  }
+  const hours = Number(trimmed);
+  if (!Number.isFinite(hours)) {
+    return {
+      minutes: null,
+      error: "Total course hours must be between 1 and 500 hours.",
+    };
+  }
+  const minutes = Math.round(hours * 60);
+  if (minutes < 60 || minutes > 30000) {
+    return {
+      minutes: null,
+      error: "Total course hours must be between 1 and 500 hours.",
+    };
+  }
+  return { minutes, error: null };
+}
+
+export function formatMinutesAsHours(minutes: number): string {
+  if (!Number.isFinite(minutes) || minutes <= 0) return "0 h";
+  const hours = Number((minutes / 60).toFixed(2));
+  return `${hours} h`;
+}
 
 /** Stored roster display name. Surname first so lists sort by surname. */
 export function composeRosterName({ surname, given_name }: StudentName) {

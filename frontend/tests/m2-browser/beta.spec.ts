@@ -191,8 +191,8 @@ test("landing progress uses the latest snapshot and handles empty and unavailabl
   });
   if (info.project.name !== "desktop-chromium") await page.setViewportSize({ width: 320, height: 720 });
   await page.goto("/");
-  const section = page.getByRole("region", { name: "Closed beta progress" });
-  await expect(section.getByText("Beta results will appear after the first testing round.")).toBeVisible();
+  const section = page.getByRole("region", { name: "Community activity" });
+  await expect(section.getByText("Community activity will appear after the first classes publish attendance.")).toBeVisible();
   state = "ready";
   await page.reload();
   await expect(section.locator("dd")).toHaveText(["3", "7", "1"]);
@@ -214,8 +214,8 @@ test("landing progress uses the latest snapshot and handles empty and unavailabl
   await expect(section.locator("dd")).toHaveText(["3", "7", "2"]);
   state = "failed";
   await page.reload();
-  await expect(section.getByText("Beta progress is temporarily unavailable.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Apply for the beadle beta" }).first()).toBeVisible();
+  await expect(section.getByText("Community activity is temporarily unavailable.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Request beadle access" }).first()).toBeVisible();
 });
 
 // The native runner owns the disposable database. This bridge uses its real
@@ -240,7 +240,7 @@ if (/^beadle_beta_test_[a-f0-9]{32}$/.test(nativeDatabase)) {
       await route.fulfill({ json: JSON.parse(rows || "[]") });
     });
     await page.goto("/");
-    const improvements = page.getByRole("region", { name: "Closed beta progress" }).locator("dd").last();
+    const improvements = page.getByRole("region", { name: "Community activity" }).locator("dd").last();
     await expect(improvements).toHaveText("3");
     await query("update private.beta_settings set improvements_shipped=4; select private.refresh_beta_progress();");
     await page.reload();

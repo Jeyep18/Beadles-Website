@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ContactKind, Semester, Weekday } from "./model";
+import type { ContactKind, RecordKind, Semester, Weekday } from "./model";
 
 export interface ClassRecord {
   id: string;
@@ -18,6 +18,11 @@ export interface ClassRecord {
   archived_at: string | null;
   revision: number;
   roster_revision: number;
+  record_kind?: RecordKind | null;
+  term_start_month?: string | null;
+  term_end_month?: string | null;
+  delete_after?: string | null;
+  total_course_minutes?: number | null;
 }
 export interface SchedulePattern {
   id: string;
@@ -124,6 +129,7 @@ export interface CommandResult {
   state?: string;
   revision?: number;
   expires_at?: string;
+  delete_after?: string;
 }
 export interface ClassesGateway {
   load(userId: string): Promise<WorkspaceData>;
@@ -145,6 +151,12 @@ const commandMessages = new Map<string, string>([
     "Review 1 to 100 names, each at most 120 characters.",
     "Verify the class list before creating the class.",
     "You can save at most 5 contacts.",
+    "Confirm that you obtained informed consent from each listed classmate before saving.",
+    "Please review the latest privacy notice before continuing.",
+    "Review the current privacy notice before joining a class.",
+    "Enter valid semester start and end months (up to 12 months apart).",
+    "Total course hours must be between 1 and 500 hours.",
+    "This class has reached its scheduled deletion date.",
   ].map((message): [string, string] => [message, message]),
   [
     "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
@@ -309,7 +321,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         client
           .from("classes")
           .select(
-            "id,main_beadle_id,title,code,section,term,semester,school_year,units,timezone,archived_at,revision,roster_revision",
+            "id,main_beadle_id,title,code,section,term,semester,school_year,units,timezone,archived_at,revision,roster_revision,record_kind,term_start_month,term_end_month,delete_after,total_course_minutes",
           )
           .order("created_at"),
         client

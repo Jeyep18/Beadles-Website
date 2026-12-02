@@ -23,7 +23,11 @@ import {
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import type { ClassesGateway, Enrollment } from "@/features/classes/gateway";
-import { composeRosterName, splitRosterName } from "@/features/classes/model";
+import {
+  composeRosterName,
+  getPrivacyContact,
+  splitRosterName,
+} from "@/features/classes/model";
 import { useClassCommand } from "@/features/classes/use-command";
 
 export function StudentEditDialog({
@@ -52,6 +56,7 @@ export function StudentEditDialog({
 
   const fieldId = useId();
   const action = useClassCommand(gateway, userId);
+  const privacyContact = getPrivacyContact();
 
   const stale = editRevision !== undefined && editRevision !== rosterRevision;
   const composed = composeRosterName({ surname, given_name: givenName });
@@ -227,8 +232,24 @@ export function StudentEditDialog({
               <strong className="font-medium text-foreground">
                 {student.roster_name}
               </strong>{" "}
-              will be removed from the class list and future meetings. Published
-              attendance history, if any, is preserved.
+              will be removed from the class list and future meetings, and their
+              linked student account and class access will be unlinked. Past
+              published attendance records, if any, are preserved only until the
+              class&apos;s scheduled deletion date (or an owner-audited privacy
+              erasure request via{" "}
+              {privacyContact.isEmail ? (
+                <a
+                  href={`mailto:${privacyContact.value}`}
+                  className="font-medium text-brand-text underline"
+                >
+                  {privacyContact.value}
+                </a>
+              ) : (
+                <span className="font-medium text-foreground">
+                  {privacyContact.value}
+                </span>
+              )}
+              ).
             </AlertDialogDescription>
           </AlertDialogHeader>
           {errorMessage && (
