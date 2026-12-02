@@ -1,14 +1,14 @@
 import type { AttendanceData } from "./model";
 
-export type AfIndicatorStatus = "unavailable" | "within_limit" | "exceeded";
+export const MAX_ALLOWABLE_ABSENCES = 3;
+
+export type AfIndicatorStatus = "within_limit" | "exceeded";
 
 export interface AfIndicator {
   status: AfIndicatorStatus;
-  absenceMinutes: number;
-  excusedAbsenceMinutes: number;
-  totalCourseMinutes: number | null;
-  maxAllowedMinutes: number | null;
-  percentOfCourse: number | null;
+  absenceCount: number;
+  excusedAbsenceCount: number;
+  maxAllowableAbsences: number;
   exceeded: boolean;
 }
 
@@ -20,7 +20,7 @@ export interface AfEnrollment {
 }
 
 export const AF_REVIEW_DISCLAIMER =
-  "Attendance indicator for review only. The course professor decides the final grade and may lift an AF on valid grounds outside Beadles++.";
+  "AF indicator for review only (more than 3 absences, including excused absences). The final verdict remains between the student and the course professor.";
 
 export function isEnrollmentEligibleOnDate(
   enrollment: Pick<AfEnrollment, "eligible_from" | "eligible_until">,
@@ -37,44 +37,18 @@ export function isEnrollmentEligibleOnDate(
   return afterStart && beforeEnd;
 }
 
-function normalizeTotalCourseMinutes(
-  value: number | null | undefined,
-): number | null {
-  if (typeof value !== "number" || !Number.isFinite(value) || value <= 0) {
-    return null;
-  }
-  const truncated = Math.trunc(value);
-  return truncated > 0 ? truncated : null;
-}
-
-function buildAfIndicatorFromMinutes(
-  absenceMinutes: number,
-  excusedAbsenceMinutes: number,
-  totalCourseMinutes: number | null | undefined,
+function buildAfIndicatorFromCounts(
+  absenceCount: number,
+  excusedAbsenceCount: number,
 ): AfIndicator {
-  const validTotal = normalizeTotalCourseMinutes(totalCourseMinutes);
-  if (validTotal === null) {
-    return {
-      status: "unavailable",
-      absenceMinutes,
-      excusedAbsenceMinutes,
-      totalCourseMinutes: null,
-      maxAllowedMinutes: null,
-      percentOfCourse: null,
-      exceeded: false,
-    };
-  }
-
-  // Exact integer math: flag AF only when absenceMinutes strictly exceeds 20% of totalCourseMinutes.
-  const exceeded = absenceMinutes * 5 > validTotal;
+  // Universal rule: up to 3 allowable absences (including excused); 4+ meetings missed flags AF candidate.
+  const exceeded = absenceCount > MAX_ALLOWABLE_ABSENCES;
 
   return {
     status: exceeded ? "exceeded" : "within_limit",
-    absenceMinutes,
-    excusedAbsenceMinutes,
-    totalCourseMinutes: validTotal,
-    maxAllowedMinutes: validTotal / 5,
-    percentOfCourse: (absenceMinutes / validTotal) * 100,
+    absenceCount,
+    excusedAbsenceCount,
+    maxAllowableAbsences: MAX_ALLOWABLE_ABSENCES,
     exceeded,
   };
 }
@@ -84,7 +58,6 @@ interface PreparedAfAttendance {
     id: string;
     class_id: string;
     local_date: string;
-    durationMinutes: number;
     hasSnapshots: boolean;
   }[];
   snapshotKeys: Set<string>;
@@ -122,15 +95,10 @@ function prepareAfAttendance(attendance: AttendanceData): PreparedAfAttendance {
         continue;
       }
     }
-    const durationMinutes =
-      Number.isFinite(session.duration_minutes) && session.duration_minutes > 0
-        ? Math.trunc(session.duration_minutes)
-        : 0;
     eligibleSessions.push({
       id: session.id,
       class_id: session.class_id,
       local_date: session.local_date,
-      durationMinutes,
       hasSnapshots: sessionsWithSnapshots.has(session.id),
     });
   }
@@ -141,10 +109,9 @@ function prepareAfAttendance(attendance: AttendanceData): PreparedAfAttendance {
 function computePreparedEnrollmentAf(
   prepared: PreparedAfAttendance,
   enrollment: AfEnrollment,
-  totalCourseMinutes: number | null | undefined,
 ): AfIndicator {
-  let absenceMinutes = 0;
-  let excusedAbsenceMinutes = 0;
+  let absenceCount = 0;
+  let excusedAbsenceCount = 0;
 
   for (const session of prepared.eligibleSessions) {
     if (
@@ -167,55 +134,45 @@ function computePreparedEnrollmentAf(
     }
 
     if (record?.mark === "A") {
-      absenceMinutes += session.durationMinutes;
+      absenceCount += 1;
       if (record.excused) {
-        excusedAbsenceMinutes += session.durationMinutes;
+        excusedAbsenceCount += 1;
       }
     }
   }
 
-  return buildAfIndicatorFromMinutes(
-    absenceMinutes,
-    excusedAbsenceMinutes,
-    totalCourseMinutes,
-  );
+  return buildAfIndicatorFromCounts(absenceCount, excusedAbsenceCount);
 }
 
 export function computeEnrollmentAfIndicator({
   attendance,
   enrollment,
-  totalCourseMinutes,
 }: {
   attendance: AttendanceData;
   enrollment: AfEnrollment;
-  totalCourseMinutes: number | null | undefined;
 }): AfIndicator {
   const prepared = prepareAfAttendance(attendance);
-  return computePreparedEnrollmentAf(prepared, enrollment, totalCourseMinutes);
+  return computePreparedEnrollmentAf(prepared, enrollment);
 }
 
 export function computeClassAfIndicators({
   attendance,
   enrollments,
-  totalCourseMinutes,
 }: {
   attendance: AttendanceData;
   enrollments: readonly AfEnrollment[];
-  totalCourseMinutes: number | null | undefined;
 }): Map<string, AfIndicator> {
   const prepared = prepareAfAttendance(attendance);
-  const result = new Map<string, AfIndicator>();
+  const results = new Map<string, AfIndicator>();
   for (const enrollment of enrollments) {
-    result.set(
+    results.set(
       enrollment.id,
-      computePreparedEnrollmentAf(prepared, enrollment, totalCourseMinutes),
+      computePreparedEnrollmentAf(prepared, enrollment),
     );
   }
-  return result;
+  return results;
 }
 
-export function computeEmptyAfIndicator(
-  totalCourseMinutes: number | null | undefined,
-): AfIndicator {
-  return buildAfIndicatorFromMinutes(0, 0, totalCourseMinutes);
+export function computeEmptyAfIndicator(): AfIndicator {
+  return buildAfIndicatorFromCounts(0, 0);
 }

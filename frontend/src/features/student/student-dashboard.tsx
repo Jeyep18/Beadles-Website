@@ -18,7 +18,6 @@ import { localToday } from "@/features/attendance/model";
 import { useAttendanceQuery } from "@/features/attendance/queries";
 import {
   formatCalendarDate,
-  formatMinutesAsHours,
   formatPattern,
   modalityLabels,
 } from "@/features/classes/model";
@@ -136,51 +135,26 @@ function MetricTiles({ metrics }: { metrics: StudentMetrics }) {
 }
 
 function StudentAfIndicatorCard({ af }: { af: AfIndicator }) {
-  const absenceLabel = `${formatMinutesAsHours(af.absenceMinutes)} absent${
-    af.excusedAbsenceMinutes > 0
-      ? ` (${formatMinutesAsHours(af.excusedAbsenceMinutes)} excused)`
-      : ""
+  const absenceSummary = `${af.absenceCount} ${af.absenceCount === 1 ? "absence" : "absences"} recorded${
+    af.excusedAbsenceCount > 0 ? ` (${af.excusedAbsenceCount} excused)` : ""
   }`;
 
   return (
     <section
       aria-label="AF attendance indicator"
-      className={cn(
-        "beadle-card grid min-w-0 gap-2",
-        af.status === "exceeded" &&
-          "border border-absent/35 bg-absent-surface/35",
-      )}
+      className="beadle-card grid min-w-0 gap-2 border border-absent/35 bg-absent-surface/35"
     >
       <div className="flex min-w-0 flex-wrap items-center justify-between gap-2">
         <h2 className="text-sm font-semibold tracking-tight text-foreground sm:text-base">
-          AF attendance indicator
+          AF candidate indicator
         </h2>
-        {af.status === "unavailable" ? (
-          <Badge variant="secondary">AF indicator unavailable</Badge>
-        ) : af.status === "exceeded" ? (
-          <Badge variant="destructive">Over 20% (AF review)</Badge>
-        ) : (
-          <Badge variant="secondary">Within 20% limit</Badge>
-        )}
+        <Badge variant="destructive">AF candidate (4+ absences)</Badge>
       </div>
 
-      {af.status !== "unavailable" &&
-      af.maxAllowedMinutes !== null &&
-      af.totalCourseMinutes !== null ? (
-        <p className="min-w-0 text-xs font-medium text-foreground tabular-nums [overflow-wrap:anywhere] sm:text-sm">
-          {absenceLabel} · 20% limit:{" "}
-          {formatMinutesAsHours(af.maxAllowedMinutes)} of{" "}
-          {formatMinutesAsHours(af.totalCourseMinutes)}
-        </p>
-      ) : (
-        <p className="min-w-0 text-xs text-muted-foreground [overflow-wrap:anywhere] sm:text-sm">
-          <span className="font-medium text-foreground tabular-nums">
-            {absenceLabel}.
-          </span>{" "}
-          Instructor-confirmed total course hours have not been set for this
-          class yet.
-        </p>
-      )}
+      <p className="min-w-0 text-xs font-medium text-foreground tabular-nums [overflow-wrap:anywhere] sm:text-sm">
+        {absenceSummary} · {af.maxAllowableAbsences} allowable absences
+        (including excused)
+      </p>
 
       <p className="text-xs leading-relaxed text-muted-foreground">
         {AF_REVIEW_DISCLAIMER}
@@ -403,7 +377,6 @@ export function StudentDashboard({
         classId,
         classesQuery.data,
         attendanceQuery.data,
-        classRow?.total_course_minutes ?? null,
       )
     : null;
 
@@ -555,7 +528,9 @@ export function StudentDashboard({
 
           <MetricTiles metrics={projection.metrics} />
 
-          <StudentAfIndicatorCard af={projection.afIndicator} />
+          {projection.afIndicator.exceeded && (
+            <StudentAfIndicatorCard af={projection.afIndicator} />
+          )}
 
           <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:items-start">
             <StudentMonthCalendar

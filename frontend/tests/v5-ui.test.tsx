@@ -285,67 +285,112 @@ describe("V5 public launch UI workflows", () => {
     expect(screen.queryByText(/March 31, 2027/)).not.toBeInTheDocument();
   });
 
-  it("displays AF indicator on StudentDashboard (within 20%, over 20%, and unavailable when hours unset)", async () => {
-    const attendance: AttendanceData = {
-      serverTime: "2026-12-02T08:00:00Z",
-      sessions: [
+  it("displays AF indicator on StudentDashboard only after passing 3 absences (4+ including excused)", async () => {
+    const makeSession = (id: string, date: string) => ({
+      id,
+      class_id: "cls-real",
+      local_date: date,
+      scheduled_time: "09:00:00",
+      scheduled_start: `${date}T01:00:00Z`,
+      duration_minutes: 90,
+      state: "published" as const,
+      revision: 2,
+      cancellation_reason: null,
+      modality: "f2f" as const,
+      pattern_id: null,
+    });
+
+    const fourSessions = [
+      makeSession("s1", "2026-10-01"),
+      makeSession("s2", "2026-10-03"),
+      makeSession("s3", "2026-10-06"),
+      makeSession("s4", "2026-10-08"),
+    ];
+
+    const workspace = {
+      canCreate: false,
+      classes: [realClass],
+      enrollments: [
         {
-          id: "s1",
+          id: "enr-student",
           class_id: "cls-real",
-          local_date: "2026-10-01",
-          scheduled_time: "09:00:00",
-          scheduled_start: "2026-10-01T01:00:00Z",
-          duration_minutes: 660, // 11h > 10.8h (20% of 54h)
-          state: "published",
-          revision: 2,
-          cancellation_reason: null,
-          modality: "f2f",
-          pattern_id: null,
+          roster_name: "Cruz, Amihan",
+          linked_user_id: "user-student",
+          eligible_from: "-infinity",
+          eligible_until: null,
         },
       ],
-      drafts: [],
-      snapshots: [
-        { session_id: "s1", enrollment_id: "enr-student", roster_name: "Cruz, Amihan" },
-      ],
-      records: [
-        { session_id: "s1", enrollment_id: "enr-student", mark: "A", excused: true },
-      ],
-      corrections: [],
-      contact: null,
-      rosterRevision: 1,
-      enrollments: [
-        { id: "enr-student", roster_name: "Cruz, Amihan", eligible_from: "-infinity", eligible_until: null },
-      ],
+      requests: [],
+      invites: [],
+      consentVersion: PRIVACY_NOTICE_VERSION,
     };
 
+    // 3 absences (including 1 excused): AF indicator MUST NOT be shown
+    const withinLimit = await renderApp({
+      path: "/classes/cls-real",
+      userId: "user-student",
+      email: "student.synthetic@adnu.edu.ph",
+      workspace,
+      attendance: {
+        serverTime: "2026-12-02T08:00:00Z",
+        sessions: fourSessions.slice(0, 3),
+        drafts: [],
+        snapshots: fourSessions.slice(0, 3).map((s) => ({
+          session_id: s.id,
+          enrollment_id: "enr-student",
+          roster_name: "Cruz, Amihan",
+        })),
+        records: [
+          { session_id: "s1", enrollment_id: "enr-student", mark: "A", excused: false },
+          { session_id: "s2", enrollment_id: "enr-student", mark: "A", excused: true },
+          { session_id: "s3", enrollment_id: "enr-student", mark: "A", excused: false },
+        ],
+        corrections: [],
+        contact: null,
+        rosterRevision: 1,
+        enrollments: [
+          { id: "enr-student", roster_name: "Cruz, Amihan", eligible_from: "-infinity", eligible_until: null },
+        ],
+      },
+    });
+
+    expect(await screen.findByText(/Scheduled deletion: March 31, 2027/)).toBeInTheDocument();
+    expect(screen.queryByText(/AF candidate/i)).not.toBeInTheDocument();
+    withinLimit.unmount();
+
+    // 4 absences (including 1 excused): AF candidate indicator MUST appear
     await renderApp({
       path: "/classes/cls-real",
       userId: "user-student",
       email: "student.synthetic@adnu.edu.ph",
-      workspace: {
-        canCreate: false,
-        classes: [realClass],
-        enrollments: [
-          {
-            id: "enr-student",
-            class_id: "cls-real",
-            roster_name: "Cruz, Amihan",
-            linked_user_id: "user-student",
-            eligible_from: "-infinity",
-            eligible_until: null,
-          },
+      workspace,
+      attendance: {
+        serverTime: "2026-12-02T08:00:00Z",
+        sessions: fourSessions,
+        drafts: [],
+        snapshots: fourSessions.map((s) => ({
+          session_id: s.id,
+          enrollment_id: "enr-student",
+          roster_name: "Cruz, Amihan",
+        })),
+        records: [
+          { session_id: "s1", enrollment_id: "enr-student", mark: "A", excused: false },
+          { session_id: "s2", enrollment_id: "enr-student", mark: "A", excused: true },
+          { session_id: "s3", enrollment_id: "enr-student", mark: "A", excused: false },
+          { session_id: "s4", enrollment_id: "enr-student", mark: "A", excused: false },
         ],
-        requests: [],
-        invites: [],
-        consentVersion: PRIVACY_NOTICE_VERSION,
+        corrections: [],
+        contact: null,
+        rosterRevision: 1,
+        enrollments: [
+          { id: "enr-student", roster_name: "Cruz, Amihan", eligible_from: "-infinity", eligible_until: null },
+        ],
       },
-      attendance,
     });
 
-    expect(await screen.findByText("Over 20% (AF review)")).toBeInTheDocument();
-    expect(screen.getByText(/11 h absent \(11 h excused\)/)).toBeInTheDocument();
-    expect(screen.getByText(/course professor decides the final grade/i)).toBeInTheDocument();
-    expect(screen.getByText(/Scheduled deletion: March 31, 2027/)).toBeInTheDocument();
+    expect(await screen.findByText("AF candidate (4+ absences)")).toBeInTheDocument();
+    expect(screen.getByText(/4 absences recorded \(1 excused\)/)).toBeInTheDocument();
+    expect(screen.getByText(/final verdict remains between the student and the course professor/i)).toBeInTheDocument();
   });
 
   it("shows pre-download PDF sharing notice, persists dismissal, and keeps notice reopenable", async () => {

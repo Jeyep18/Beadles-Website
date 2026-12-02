@@ -27,7 +27,7 @@ const WHATS_NEW_ITEMS = [
     icon: BookOpen,
     title: "Updated Feature guide",
     detail:
-      "Replay any tour step or check rules for pre-entry consent, 3-month post-semester retention, the >20% AF indicator, and PDF sharing anytime.",
+      "Replay any tour step or check rules for pre-entry consent, 3-month post-semester retention, the AF indicator (4+ absences), and PDF sharing anytime.",
   },
   {
     icon: Star,

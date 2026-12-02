@@ -159,29 +159,6 @@ function resolveAllowedEnrollmentIds(
   return { allowedIds: new Set(), viewerEligibleFallback: false, linkedRows: [] };
 }
 
-function resolveTotalCourseMinutesOption(
-  classId: string,
-  classesData: WorkspaceData | undefined,
-  totalCourseMinutes?:
-    | number
-    | null
-    | { totalCourseMinutes?: number | null | undefined },
-): number | null {
-  if (typeof totalCourseMinutes === "number" || totalCourseMinutes === null) {
-    return totalCourseMinutes;
-  }
-  if (
-    totalCourseMinutes &&
-    typeof totalCourseMinutes === "object" &&
-    "totalCourseMinutes" in totalCourseMinutes &&
-    totalCourseMinutes.totalCourseMinutes !== undefined
-  ) {
-    return totalCourseMinutes.totalCourseMinutes ?? null;
-  }
-  const classRow = classesData?.classes.find((row) => row.id === classId);
-  return classRow?.total_course_minutes ?? null;
-}
-
 /**
  * Computes strictly the signed-in student's own published/cancelled history.
  * Never reads drafts, other students' snapshots/marks, or class-wide counts.
@@ -191,19 +168,10 @@ export function resolveStudentProjection(
   classId: string,
   classesData: WorkspaceData | undefined,
   attendanceData: AttendanceData,
-  totalCourseMinutes?:
-    | number
-    | null
-    | { totalCourseMinutes?: number | null | undefined },
 ): StudentProjection {
   const serverNow = Date.parse(attendanceData.serverTime);
   const { allowedIds, viewerEligibleFallback, linkedRows } =
     resolveAllowedEnrollmentIds(userId, classId, classesData, attendanceData);
-  const resolvedTotalCourseMinutes = resolveTotalCourseMinutesOption(
-    classId,
-    classesData,
-    totalCourseMinutes,
-  );
 
   const ownSnapshots = attendanceData.snapshots.filter((row) =>
     allowedIds.has(row.enrollment_id),
@@ -250,12 +218,11 @@ export function resolveStudentProjection(
 
   let afIndicator: AfIndicator;
   if (ownEnrollments.length === 0) {
-    afIndicator = computeEmptyAfIndicator(resolvedTotalCourseMinutes);
+    afIndicator = computeEmptyAfIndicator();
   } else if (ownEnrollments.length === 1 && ownEnrollments[0]) {
     afIndicator = computeEnrollmentAfIndicator({
       attendance: ownScopedAttendance,
       enrollment: ownEnrollments[0],
-      totalCourseMinutes: resolvedTotalCourseMinutes,
     });
   } else {
     // Deduplicate per session if the student has multiple own enrollments
@@ -291,7 +258,6 @@ export function resolveStudentProjection(
         eligible_from: "-infinity",
         eligible_until: null,
       },
-      totalCourseMinutes: resolvedTotalCourseMinutes,
     });
   }
 

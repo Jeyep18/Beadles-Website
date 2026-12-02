@@ -313,8 +313,7 @@ export function PrivacyPage() {
               </li>
               <li>
                 Class and roster records: subject code, section, weekly
-                schedule, semester start and end months, optional
-                instructor-confirmed total course hours, roster names in
+                schedule, semester start and end months, roster names in
                 Surname, Given name format, enrollment eligibility dates, and
                 student join requests.
               </li>
@@ -389,8 +388,8 @@ export function PrivacyPage() {
             <p className="text-muted-foreground">
               Only the approved beadle of a class can view the full class list
               and unpublished drafts. Linked students can view only their own
-              published marks, their own review-only attendance indicator when
-              course hours are configured, and the beadle&apos;s visible contact
+              published marks, their own review-only AF candidate indicator if
+              they pass 3 absences, and the beadle&apos;s visible contact
               channels. Google provides OAuth sign-in, Supabase hosts
               authentication and the database, Cloudflare serves the web
               application, and Resend delivers operator notifications and
@@ -471,7 +470,7 @@ const walkthroughs = [
   ["Beadle access", "Applicant", "Request submitted", "Decision on the beadle access page", "Class creation requires manual beadle approval and active access."],
   ["Access review", "App operator", "Pending review", "Approved or declined", "You can check the review decision on the beadle access page. Approved access may still be paused."],
   ["Pre-entry consent", "Class beadle", "Before adding names", "Consent collected and attested", "Share the /privacy notice and consent message first, record minimal outside proof, and keep the existing attendance process open for anyone who declines or withdraws."],
-  ["20% AF indicator", "Class beadle & Student", "Confirmed total hours", "Review-only >20% AF flag", "Flags only when published absence hours (including Excused absences) strictly exceed 20% of instructor-confirmed course hours. Late adds 0 absence hours. Your professor decides final grades."],
+  ["AF indicator", "Class beadle & Student", "Published attendance", "Review-only AF flag at 4+ absences", "Shown only after a student passes 3 allowable absences (including Excused absences), across all courses regardless of unit size. Late does not count as an absence. The final verdict remains between the student and professor."],
   ["Semester retention", "Class beadle", "Set start and end months", "Deleted 3 months after end month", "Class records stay available through a 3-month post-semester recovery period and are automatically deleted on the last day of the third calendar month following the end month (Asia/Manila)."],
   ["Class and roster edits", "Class beadle", "Roster → Rivera, Miya", "Save roster name → Rivera, Mia", "Edit class details or correct the existing roster entry so its attendance history stays linked."],
   ["Make-up meetings", "Class beadle", "No scheduled class today", "Custom time → 10:00–11:00", "Choose a schedule slot or enter start and end times for the make-up meeting."],
@@ -570,8 +569,8 @@ export function GuidePage() {
                   Request access on the beadle access page. Before creating a
                   real class or adding names later, share the /privacy notice,
                   get each classmate&apos;s affirmative consent, and enter
-                  semester months, optional confirmed course hours, weekly
-                  schedule patterns, and Surname, Given name rows.
+                  semester months, weekly schedule patterns, and Surname, Given
+                  name rows.
                 </span>
               </li>
               <li className="grid gap-0.5">
@@ -706,7 +705,7 @@ export function GuidePage() {
       <Card className="min-w-0 gap-4 py-5">
         <CardHeader className="gap-1">
           <h2 className="text-base font-semibold tracking-tight">
-            Operating rules for consent, the 20% AF indicator, retention, outages, and PDFs
+            Operating rules for consent, the AF indicator, retention, outages, and PDFs
           </h2>
         </CardHeader>
         <CardContent className="grid min-w-0 gap-4 text-sm text-muted-foreground">
@@ -733,7 +732,7 @@ export function GuidePage() {
 
           <div className="grid gap-1 border-t border-border-subtle pt-3">
             <h3 className="font-semibold text-foreground">
-              Observed arrival, reasonless Excused marks, and the 20% AF indicator
+              Observed arrival, reasonless Excused marks, and the AF indicator
             </h3>
             <p className="tabular-nums">
               Arrival up to 15 minutes from the scheduled start is marked
@@ -744,16 +743,14 @@ export function GuidePage() {
               conversation with the student and professor.
             </p>
             <p className="tabular-nums">
-              Beadles++ flags the 20% AF attendance indicator only when
-              published absence hours strictly exceed 20% of
-              instructor-confirmed total course hours (exactly 20% stays within
-              the threshold). Published absences marked Excused count toward
-              absence hours, while Late adds 0 absence hours. Future meetings,
-              drafts, cancelled meetings, and dates outside enrollment
-              eligibility are excluded. If total course hours are missing, the
-              indicator stays unavailable. The indicator is for review only;
-              your course professor remains the authority on attendance
-              decisions and final grades.
+              Students have 3 allowable absences per course (including Excused
+              absences) regardless of unit size. Beadles++ shows an AF candidate
+              indicator only after a student passes 3 absences (4 or more
+              published absences). Late marks do not count as absences, and
+              future meetings, drafts, cancelled meetings, and dates outside
+              enrollment eligibility are excluded. The indicator is for review
+              only; the final AF verdict remains between the student and the
+              course professor.
             </p>
           </div>
 

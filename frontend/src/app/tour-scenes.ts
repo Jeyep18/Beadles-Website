@@ -48,7 +48,7 @@ export const tourScenes: readonly TourSceneMeta[] = [
     eyebrow: "Student view",
     title: "Check your own record.",
     caption:
-      "Kiko sees only his own published marks and review-only >20% AF indicator. His professor decides final grades.",
+      "Kiko sees only his own published marks and a review-only AF indicator if he passes 3 absences. His professor decides final grades.",
     ariaDescription:
       "Tapping Thursday October 8 on Kiko’s calendar opens his own Design Studio Late record and lets him copy details to message the beadle.",
   },

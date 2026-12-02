@@ -30,7 +30,6 @@ import {
   formatCalendarDate,
   formatMonthYear,
   getPrivacyContact,
-  parseCourseHoursToMinutes,
   PRIVACY_NOTICE_VERSION,
   validatePatterns,
 } from "../model";
@@ -195,17 +194,6 @@ function hydratePatterns(
   }));
 }
 
-function hydrateCourseHours(totalMinutes?: number | null): string {
-  if (
-    typeof totalMinutes !== "number" ||
-    !Number.isFinite(totalMinutes) ||
-    totalMinutes <= 0
-  ) {
-    return "";
-  }
-  return String(Number((totalMinutes / 60).toFixed(2)));
-}
-
 function EditClassBody({
   gateway,
   userId,
@@ -238,9 +226,6 @@ function EditClassBody({
     hydrateDetails(current, today),
   );
   const [units, setUnits] = useState<number>(() => current.units ?? 3);
-  const [courseHoursText, setCourseHoursText] = useState<string>(() =>
-    hydrateCourseHours(current.total_course_minutes),
-  );
   const [patterns, setPatterns] = useState<EditablePattern[]>(() =>
     hydratePatterns(serverPatterns),
   );
@@ -292,7 +277,6 @@ function EditClassBody({
 
   const detailsErrors = validateDetails(details);
   const patternIssues = validatePatterns(patterns);
-  const courseHoursParsed = parseCourseHoursToMinutes(courseHoursText);
   const rosterAnalysis = analyzeStudentRows(newRows, {
     existingNames,
     requireAtLeastOne: true,
@@ -310,7 +294,6 @@ function EditClassBody({
   function reloadFromServer() {
     setDetails(hydrateDetails(current, today));
     setUnits(current.units ?? 3);
-    setCourseHoursText(hydrateCourseHours(current.total_course_minutes));
     setPatterns(hydratePatterns(serverPatterns));
     setBaseRevision(null);
     setAttemptedEdit(false);
@@ -327,7 +310,6 @@ function EditClassBody({
       detailsErrors.section ||
       detailsErrors.semester ||
       detailsErrors.school_year ||
-      Boolean(courseHoursParsed.error) ||
       patterns.length === 0 ||
       patternIssues.length > 0
     ) {
@@ -352,7 +334,6 @@ function EditClassBody({
         section: details.section.trim(),
         semester: details.semester,
         school_year: details.school_year,
-        total_course_minutes: courseHoursParsed.minutes,
         units,
         patterns: cleanPatterns,
       },
@@ -512,12 +493,6 @@ function EditClassBody({
                   markEditing();
                   setUnits(nextUnits);
                 }}
-                courseHoursText={courseHoursText}
-                onCourseHoursTextChange={(nextHours) => {
-                  markEditing();
-                  setCourseHoursText(nextHours);
-                }}
-                courseHoursError={courseHoursParsed.error}
                 patterns={patterns}
                 onPatternsChange={(nextPatterns) => {
                   markEditing();

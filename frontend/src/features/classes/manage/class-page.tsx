@@ -81,7 +81,6 @@ import type {
 } from "@/features/classes/gateway";
 import {
   formatCalendarDate,
-  formatMinutesAsHours,
   formatPattern,
   formatSchoolYear,
   modalityAllowsLate,
@@ -366,20 +365,21 @@ function ManagerClassView({
     return map;
   }, [attendanceQuery.data]);
 
-  const hasCourseHours =
-    typeof cls.total_course_minutes === "number" &&
-    Number.isFinite(cls.total_course_minutes) &&
-    cls.total_course_minutes > 0;
-
   const afByStudent = useMemo(() => {
     const att = attendanceQuery.data;
     if (!att) return new Map<string, AfIndicator>();
     return computeClassAfIndicators({
       attendance: att,
       enrollments: students,
-      totalCourseMinutes: cls.total_course_minutes ?? null,
     });
-  }, [attendanceQuery.data, students, cls.total_course_minutes]);
+  }, [attendanceQuery.data, students]);
+
+  const hasAnyAfCandidate = useMemo(() => {
+    for (const indicator of afByStudent.values()) {
+      if (indicator.exceeded) return true;
+    }
+    return false;
+  }, [afByStudent]);
 
   const sortedSessions = useMemo(() => {
     const att = attendanceQuery.data;
@@ -454,7 +454,7 @@ function ManagerClassView({
             <p className="min-w-0 text-sm text-muted-foreground [overflow-wrap:anywhere]">
               {classSubtitle(cls)}
             </p>
-            {(patterns.length > 0 || hasCourseHours) && (
+            {patterns.length > 0 && (
               <div
                 className="flex min-w-0 flex-wrap items-center gap-1.5 pt-1"
                 aria-label="Class schedule"
@@ -468,14 +468,6 @@ function ManagerClassView({
                     {formatPattern(pattern)}
                   </Badge>
                 ))}
-                {hasCourseHours && cls.total_course_minutes && (
-                  <Badge
-                    variant="secondary"
-                    className="font-medium tabular-nums"
-                  >
-                    {formatMinutesAsHours(cls.total_course_minutes)} total
-                  </Badge>
-                )}
               </div>
             )}
             {cls.delete_after && (
@@ -667,24 +659,6 @@ function ManagerClassView({
               </div>
             ) : (
               <>
-                {!hasCourseHours && (
-                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/40 px-3 py-2 text-xs text-muted-foreground">
-                    <span className="min-w-0 [overflow-wrap:anywhere]">
-                      AF indicator unavailable: set instructor-confirmed total
-                      course hours in Edit class.
-                    </span>
-                    {!archived && (
-                      <Link
-                        to="/classes/$classId/edit"
-                        params={{ classId: cls.id }}
-                        className="shrink-0 font-medium text-brand-text underline underline-offset-2 can-hover:hover:text-foreground"
-                      >
-                        Set course hours
-                      </Link>
-                    )}
-                  </div>
-                )}
-
                 <div className="-mx-4 min-w-0 sm:-mx-6">
                   <Table>
                     <TableHeader>
@@ -692,17 +666,12 @@ function ManagerClassView({
                         <TableHead className="min-w-[7.5rem] pl-3.5 text-xs font-medium text-muted-foreground sm:pl-6">
                           Student
                         </TableHead>
-                        <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-20 sm:px-2">
+                        <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-24 sm:px-2">
                           Absences
                         </TableHead>
                         <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-16 sm:px-2">
                           Lates
                         </TableHead>
-                        {hasCourseHours && (
-                          <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-28 sm:px-2">
-                            AF check
-                          </TableHead>
-                        )}
                         <TableHead className="px-1.5 text-center text-xs font-medium text-muted-foreground sm:w-16 sm:px-2">
                           Verified
                         </TableHead>
@@ -731,16 +700,33 @@ function ManagerClassView({
                             </TableCell>
                             <TableCell className="px-1.5 text-right tabular-nums sm:px-2">
                               {loadedAttendance ? (
-                                <span
-                                  className={cn(
-                                    "font-medium",
-                                    counts.A > 0
-                                      ? "text-absent"
-                                      : "text-muted-foreground",
+                                <div className="inline-flex flex-col items-end gap-0.5">
+                                  <div className="inline-flex items-center justify-end gap-1.5">
+                                    {af?.exceeded && (
+                                      <Badge
+                                        variant="destructive"
+                                        className="px-1.5 py-0 text-[10px]"
+                                      >
+                                        AF
+                                      </Badge>
+                                    )}
+                                    <span
+                                      className={cn(
+                                        "font-medium",
+                                        counts.A > 0
+                                          ? "text-absent"
+                                          : "text-muted-foreground",
+                                      )}
+                                    >
+                                      {counts.A}
+                                    </span>
+                                  </div>
+                                  {af?.exceeded && af.excusedAbsenceCount > 0 && (
+                                    <span className="text-[10px] text-muted-foreground tabular-nums">
+                                      ({af.excusedAbsenceCount} excused)
+                                    </span>
                                   )}
-                                >
-                                  {counts.A}
-                                </span>
+                                </div>
                               ) : (
                                 <span className="text-muted-foreground">-</span>
                               )}
@@ -761,51 +747,6 @@ function ManagerClassView({
                                 <span className="text-muted-foreground">-</span>
                               )}
                             </TableCell>
-                            {hasCourseHours && (
-                              <TableCell className="px-1.5 text-right sm:px-2">
-                                {loadedAttendance &&
-                                af &&
-                                af.maxAllowedMinutes !== null ? (
-                                  <div className="inline-flex flex-col items-end gap-0.5">
-                                    {af.status === "exceeded" && (
-                                      <Badge
-                                        variant="destructive"
-                                        className="px-1.5 py-0 text-[10px]"
-                                      >
-                                        AF review
-                                      </Badge>
-                                    )}
-                                    <span
-                                      className={cn(
-                                        "text-xs tabular-nums",
-                                        af.status === "exceeded"
-                                          ? "font-medium text-absent"
-                                          : "text-muted-foreground",
-                                      )}
-                                    >
-                                      {formatMinutesAsHours(af.absenceMinutes)}{" "}
-                                      /{" "}
-                                      {formatMinutesAsHours(
-                                        af.maxAllowedMinutes,
-                                      )}
-                                    </span>
-                                    {af.excusedAbsenceMinutes > 0 && (
-                                      <span className="text-[10px] text-muted-foreground tabular-nums">
-                                        (
-                                        {formatMinutesAsHours(
-                                          af.excusedAbsenceMinutes,
-                                        )}{" "}
-                                        excused)
-                                      </span>
-                                    )}
-                                  </div>
-                                ) : (
-                                  <span className="text-muted-foreground">
-                                    -
-                                  </span>
-                                )}
-                              </TableCell>
-                            )}
                             <TableCell className="px-1.5 text-center sm:px-2">
                               {student.linked_user_id ? (
                                 <Tooltip>
@@ -868,7 +809,7 @@ function ManagerClassView({
                   </Table>
                 </div>
 
-                {Boolean(attendanceQuery.data) && (
+                {Boolean(attendanceQuery.data) && hasAnyAfCandidate && (
                   <p className="text-xs leading-relaxed text-muted-foreground">
                     {AF_REVIEW_DISCLAIMER}
                   </p>

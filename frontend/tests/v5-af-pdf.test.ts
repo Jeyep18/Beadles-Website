@@ -86,7 +86,7 @@ describe("V5 retention date & course-hours helpers", () => {
   });
 });
 
-describe("V5 AF threshold calculation (>20% exact integer math)", () => {
+describe("V5 AF indicator calculation (3 allowable absences, 4+ AF candidate)", () => {
   const baseEnrollment = {
     id: "enr-1",
     class_id: "cls-1",
@@ -94,25 +94,25 @@ describe("V5 AF threshold calculation (>20% exact integer math)", () => {
     eligible_until: "2026-12-31",
   };
 
-  it("handles below 20%, exact 20% (no float drift), and strictly above 20% with variable durations, Excused, Late, cancellations, drafts, future meetings, eligibility bounds, and corrections", () => {
+  it("allows up to 3 absences (including excused), flags AF at 4+, and excludes Late, cancelled, draft, future, and out-of-eligibility meetings", () => {
     const sessions: Meeting[] = [
-      // Eligible published absences totaling 648 minutes (exact 20% of 3240):
-      makeMeeting({ id: "s1", local_date: "2026-09-01", duration_minutes: 180 }), // A (unexcused)
-      makeMeeting({ id: "s2", local_date: "2026-09-08", duration_minutes: 180 }), // A (excused -> MUST count!)
-      makeMeeting({ id: "s3", local_date: "2026-09-15", duration_minutes: 288 }), // A (unexcused) -> 180+180+288 = 648m = exact 20.0%
+      // 3 eligible published absences (including 1 excused -> MUST count toward the 3 allowable):
+      makeMeeting({ id: "s1", local_date: "2026-09-01", duration_minutes: 90 }), // A (unexcused)
+      makeMeeting({ id: "s2", local_date: "2026-09-08", duration_minutes: 90 }), // A (excused -> MUST count!)
+      makeMeeting({ id: "s3", local_date: "2026-09-15", duration_minutes: 90 }), // A (unexcused) -> 3 total = exact limit
       // Non-counted meetings:
-      makeMeeting({ id: "s-late", local_date: "2026-09-22", duration_minutes: 180 }), // L -> 0 absence mins
-      makeMeeting({ id: "s-cancel", local_date: "2026-09-29", duration_minutes: 180, state: "cancelled" }), // cancelled
-      makeMeeting({ id: "s-draft", local_date: "2026-10-06", duration_minutes: 180, state: "draft" }), // draft
+      makeMeeting({ id: "s-late", local_date: "2026-09-22", duration_minutes: 90 }), // L -> 0 absences
+      makeMeeting({ id: "s-cancel", local_date: "2026-09-29", duration_minutes: 90, state: "cancelled" }), // cancelled
+      makeMeeting({ id: "s-draft", local_date: "2026-10-06", duration_minutes: 90, state: "draft" }), // draft
       makeMeeting({
         id: "s-future",
         local_date: "2026-12-20",
         scheduled_start: "2026-12-20T01:00:00Z",
-        duration_minutes: 180,
+        duration_minutes: 90,
         state: "published",
       }), // future relative to serverTime
-      makeMeeting({ id: "s-pre-elig", local_date: "2026-07-15", duration_minutes: 180 }), // before eligible_from
-      makeMeeting({ id: "s-extra", local_date: "2026-10-13", duration_minutes: 1 }), // P initially, then corrected to A -> 649m > 20%!
+      makeMeeting({ id: "s-pre-elig", local_date: "2026-07-15", duration_minutes: 90 }), // before eligible_from
+      makeMeeting({ id: "s-extra", local_date: "2026-10-13", duration_minutes: 90 }), // P initially, then corrected to A -> 4 absences -> AF!
     ];
 
     const attendance: AttendanceData = {
@@ -141,20 +141,19 @@ describe("V5 AF threshold calculation (>20% exact integer math)", () => {
       enrollments: [{ id: "enr-1", roster_name: "Cruz, Amihan", eligible_from: "2026-08-01", eligible_until: "2026-12-31" }],
     };
 
-    // Exact 20.0% (648 / 3240): MUST stay within_limit!
-    const exact20 = computeEnrollmentAfIndicator({
+    // Exactly 3 absences (including 1 excused): MUST stay within_limit!
+    const exact3 = computeEnrollmentAfIndicator({
       attendance,
       enrollment: baseEnrollment,
-      totalCourseMinutes: 3240,
     });
-    expect(exact20.status).toBe("within_limit");
-    expect(exact20.exceeded).toBe(false);
-    expect(exact20.absenceMinutes).toBe(648);
-    expect(exact20.excusedAbsenceMinutes).toBe(180);
-    expect(exact20.maxAllowedMinutes).toBe(648);
+    expect(exact3.status).toBe("within_limit");
+    expect(exact3.exceeded).toBe(false);
+    expect(exact3.absenceCount).toBe(3);
+    expect(exact3.excusedAbsenceCount).toBe(1);
+    expect(exact3.maxAllowableAbsences).toBe(3);
 
-    // Below 20%: remove s3 -> 360 mins
-    const below20 = computeEnrollmentAfIndicator({
+    // 2 absences: within limit
+    const twoAbsences = computeEnrollmentAfIndicator({
       attendance: {
         ...attendance,
         records: attendance.records.map((r) =>
@@ -162,13 +161,13 @@ describe("V5 AF threshold calculation (>20% exact integer math)", () => {
         ),
       },
       enrollment: baseEnrollment,
-      totalCourseMinutes: 3240,
     });
-    expect(below20.status).toBe("within_limit");
-    expect(below20.absenceMinutes).toBe(360);
+    expect(twoAbsences.status).toBe("within_limit");
+    expect(twoAbsences.exceeded).toBe(false);
+    expect(twoAbsences.absenceCount).toBe(2);
 
-    // Audited correction flips s-extra (1 min) from P to A -> 649 mins > 20% -> EXCEEDED!
-    const above20 = computeEnrollmentAfIndicator({
+    // 4th absence (e.g. audited correction flips s-extra from P to A) -> EXCEEDED (AF candidate)!
+    const fourAbsences = computeEnrollmentAfIndicator({
       attendance: {
         ...attendance,
         records: attendance.records.map((r) =>
@@ -176,32 +175,16 @@ describe("V5 AF threshold calculation (>20% exact integer math)", () => {
         ),
       },
       enrollment: baseEnrollment,
-      totalCourseMinutes: 3240,
     });
-    expect(above20.status).toBe("exceeded");
-    expect(above20.exceeded).toBe(true);
-    expect(above20.absenceMinutes).toBe(649);
-
-    // Missing total course hours -> unavailable (never flagged exceeded)
-    const unavailable = computeEnrollmentAfIndicator({
-      attendance: {
-        ...attendance,
-        records: attendance.records.map((r) =>
-          r.session_id === "s-extra" ? { ...r, mark: "A" } : r,
-        ),
-      },
-      enrollment: baseEnrollment,
-      totalCourseMinutes: null,
-    });
-    expect(unavailable.status).toBe("unavailable");
-    expect(unavailable.exceeded).toBe(false);
-    expect(unavailable.absenceMinutes).toBe(649);
+    expect(fourAbsences.status).toBe("exceeded");
+    expect(fourAbsences.exceeded).toBe(true);
+    expect(fourAbsences.absenceCount).toBe(4);
+    expect(fourAbsences.excusedAbsenceCount).toBe(1);
 
     // Class map helper computes per-student cleanly
     const map = computeClassAfIndicators({
       attendance,
       enrollments: [baseEnrollment],
-      totalCourseMinutes: 3240,
     });
     expect(map.get("enr-1")?.status).toBe("within_limit");
   });

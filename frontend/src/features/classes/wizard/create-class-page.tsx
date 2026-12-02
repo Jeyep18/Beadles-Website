@@ -41,11 +41,9 @@ import {
   computeDeletionDate,
   defaultSchoolYear,
   formatCalendarDate,
-  formatMinutesAsHours,
   formatMonthYear,
   formatPattern,
   formatSchoolYear,
-  parseCourseHoursToMinutes,
   PRIVACY_NOTICE_VERSION,
   scheduleSummary,
   semesterLabels,
@@ -111,7 +109,6 @@ function CreateClassBody({
     ...defaultTermMonths("first", initialSchoolYear),
   }));
   const [units, setUnits] = useState(3);
-  const [courseHoursText, setCourseHoursText] = useState("");
   const [patterns, setPatterns] = useState<EditablePattern[]>(() => [
     makePattern(),
   ]);
@@ -147,7 +144,6 @@ function CreateClassBody({
     details.title.trim().length > 0 ||
     details.code.trim().length > 0 ||
     details.section.trim().length > 0 ||
-    courseHoursText.trim().length > 0 ||
     patterns.some((p) => p.weekdays.length > 0) ||
     beadleSurname.trim().length > 0 ||
     beadleGivenName.trim().length > 0 ||
@@ -254,7 +250,6 @@ function CreateClassBody({
 
   const detailsErrors = validateDetails(details);
   const patternIssues = validatePatterns(patterns);
-  const courseHoursParsed = parseCourseHoursToMinutes(courseHoursText);
   const rosterAnalysis = analyzeStudentRows(rows, { requireAtLeastOne: true });
   const progressValue = computeWizardProgress({
     details,
@@ -262,7 +257,6 @@ function CreateClassBody({
     patterns,
     rows,
     verified,
-    courseHoursError: courseHoursParsed.error,
     consentAttested,
   });
   const schoolYears = schoolYearOptions(today, details.school_year);
@@ -294,7 +288,6 @@ function CreateClassBody({
       !Number.isFinite(units) ||
       units < 0.5 ||
       units > 12 ||
-      Boolean(courseHoursParsed.error) ||
       patterns.length === 0 ||
       patternIssues.length > 0
     ) {
@@ -359,7 +352,6 @@ function CreateClassBody({
       detailsErrors.code ||
       detailsErrors.section ||
       detailsErrors.term_months ||
-      Boolean(courseHoursParsed.error) ||
       patternIssues.length > 0 ||
       rosterAnalysis.validRows.length === 0 ||
       rosterAnalysis.rowErrors.size > 0 ||
@@ -394,7 +386,6 @@ function CreateClassBody({
         school_year: details.school_year,
         term_start_month: details.term_start_month,
         term_end_month: details.term_end_month,
-        total_course_minutes: courseHoursParsed.minutes,
         units,
         patterns: cleanPatterns,
         names: composedNames,
@@ -490,9 +481,6 @@ function CreateClassBody({
               <SchedulePatternsEditor
                 units={units}
                 onUnitsChange={setUnits}
-                courseHoursText={courseHoursText}
-                onCourseHoursTextChange={setCourseHoursText}
-                courseHoursError={courseHoursParsed.error}
                 patterns={patterns}
                 onPatternsChange={setPatterns}
                 showMissingDays={attemptedStep2}
@@ -588,21 +576,21 @@ function CreateClassBody({
               <div className="grid gap-4">
                 {/* Summary blocks */}
                 <div className="divide-y divide-border-subtle rounded-[var(--radius-inner)] border border-border bg-card">
-                  <div className="flex flex-wrap items-start justify-between gap-2 p-4">
-                    <div className="grid gap-0.5">
+                  <div className="flex items-start justify-between gap-3 p-4">
+                    <div className="grid min-w-0 flex-1 gap-0.5">
                       <span className="text-xs font-medium text-muted-foreground">
                         Details
                       </span>
-                      <p className="text-sm font-semibold text-foreground">
+                      <p className="text-sm font-semibold text-foreground [overflow-wrap:anywhere]">
                         {details.title.trim()}
                       </p>
-                      <p className="text-sm text-muted-foreground tabular-nums">
+                      <p className="text-sm text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
                         {details.code.trim()} · {details.section.trim()} ·{" "}
                         {semesterLabels[details.semester]}{" "}
                         {formatSchoolYear(details.school_year)}
                       </p>
                       {details.term_start_month && details.term_end_month && (
-                        <p className="text-xs text-muted-foreground tabular-nums">
+                        <p className="text-xs text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
                           Semester: {formatMonthYear(details.term_start_month)}{" "}
                           to {formatMonthYear(details.term_end_month)}
                           {deletionDate
@@ -615,14 +603,15 @@ function CreateClassBody({
                       type="button"
                       variant="ghost"
                       size="sm"
+                      className="shrink-0"
                       onClick={() => setStep(1)}
                     >
                       Edit
                     </Button>
                   </div>
 
-                  <div className="flex flex-wrap items-start justify-between gap-2 p-4">
-                    <div className="grid gap-1.5">
+                  <div className="flex items-start justify-between gap-3 p-4">
+                    <div className="grid min-w-0 flex-1 gap-1.5">
                       <span className="text-xs font-medium text-muted-foreground">
                         Schedule
                       </span>
@@ -631,12 +620,6 @@ function CreateClassBody({
                         {schedStats.meetings}{" "}
                         {schedStats.meetings === 1 ? "meeting" : "meetings"}
                         /week · {schedStats.hours} h/week
-                      </p>
-                      <p className="text-xs text-muted-foreground tabular-nums">
-                        Total course hours:{" "}
-                        {courseHoursParsed.minutes !== null
-                          ? formatMinutesAsHours(courseHoursParsed.minutes)
-                          : "Not set - AF indicator unavailable"}
                       </p>
                       <div className="flex flex-wrap gap-1.5">
                         {patterns.map((p) => (
@@ -654,6 +637,7 @@ function CreateClassBody({
                       type="button"
                       variant="ghost"
                       size="sm"
+                      className="shrink-0"
                       onClick={() => setStep(2)}
                     >
                       Edit
@@ -661,8 +645,8 @@ function CreateClassBody({
                   </div>
 
                   <div className="grid gap-2 p-4">
-                    <div className="flex flex-wrap items-center justify-between gap-2">
-                      <div className="grid gap-0.5">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="grid min-w-0 flex-1 gap-0.5">
                         <span className="text-xs font-medium text-muted-foreground">
                           Class list
                         </span>
@@ -673,7 +657,7 @@ function CreateClassBody({
                             : "students"}
                         </p>
                         {beadleSurname.trim().length > 0 && (
-                          <p className="text-xs text-muted-foreground">
+                          <p className="text-xs text-muted-foreground [overflow-wrap:anywhere]">
                             Plus you (linked automatically):{" "}
                             <span className="font-medium text-foreground">
                               {composeRosterName({
@@ -688,6 +672,7 @@ function CreateClassBody({
                         type="button"
                         variant="ghost"
                         size="sm"
+                        className="shrink-0"
                         onClick={() => setStep(3)}
                       >
                         Edit

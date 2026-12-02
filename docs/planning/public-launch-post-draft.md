@@ -50,5 +50,5 @@ You can ask your class beadle for routine spelling or mark fixes, or contact me 
 **Where can I read the privacy notice and data rules?**
 The full notice (`2026-12-02`) is public without signing in at https://beadle-app.pages.dev/privacy.
 
-**How does the 20% AF indicator work?**
-When a beadle enters the instructor-confirmed total course hours, Beadles++ shows a review-only indicator if published absences, including Excused absences, strictly exceed 20% of course hours. Late marks add zero absence hours. Only the course professor decides final grades or lifts an AF.
+**How does the AF indicator work?**
+Students have 3 allowable absences per course (including Excused absences), regardless of unit size. Beadles++ shows a review-only AF candidate indicator only after a student passes 3 absences (4 or more meetings missed). Late marks do not count as absences, and the final verdict always remains between the student and the course professor.
