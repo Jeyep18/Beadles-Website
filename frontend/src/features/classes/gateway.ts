@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import type { ContactKind, RecordKind, Semester, Weekday } from "./model";
 
 export interface ClassRecord {
   id: string;
@@ -6,14 +7,61 @@ export interface ClassRecord {
   title: string;
   code: string;
   section: string;
+  /** Legacy display string, derived server-side from semester + school year. */
   term: string;
+  /** V3. Null or omitted on legacy classes created before the V3 migration. */
+  semester?: Semester | null;
+  /** "YYYY-YYYY". */
+  school_year?: string | null;
+  units?: number | null;
   timezone: string;
+  archived_at: string | null;
+  revision: number;
+  roster_revision: number;
+  record_kind?: RecordKind | null;
+  term_start_month?: string | null;
+  term_end_month?: string | null;
+  delete_after?: string | null;
+  total_course_minutes?: number | null;
+}
+export interface SchedulePattern {
+  id: string;
+  class_id: string;
+  weekdays: Weekday[];
+  /** "HH:MM:SS" from Postgres time. */
+  start_time: string;
+  end_time: string;
+  position: number;
+}
+export interface BeadleContact {
+  id: string;
+  kind: ContactKind;
+  value: string;
+  visible: boolean;
+  position: number;
+}
+/** Per-class summary for the classes home (one row per class the user can read). */
+export interface ClassSummary {
+  class_id: string;
+  role: "manager" | "student";
+  /** Manager only: current (non-removed) class list size. */
+  student_count: number | null;
+  /** Manager only: pending join requests. */
+  pending_requests: number | null;
+  /** Student only: own published marks. */
+  present: number | null;
+  absent: number | null;
+  late: number | null;
 }
 export interface Enrollment {
   id: string;
   class_id: string;
   roster_name: string;
   linked_user_id: string | null;
+  eligible_from: string;
+  eligible_until: string | null;
+  /** V3. Set when a beadle removes a student who already has published history. */
+  removed_at?: string | null;
 }
 export interface JoinRequest {
   id: string;
@@ -30,26 +78,58 @@ export interface Invite {
   expires_at: string;
   revoked_at: string | null;
 }
+export type BeadleApplicationStatus = "pending" | "approved" | "denied";
+export interface BeadleApplication {
+  id: string;
+  user_id: string;
+  applicant_email: string;
+  applicant_name: string;
+  referral_source: string | null;
+  status: BeadleApplicationStatus;
+  notice_version: string;
+  submitted_at: string;
+  reviewed_at: string | null;
+}
 export interface WorkspaceData {
   canCreate: boolean;
+  /** V4: whether operator has globally opened beadle approvals. */
+  managerAccessOpen?: boolean;
+  /** V4: the signed-in user's own beadle beta application, if any. */
+  application?: BeadleApplication | null;
   classes: ClassRecord[];
   enrollments: Enrollment[];
   requests: JoinRequest[];
   invites: Invite[];
+  /** V3 */
+  patterns?: SchedulePattern[];
+  summaries?: ClassSummary[];
+  /** The signed-in user's own contacts (account page). */
+  contacts?: BeadleContact[];
+  /** Latest privacy notice version this user accepted, or null. */
+  consentVersion?: string | null;
 }
 export type CommandAction =
   | "create_class"
+  | "edit_class"
+  | "archive_class"
+  | "rename_enrollment"
+  | "end_enrollment"
+  | "remove_enrollment"
   | "add_roster"
   | "create_invite"
   | "revoke_invite"
   | "request_join"
-  | "review_join";
+  | "review_join"
+  | "set_contacts"
+  | "accept_privacy"
+  | "submit_beadle_application";
 export interface CommandResult {
   id?: string;
   ids?: string[];
   state?: string;
   revision?: number;
   expires_at?: string;
+  delete_after?: string;
 }
 export interface ClassesGateway {
   load(userId: string): Promise<WorkspaceData>;
@@ -61,17 +141,46 @@ export interface ClassesGateway {
 }
 export class ClassCommandError extends Error {}
 const commandMessages = new Map<string, string>([
+  ...[
+    "Class details changed. Refresh before saving.",
+    "This class is archived.",
+    "Publish or cancel draft meetings before archiving.",
+    "Roster changed. Refresh before saving.",
+    "Last eligible date must fall within the current enrollment dates.",
+    "Enter your roster name.",
+    "Review 1 to 100 names, each at most 120 characters.",
+    "Verify the class list before creating the class.",
+    "You can save at most 5 contacts.",
+    "Confirm that you obtained informed consent from each listed classmate before saving.",
+    "Please review the latest privacy notice before continuing.",
+    "Review the current privacy notice before joining a class.",
+    "Enter valid semester start and end months (up to 12 months apart).",
+    "Total course hours must be between 1 and 500 hours.",
+    "This class has reached its scheduled deletion date.",
+  ].map((message): [string, string] => [message, message]),
   [
     "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
-    "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+    "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+  ],
+  [
+    "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+    "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
   ],
   [
     "Pilot invitation limit reached. Contact the operator; use the existing class channel.",
-    "Pilot invitation limit reached. Contact the operator; use the existing class channel.",
+    "Invitation limit reached. Contact the operator; use the existing class channel.",
+  ],
+  [
+    "Invitation limit reached. Contact the operator; use the existing class channel.",
+    "Invitation limit reached. Contact the operator; use the existing class channel.",
   ],
   [
     "Invitation unavailable. Ask the main beadle for a new link.",
     "This invitation is invalid, expired or revoked. Ask the main beadle for a new link.",
+  ],
+  [
+    "Class code already in use. Generate a new code.",
+    "That class code is already in use. Generate a new code.",
   ],
   [
     "Main-beadle permission required.",
@@ -87,15 +196,39 @@ const commandMessages = new Map<string, string>([
   ],
   [
     "One pilot class per main beadle.",
-    "Each pilot main beadle can manage one class.",
+    "Each main beadle can manage one active class.",
   ],
   [
     "Three-class pilot limit reached.",
-    "The three-class pilot limit has been reached.",
+    "All active class slots are in use.",
+  ],
+  [
+    "All 23 active class slots are in use.",
+    "All active class slots are in use.",
+  ],
+  [
+    "Class limit reached.",
+    "Class limit reached. Archive a finished class before creating another.",
+  ],
+  [
+    "Invalid class details.",
+    "Check the class title, code, section, semester, school year and units.",
+  ],
+  [
+    "Invalid schedule pattern.",
+    "Check the schedule days and times before saving.",
+  ],
+  [
+    "Schedule days cannot overlap.",
+    "Schedule days cannot overlap. Assign each weekday to at most one time slot.",
   ],
   [
     "Pilot roster limit is 100 entries.",
-    "The pilot roster limit is 100 enrollments per class.",
+    "The roster limit is 100 enrollments per class.",
+  ],
+  [
+    "Roster limit is 100 entries.",
+    "The roster limit is 100 enrollments per class.",
   ],
   [
     "Account already has class access.",
@@ -114,62 +247,164 @@ const commandMessages = new Map<string, string>([
     "This enrollment is unavailable for linking. Refresh and review the correct enrollment.",
   ],
   [
+    "Enrollment already removed.",
+    "This student was already removed from the class list. Refresh to see the latest list.",
+  ],
+  [
     "Account already linked.",
     "This account already has a linked enrollment in this class.",
+  ],
+  [
+    "Invalid contact entry.",
+    "Check each contact type and value before saving.",
+  ],
+  [
+    "Invalid privacy notice version.",
+    "Privacy notice version could not be confirmed. Refresh and try again.",
+  ],
+  [
+    "Enter your full name.",
+    "Enter your name (up to 120 characters) before submitting.",
+  ],
+  [
+    "Referral note must be 200 characters or fewer.",
+    "Keep how you heard about Beadles++ to 200 characters or fewer.",
+  ],
+  [
+    "Application already submitted.",
+    "You already have a beadle beta application on file. Review your status below.",
+  ],
+  [
+    "Your account already has approved beadle access.",
+    "This account already has approved beadle access.",
+  ],
+  [
+    "Beadle approvals are currently closed during review.",
+    "Beadle manager access is currently closed during faculty review.",
   ],
 ]);
 export function createClassesGateway(client: SupabaseClient): ClassesGateway {
   return {
     async load(userId) {
-      const { error: activationError } = await client.rpc(
+      const { data: activationData, error: activationError } = await client.rpc(
         "activate_pilot_permission",
       );
       if (activationError)
         throw new Error(
           "Class permission could not be checked. No change has been confirmed.",
         );
-      const [permission, classes, enrollments, requests, invites] =
-        await Promise.all([
-          client
-            .from("pilot_beadles")
-            .select("user_id,enabled")
-            .eq("user_id", userId),
-          client
-            .from("classes")
-            .select("id,main_beadle_id,title,code,section,term,timezone")
-            .order("created_at"),
-          client
-            .from("enrollments")
-            .select("id,class_id,roster_name,linked_user_id")
-            .order("created_at"),
-          client
-            .from("join_requests")
-            .select(
-              "id,class_id,user_id,roster_name,state,revision,enrollment_id",
-            )
-            .order("created_at"),
-          // Deliberately enumerate safe columns. Invitation hashes never reach the browser.
-          client
-            .from("class_invites")
-            .select("id,class_id,expires_at,revoked_at")
-            .order("created_at"),
-        ]);
+      const [
+        permission,
+        accessOpen,
+        applicationRes,
+        classes,
+        enrollments,
+        requests,
+        invites,
+        patterns,
+        summaries,
+        contacts,
+        consents,
+      ] = await Promise.all([
+        client
+          .from("pilot_beadles")
+          .select("user_id,enabled")
+          .eq("user_id", userId),
+        client.rpc("manager_access_open"),
+        client
+          .from("beadle_applications")
+          .select(
+            "id,user_id,applicant_email,applicant_name,referral_source,status,notice_version,submitted_at,reviewed_at",
+          )
+          .eq("user_id", userId)
+          .limit(1),
+        client
+          .from("classes")
+          .select(
+            "id,main_beadle_id,title,code,section,term,semester,school_year,units,timezone,archived_at,revision,roster_revision,record_kind,term_start_month,term_end_month,delete_after,total_course_minutes",
+          )
+          .order("created_at"),
+        client
+          .from("enrollments")
+          .select(
+            "id,class_id,roster_name,linked_user_id,eligible_from,eligible_until,removed_at",
+          )
+          .order("created_at"),
+        client
+          .from("join_requests")
+          .select(
+            "id,class_id,user_id,roster_name,state,revision,enrollment_id",
+          )
+          .order("created_at"),
+        // Deliberately enumerate safe columns. Invitation hashes never reach the browser.
+        client
+          .from("class_invites")
+          .select("id,class_id,expires_at,revoked_at")
+          .order("created_at"),
+        client
+          .from("class_schedule_patterns")
+          .select("id,class_id,weekdays,start_time,end_time,position")
+          .order("position"),
+        client.rpc("class_summaries"),
+        client
+          .from("beadle_contacts")
+          .select("id,kind,value,visible,position")
+          .eq("user_id", userId)
+          .order("position"),
+        client
+          .from("privacy_consents")
+          .select("notice_version,accepted_at")
+          .eq("user_id", userId)
+          .order("accepted_at", { ascending: false })
+          .limit(1),
+      ]);
       if (
-        [permission, classes, enrollments, requests, invites].some(
-          (result) => result.error,
-        )
+        [
+          permission,
+          accessOpen,
+          applicationRes,
+          classes,
+          enrollments,
+          requests,
+          invites,
+          patterns,
+          summaries,
+          contacts,
+          consents,
+        ].some((result) => result.error)
       ) {
         throw new Error(
-          "Class access could not be loaded. The M2 backend may not be available. No change has been confirmed.",
+          "Classes could not be loaded. Check your connection and try again. No change has been confirmed.",
         );
       }
+      const latestConsent = (
+        consents.data as { notice_version?: string }[] | null
+      )?.[0];
+      const managerAccessOpen =
+        typeof accessOpen.data === "boolean" ? accessOpen.data : true;
+      const permissionEnabled =
+        permission.data?.some((row) => row.enabled === true) ?? false;
+      const canCreate =
+        typeof activationData === "boolean"
+          ? activationData && managerAccessOpen
+          : permissionEnabled && managerAccessOpen;
+      const appRow = Array.isArray(applicationRes.data)
+        ? ((applicationRes.data[0] as BeadleApplication | undefined) ?? null)
+        : ((applicationRes.data as BeadleApplication | null) ?? null);
       return {
-        canCreate:
-          permission.data?.some((row) => row.enabled === true) ?? false,
+        canCreate,
+        managerAccessOpen,
+        application: appRow,
         classes: (classes.data ?? []) as ClassRecord[],
         enrollments: (enrollments.data ?? []) as Enrollment[],
         requests: (requests.data ?? []) as JoinRequest[],
         invites: (invites.data ?? []) as Invite[],
+        patterns: (patterns.data ?? []) as SchedulePattern[],
+        summaries: (Array.isArray(summaries.data)
+          ? summaries.data
+          : []) as ClassSummary[],
+        contacts: (contacts.data ?? []) as BeadleContact[],
+        consentVersion: latestConsent?.notice_version ?? null,
       };
     },
     async command(action, input, operationId) {

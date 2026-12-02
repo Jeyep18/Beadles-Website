@@ -125,6 +125,7 @@ describe("session boundary", () => {
     expect(f.controller.getSnapshot()).toMatchObject({
       status: "pending-access",
       userId: f.user.id,
+      email: f.user.email,
       verificationError: expect.stringContaining("draft remains"),
     });
     expect(f.cache.getQueryData(["private"])).toBeDefined();
@@ -132,6 +133,7 @@ describe("session boundary", () => {
     expect(f.controller.getSnapshot()).toEqual({
       status: "pending-access",
       userId: f.user.id,
+      email: f.user.email,
     });
     vi.mocked(f.gateway.getUser).mockRejectedValueOnce(
       new Error("Session rejected"),
@@ -146,6 +148,7 @@ describe("session boundary", () => {
     expect(f.controller.getSnapshot()).toEqual({
       status: "pending-access",
       userId: f.user.id,
+      email: f.user.email,
     });
   });
   it("does not grant access when backend eligibility fails", async () => {
@@ -222,6 +225,7 @@ describe("session boundary", () => {
       expect(f.controller.getSnapshot()).toEqual({
         status: "pending-access",
         userId: "synthetic-user-b",
+        email: f.user.email,
       }),
     );
     expect(readInviteIntent()).toBeNull();
@@ -278,6 +282,7 @@ describe("session boundary", () => {
     expect(reopened.getSnapshot()).toEqual({
       status: "pending-access",
       userId: f.user.id,
+      email: f.user.email,
     });
     expect(f.gateway.exchangeCode).toHaveBeenCalledExactlyOnceWith("SYNTHETIC");
   });

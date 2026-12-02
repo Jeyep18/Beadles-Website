@@ -19,7 +19,7 @@ const env = Object.fromEntries(
 assert.equal(env.VITE_SUPABASE_URL, "https://riuqcidncnxfmlfnhrnx.supabase.co");
 assert.equal(
   env.VITE_APP_ORIGIN,
-  "https://beadle-m1-staging.naga-demolay-120-b0d24c.workers.dev",
+  "https://beadle-app.pages.dev",
 );
 const headers = {
   apikey: env.VITE_SUPABASE_PUBLISHABLE_KEY,

@@ -14,12 +14,12 @@ const env = Object.fromEntries(
       ];
     }),
 );
-const origin = "https://beadle-m1-staging.naga-demolay-120-b0d24c.workers.dev";
+const origin = "https://beadle-app.pages.dev";
 assert.equal(env.VITE_APP_ORIGIN, origin);
 assert.equal(env.VITE_SUPABASE_URL, "https://riuqcidncnxfmlfnhrnx.supabase.co");
 assert.match(env.VITE_SUPABASE_PUBLISHABLE_KEY, /^sb_publishable_/);
-for (const path of ["/", "/access", "/auth/callback", "/help"]) {
-  const response = await fetch(origin + path);
+for (const path of ["/", "/access", "/access/classes", "/access/account", "/auth/callback", "/help"]) {
+  const response = await fetch(origin + path, { redirect: "manual" });
   assert.equal(response.status, 200);
   console.log(`PASS public route ${path}`);
 }

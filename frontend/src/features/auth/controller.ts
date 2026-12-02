@@ -2,13 +2,15 @@ import type { QueryClient } from "@tanstack/react-query";
 import type { AuthGateway } from "./gateway";
 import { isEligibleUser, AuthConnectionError } from "./gateway";
 import { oauthCallbackMessage } from "./policy";
+import { clearApplyIntent } from "@/features/apply/apply-intent";
+import { clearReviewIntent } from "@/features/beta/review-intent";
 import { clearInviteIntent } from "@/features/classes/invite-intent";
 
 export type AuthState =
   | { status: "unconfigured"; message: string }
   | { status: "loading" }
   | { status: "signed-out" }
-  | { status: "pending-access"; userId: string; verificationError?: string }
+  | { status: "pending-access"; userId: string; email: string; verificationError?: string }
   | { status: "error"; message: string };
 
 export class AuthController {
@@ -122,8 +124,10 @@ export class AuthController {
     try {
       const user = await this.gateway.getUser();
       if (generation !== this.generation) return;
-      if (this.lastVerifiedUserId && this.lastVerifiedUserId !== user?.id)
+      if (this.lastVerifiedUserId && this.lastVerifiedUserId !== user?.id) {
         clearInviteIntent();
+        clearApplyIntent();
+      }
       this.lastVerifiedUserId = user?.id;
       if (!user) {
         this.clearPrivateState();
@@ -149,7 +153,7 @@ export class AuthController {
         return;
       }
       if (generation === this.generation)
-        this.set({ status: "pending-access", userId: user.id });
+        this.set({ status: "pending-access", userId: user.id, email: user.email ?? "" });
     } catch (error) {
       if (generation === this.generation) {
         // Keep this account's open in-memory draft mounted through a failed
@@ -164,6 +168,7 @@ export class AuthController {
           this.set({
             status: "pending-access",
             userId: eventUserId,
+            email: this.state.email,
             verificationError:
               "Session recheck failed. Your draft remains in this page. Reconnect and recheck before making changes.",
           });
@@ -180,8 +185,10 @@ export class AuthController {
       }
     }
   }
-  async signIn() {
+  async signIn(beforeSignIn?: () => void) {
     if (!this.gateway) return;
+    clearReviewIntent();
+    beforeSignIn?.();
     this.locked = false;
     ++this.generation;
     this.clearPrivateState();
@@ -198,6 +205,8 @@ export class AuthController {
   async signOut() {
     if (!this.gateway) return;
     clearInviteIntent();
+    clearApplyIntent();
+    clearReviewIntent();
     this.lastVerifiedUserId = undefined;
     this.locked = true;
     ++this.generation;

@@ -1,8 +1,38 @@
-// Network-mocked synthetic UI tests. Database permission evidence is a separate suite.
+// Network-mocked synthetic UI tests for V3/V4 Beadles++ class & application flows.
+// Database permission evidence lives in tests/database/ (PGlite) and backend native suites.
 import { test, expect, type Page } from "@playwright/test";
+import type {
+  BeadleApplication,
+  ClassRecord,
+  Enrollment,
+  JoinRequest,
+  SchedulePattern,
+} from "../../src/features/classes/gateway";
+import { PRIVACY_NOTICE_VERSION } from "../../src/features/classes/model";
+
 const userId = "00000000-0000-4000-8000-000000000001";
 const classId = "10000000-0000-4000-8000-000000000001";
-async function setup(page: Page, manager: boolean, hasClass = false) {
+const otherClassId = "10000000-0000-4000-8000-000000000002";
+
+async function setup(
+  page: Page,
+  options: {
+    manager?: boolean;
+    managerAccessOpen?: boolean;
+    hasClass?: boolean;
+    hasSecondStudentClass?: boolean;
+    skipOnboarding?: boolean;
+    application?: BeadleApplication | null;
+  } = {},
+) {
+  const {
+    manager = true,
+    managerAccessOpen = true,
+    hasClass = false,
+    hasSecondStudentClass = false,
+    skipOnboarding = true,
+  } = options;
+  let application: BeadleApplication | null = options.application ?? null;
   const user = {
     id: userId,
     email: "synthetic@adnu.edu.ph",
@@ -12,7 +42,7 @@ async function setup(page: Page, manager: boolean, hasClass = false) {
     created_at: "2026-01-01T00:00:00Z",
   };
   await page.addInitScript(
-    ({ user }) => {
+    ({ user, skipOnboarding }) => {
       const encode = (value: unknown) =>
         btoa(JSON.stringify(value))
           .replaceAll("=", "")
@@ -30,176 +60,496 @@ async function setup(page: Page, manager: boolean, hasClass = false) {
           user,
         }),
       );
-    },
-    { user },
-  );
-  let classes = hasClass
-    ? [
-        {
-          id: classId,
-          main_beadle_id: manager ? userId : "other-manager",
-          title: "Synthetic class",
-          code: "SYN101",
-          section: "A",
-          term: "Synthetic term",
-          timezone: "Asia/Manila",
-        },
-      ]
-    : [];
-  const enrollments: {
-    id: string;
-    class_id: string;
-    roster_name: string;
-    linked_user_id: null;
-  }[] = [];
-  const requests: {
-    id: string;
-    class_id: string;
-    user_id: string;
-    roster_name: string;
-    state: string;
-    revision: number;
-    enrollment_id: null;
-  }[] = [];
-  const commands: { action: string; input: Record<string, unknown> }[] = [];
-  await page.route(
-    "https://synthetic-project.supabase.co/**",
-    async (route) => {
-      const url = new URL(route.request().url());
-      let body: unknown = [];
-      if (url.pathname === "/auth/v1/user") body = user;
-      else if (url.pathname.endsWith("/rpc/current_user_is_eligible"))
-        body = true;
-      else if (url.pathname.endsWith("/profiles")) body = [{ id: userId }];
-      else if (url.pathname.endsWith("/pilot_beadles"))
-        body = manager ? [{ user_id: userId, enabled: true }] : [];
-      else if (url.pathname.endsWith("/classes")) body = classes;
-      else if (url.pathname.endsWith("/enrollments")) body = enrollments;
-      else if (url.pathname.endsWith("/join_requests")) body = requests;
-      else if (url.pathname.endsWith("/rpc/m2_command")) {
-        const { p_action: action, p_input: input } = route
-          .request()
-          .postDataJSON() as {
-          p_action: string;
-          p_input: Record<string, unknown>;
-        };
-        commands.push({ action, input });
-        if (action === "create_class") {
-          classes = [
-            {
-              id: classId,
-              main_beadle_id: userId,
-              title: input.title as string,
-              code: input.code as string,
-              section: input.section as string,
-              term: input.term as string,
-              timezone: "Asia/Manila",
-            },
-          ];
-          body = { id: classId };
-        } else if (action === "add_roster") {
-          for (const [i, name] of (input.names as string[]).entries())
-            enrollments.push({
-              id: `synthetic-enrollment-${i}`,
-              class_id: classId,
-              roster_name: name,
-              linked_user_id: null,
-            });
-          body = { ids: enrollments.map((r) => r.id) };
-        } else if (action === "request_join") {
-          requests.push({
-            id: "synthetic-request",
-            class_id: classId,
-            user_id: userId,
-            roster_name: input.roster_name as string,
-            state: "pending",
-            revision: 1,
-            enrollment_id: null,
-          });
-          body = { id: "synthetic-request", state: "pending", revision: 1 };
-        } else body = { id: "synthetic-result" };
+      if (skipOnboarding) {
+        localStorage.setItem(`beadle.onboarding-seen:${user.id}`, "1");
       }
-      await route.fulfill({
-        status: 200,
-        contentType: "application/json",
-        body: JSON.stringify(body),
-      });
     },
+    { user, skipOnboarding },
   );
-  return commands;
+
+  let classes: ClassRecord[] = [];
+  const patterns: SchedulePattern[] = [];
+  const enrollments: Enrollment[] = [];
+  const requests: JoinRequest[] = [];
+
+  if (hasClass) {
+    classes.push({
+      id: classId,
+      main_beadle_id: manager ? userId : "other-manager",
+      title: "Synthetic class",
+      code: "SYN101",
+      section: "A",
+      term: "First semester 2026–2027",
+      semester: "first",
+      school_year: "2026-2027",
+      units: 3,
+      timezone: "Asia/Manila",
+      revision: 1,
+      roster_revision: 1,
+      archived_at: null,
+    });
+    patterns.push({
+      id: "pat-1",
+      class_id: classId,
+      weekdays: [1, 3],
+      start_time: "09:00:00",
+      end_time: "10:00:00",
+      position: 0,
+    });
+    if (!manager) {
+      enrollments.push({
+        id: "enr-own-1",
+        class_id: classId,
+        roster_name: "Cruz, Amihan",
+        linked_user_id: userId,
+        eligible_from: "-infinity",
+        eligible_until: null,
+        removed_at: null,
+      });
+    }
+  }
+  if (hasSecondStudentClass) {
+    classes.push({
+      id: otherClassId,
+      main_beadle_id: "other-manager",
+      title: "Second synthetic class",
+      code: "SYN202",
+      section: "B",
+      term: "First semester 2026–2027",
+      semester: "first",
+      school_year: "2026-2027",
+      units: 3,
+      timezone: "Asia/Manila",
+      revision: 1,
+      roster_revision: 1,
+      archived_at: null,
+    });
+    enrollments.push({
+      id: "enr-own-2",
+      class_id: otherClassId,
+      roster_name: "Cruz, Amihan",
+      linked_user_id: userId,
+      eligible_from: "-infinity",
+      eligible_until: null,
+      removed_at: null,
+    });
+  }
+
+  const commands: { action: string; input: Record<string, unknown> }[] = [];
+
+  await page.route("https://synthetic-project.supabase.co/**", async (route) => {
+    const url = new URL(route.request().url());
+    const visibleClasses = classes.filter(
+      (c) =>
+        (c.main_beadle_id === userId && manager && managerAccessOpen) ||
+        enrollments.some((e) => e.class_id === c.id && e.linked_user_id === userId),
+    );
+    let body: unknown = [];
+    if (url.pathname === "/auth/v1/user") body = user;
+    else if (url.pathname.endsWith("/rpc/current_user_is_eligible")) body = true;
+    else if (url.pathname.endsWith("/rpc/activate_pilot_permission"))
+      body = manager && managerAccessOpen;
+    else if (url.pathname.endsWith("/rpc/manager_access_open"))
+      body = managerAccessOpen;
+    else if (url.pathname.endsWith("/profiles")) body = [{ id: userId }];
+    else if (url.pathname.endsWith("/pilot_beadles"))
+      body = manager ? [{ user_id: userId, enabled: true }] : [];
+    else if (url.pathname.endsWith("/beadle_applications"))
+      body = application ? [application] : [];
+    else if (url.pathname.endsWith("/privacy_consents"))
+      body = [{ notice_version: PRIVACY_NOTICE_VERSION, accepted_at: "2026-11-27T00:00:00Z" }];
+    else if (url.pathname.endsWith("/beadle_contacts")) body = [];
+    else if (url.pathname.endsWith("/class_schedule_patterns")) body = patterns;
+    else if (url.pathname.endsWith("/class_invites")) body = [];
+    else if (url.pathname.endsWith("/classes")) body = visibleClasses;
+    else if (url.pathname.endsWith("/enrollments")) body = enrollments;
+    else if (url.pathname.endsWith("/join_requests")) body = requests;
+    else if (url.pathname.endsWith("/rpc/class_summaries"))
+      body = visibleClasses.map((c) => {
+        const isMgr = c.main_beadle_id === userId && manager && managerAccessOpen;
+        return isMgr
+          ? {
+              class_id: c.id,
+              role: "manager",
+              student_count: enrollments.filter((e) => e.class_id === c.id && !e.removed_at).length,
+              pending_requests: requests.filter((r) => r.class_id === c.id && r.state === "pending").length,
+              present: null,
+              absent: null,
+              late: null,
+            }
+          : {
+              class_id: c.id,
+              role: "student",
+              student_count: null,
+              pending_requests: null,
+              present: 2,
+              absent: 0,
+              late: 1,
+            };
+      });
+    else if (url.pathname.endsWith("/rpc/m3_workspace")) {
+      const payload = route.request().postDataJSON() as { p_class?: string };
+      const targetId = payload?.p_class ?? classId;
+      body = {
+        serverTime: "2026-11-28T04:00:00Z",
+        sessions: [],
+        drafts: [],
+        records: [],
+        snapshots: [],
+        corrections: [],
+        enrollments: enrollments.filter((e) => e.class_id === targetId && !e.removed_at),
+        contact: null,
+        contacts: [],
+        patterns: patterns.filter((p) => p.class_id === targetId),
+        rosterRevision: classes.find((c) => c.id === targetId)?.roster_revision ?? 1,
+      };
+    } else if (url.pathname.endsWith("/rpc/m2_command")) {
+      const { p_action: action, p_input: input } = route.request().postDataJSON() as {
+        p_action: string;
+        p_input: Record<string, unknown>;
+      };
+      commands.push({ action, input });
+      if (action === "create_class") {
+        classes = [
+          ...classes,
+          {
+            id: classId,
+            main_beadle_id: userId,
+            title: String(input.title),
+            code: String(input.code),
+            section: String(input.section),
+            term: "First semester 2026–2027",
+            semester: (input.semester as ClassRecord["semester"]) ?? "first",
+            school_year: String(input.school_year ?? "2026-2027"),
+            units: Number(input.units ?? 3),
+            timezone: "Asia/Manila",
+            revision: 1,
+            roster_revision: 1,
+            archived_at: null,
+          },
+        ];
+        for (const [i, name] of ((input.names as string[]) ?? []).entries()) {
+          enrollments.push({
+            id: `synthetic-enrollment-${i}`,
+            class_id: classId,
+            roster_name: name,
+            linked_user_id: null,
+            eligible_from: "-infinity",
+            eligible_until: null,
+            removed_at: null,
+          });
+        }
+        body = { id: classId };
+      } else if (action === "edit_class") {
+        const idx = classes.findIndex((c) => c.id === input.class_id);
+        if (idx >= 0) {
+          classes[idx] = {
+            ...classes[idx]!,
+            title: String(input.title),
+            revision: classes[idx]!.revision + 1,
+          };
+        }
+        body = { id: String(input.class_id), revision: 2 };
+      } else if (action === "add_roster") {
+        const cls = classes.find((c) => c.id === input.class_id);
+        const ids: string[] = [];
+        for (const [i, name] of ((input.names as string[]) ?? []).entries()) {
+          const id = `added-enrollment-${enrollments.length + i}`;
+          enrollments.push({
+            id,
+            class_id: String(input.class_id),
+            roster_name: name,
+            linked_user_id: null,
+            eligible_from: "-infinity",
+            eligible_until: null,
+            removed_at: null,
+          });
+          ids.push(id);
+        }
+        if (cls) cls.roster_revision += 1;
+        body = { ids };
+      } else if (action === "rename_enrollment") {
+        const row = enrollments.find((e) => e.id === input.enrollment_id);
+        if (row) row.roster_name = String(input.roster_name);
+        body = { id: String(input.enrollment_id) };
+      } else if (action === "remove_enrollment") {
+        const idx = enrollments.findIndex((e) => e.id === input.enrollment_id);
+        if (idx >= 0) enrollments.splice(idx, 1);
+        body = { id: String(input.enrollment_id) };
+      } else if (action === "request_join") {
+        requests.push({
+          id: "synthetic-request",
+          class_id: classId,
+          user_id: userId,
+          roster_name: String(input.roster_name),
+          state: "pending",
+          revision: 1,
+          enrollment_id: null,
+        });
+        body = { id: "synthetic-request", state: "pending", revision: 1 };
+      } else if (action === "submit_beadle_application") {
+        application = {
+          id: "app-synthetic-1",
+          user_id: userId,
+          applicant_email: user.email,
+          applicant_name: String(input.applicant_name),
+          referral_source:
+            typeof input.referral_source === "string" ? input.referral_source : null,
+          status: "pending",
+          notice_version: String(input.notice_version ?? PRIVACY_NOTICE_VERSION),
+          submitted_at: "2026-11-28T03:00:00Z",
+          reviewed_at: null,
+        };
+        body = { id: application.id, state: "pending" };
+      } else {
+        body = { id: "synthetic-result" };
+      }
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify(body),
+    });
+  });
+
+  return { commands };
 }
-test("permitted main beadle creates class and reviews pasted names", async ({
+
+test("permitted main beadle creates class via V3 wizard without 320px overflow", async ({
   page,
 }) => {
-  const commands = await setup(page, true);
-  await page.goto("/access");
+  const { commands } = await setup(page, { manager: true });
+  await page.goto("/classes/new");
   await page.getByLabel("Class title", { exact: true }).fill("Synthetic class");
   await page.getByLabel("Subject code", { exact: true }).fill("SYN101");
   await page.getByLabel("Section", { exact: true }).fill("A");
-  await page.getByLabel("Term", { exact: true }).fill("Synthetic term");
-  await page.getByRole("button", { name: "Create class", exact: true }).click();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await page.getByRole("checkbox", { name: "Mon (M)" }).locator("..").click();
+  await page.getByRole("checkbox", { name: "Wed (W)" }).locator("..").click();
+  await page.getByRole("button", { name: "Continue" }).click();
+
+  await page.getByLabel("Surname", { exact: true }).fill("Cruz");
+  await page.getByLabel("Given name", { exact: true }).fill("Amihan");
+  await page.getByRole("button", { name: "Add student" }).click();
+  await page.getByLabel("Surname", { exact: true }).nth(1).fill("Peña");
+  await page.getByLabel("Given name", { exact: true }).nth(1).fill("Synthetic");
+  await page.getByRole("button", { name: "Continue" }).click();
+
   await page
-    .getByLabel("Add or paste synthetic roster names")
-    .fill("Cruz, Amihan\nCruz, Tomas\nPeña, Synthetic");
-  expect(commands).toHaveLength(1);
-  await page.getByRole("button", { name: "Review names" }).click();
+    .getByRole("checkbox", {
+      name: /I verified these student names against the official class list/,
+    })
+    .click();
+  await page
+    .getByRole("checkbox", {
+      name: /I shared the privacy notice and obtained affirmative informed consent/,
+    })
+    .click();
+  await page.getByRole("button", { name: "Create class" }).click();
+
+  await expect(page).toHaveURL(new RegExp(`/classes/${classId}$`));
   await expect(
-    page.getByRole("heading", { name: "Review 3 new enrollments" }),
+    page.getByRole("heading", { name: "Synthetic class" }),
   ).toBeVisible();
-  await page.getByRole("button", { name: "Confirm add enrollments" }).click();
-  await expect(
-    page.getByLabel("Add or paste synthetic roster names"),
-  ).toHaveValue("");
-  await expect(
-    page.getByRole("listitem").filter({ hasText: "Peña, Synthetic" }),
-  ).toBeVisible();
-  expect(commands[1]?.action).toBe("add_roster");
+  await expect(page.getByText("Peña, Synthetic")).toBeVisible();
+  expect(commands[0]?.action).toBe("create_class");
+
+  await page.setViewportSize({ width: 320, height: 640 });
   expect(
     await page.evaluate(
       () => document.documentElement.scrollWidth <= window.innerWidth,
     ),
   ).toBe(true);
 });
-test("private fragment is scrubbed and a student submits without roster browsing", async ({
+
+test("private invite fragment is scrubbed and a student joins without roster browsing", async ({
   page,
 }) => {
-  const commands = await setup(page, false);
+  const { commands } = await setup(page, {
+    manager: false,
+    skipOnboarding: false,
+  });
   const token = "ab".repeat(32);
   await page.goto(`/#join=${token}`);
-  await expect(page).toHaveURL("http://127.0.0.1:4174/");
-  await page.getByRole("link", { name: "View account access" }).click();
-  await expect(page.getByLabel("Private invitation token")).toHaveValue(token);
-  await expect(page.getByText("Roster names", { exact: true })).toHaveCount(0);
-  await page
-    .getByLabel("Your roster name", { exact: true })
-    .fill("Cruz, Synthetic");
-  await page.getByRole("button", { name: "Submit access request" }).click();
+  await expect(page).toHaveURL("http://127.0.0.1:4174/join");
   await expect(
-    page.getByText("Pending main-beadle review", { exact: true }),
+    page.getByRole("heading", { name: "Join via invitation link" }),
   ).toBeVisible();
-  await expect(page.getByLabel("Private invitation token")).toHaveValue("");
+  await expect(page.getByText("Class list", { exact: true })).toHaveCount(0);
+  await page.getByLabel("Surname").fill("Cruz");
+  await page.getByLabel("Given name").fill("Synthetic");
+  await page.getByRole("button", { name: "Request to join" }).click();
+  await expect(page.getByText(/Join request sent/i)).toBeVisible();
   expect(commands[0]?.action).toBe("request_join");
   expect(
     await page.evaluate(() => sessionStorage.getItem("beadle.join-intent")),
   ).toBeNull();
 });
-test("approved student sees no manager controls, and logout removes private view", async ({
+
+test("approved student sees no manager controls and sign-out clears private state", async ({
   page,
 }) => {
-  await setup(page, false, true);
-  await page.goto("/access");
+  await setup(page, { manager: false, hasClass: true });
+  await page.goto("/classes");
+  await expect(page.getByRole("main").getByText("Synthetic class")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create class" })).toHaveCount(0);
+  await page.goto("/account");
+  await expect(page.getByText("synthetic@adnu.edu.ph").first()).toBeVisible();
+  await page.getByRole("button", { name: "Open account menu" }).click();
+  await page.getByRole("menuitem", { name: "Sign out" }).click();
   await expect(
-    page.getByText("Approved student access", { exact: true }),
+    page.getByRole("button", { name: "Sign in with Google" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Create private invitation" }),
+    page.getByRole("heading", { name: "Synthetic class" }),
   ).toHaveCount(0);
-  await expect(page.getByText("Roster names", { exact: true })).toHaveCount(0);
-  await page.getByRole("button", { name: "Sign out", exact: true }).click();
+});
+
+test("dual-role beadle sees manager view on managed class and student view on enrolled class", async ({
+  page,
+}) => {
+  await setup(page, {
+    manager: true,
+    hasClass: true,
+    hasSecondStudentClass: true,
+  });
+  await page.goto("/classes");
+  const main = page.getByRole("main");
   await expect(
-    page.getByRole("button", { name: "Continue with Google", exact: true }),
+    main.getByText("Synthetic class", { exact: true }),
   ).toBeVisible();
   await expect(
-    page.getByRole("heading", { name: "Synthetic class", exact: true }),
+    main.getByText("Second synthetic class", { exact: true }),
+  ).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth <= window.innerWidth,
+    ),
+  ).toBe(true);
+
+  await page.goto(`/classes/${otherClassId}`);
+  await expect(
+    page.getByRole("heading", { name: "Second synthetic class" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Your attendance summary")).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Take attendance" }),
   ).toHaveCount(0);
+
+  await page.goto(`/classes/${classId}`);
+  await expect(
+    page.getByRole("button", { name: "Take attendance" }),
+  ).toBeVisible();
+});
+
+test("closed approvals hide manager controls while keeping student access and /apply open", async ({
+  page,
+}) => {
+  const { commands } = await setup(page, {
+    manager: true,
+    managerAccessOpen: false,
+    hasClass: true,
+    hasSecondStudentClass: true,
+  });
+  await page.goto("/classes");
+  await expect(page.getByText(/closed during faculty review/i)).toBeVisible();
+  await expect(
+    page.getByRole("main").getByText("Second synthetic class", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("main").getByText("Synthetic class", { exact: true }),
+  ).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Create class" })).toHaveCount(0);
+
+  await page.goto("/apply");
+  await expect(page.getByLabel(/Verified university email/i)).toHaveValue(
+    "synthetic@adnu.edu.ph",
+  );
+  await page.getByLabel(/Full name/i).fill("Cruz, Amihan");
+  await page.getByLabel(/How did you hear about Beadles\+\+/i).fill("Department group");
+  await page.getByRole("checkbox").click();
+  await page.getByRole("button", { name: /Submit access request/i }).click();
+  await expect(
+    page.getByRole("heading", { name: /Pending review/i }),
+  ).toBeVisible();
+  expect(commands[0]?.action).toBe("submit_beadle_application");
+});
+
+test("approved application reports paused manager access", async ({ page }) => {
+  await setup(page, {
+    manager: true,
+    managerAccessOpen: false,
+    application: {
+      id: "synthetic-approved-application",
+      user_id: userId,
+      applicant_email: "synthetic@adnu.edu.ph",
+      applicant_name: "Fictional Applicant",
+      referral_source: null,
+      status: "approved",
+      notice_version: PRIVACY_NOTICE_VERSION,
+      submitted_at: "2026-11-28T03:00:00Z",
+      reviewed_at: "2026-11-28T04:00:00Z",
+    },
+  });
+  await page.goto("/apply");
+  await expect(page.getByText("Your request was approved. Beadle access is currently paused.")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Create class" })).toHaveCount(0);
+});
+
+test("manager edits class details, adds/renames/removes student cleanly", async ({
+  page,
+}) => {
+  const { commands } = await setup(page, { manager: true, hasClass: true });
+  await page.goto(`/classes/${classId}/edit`);
+  await page.getByLabel("Class title", { exact: true }).fill("Updated practice class");
+  await page.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Class details and schedule saved.")).toBeVisible();
+
+  await page.getByLabel("Surname").fill("Ñolasco");
+  await page.getByLabel("Given name").fill("Synthetic");
+  await page
+    .getByRole("checkbox", { name: /I shared the privacy notice and obtained informed consent/i })
+    .click();
+  await page.getByRole("button", { name: "Add to class list" }).click();
+  await expect(page.getByText("Students added to the class list.")).toBeVisible();
+
+  await page.goto(`/classes/${classId}`);
+  await expect(
+    page.getByRole("heading", { name: "Updated practice class" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Edit Ñolasco, Synthetic" }).click();
+  const editDialog = page.getByRole("dialog", { name: "Edit student" });
+  await editDialog.getByLabel("Given name").fill("Renamed");
+  await editDialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.getByText("Ñolasco, Renamed")).toBeVisible();
+
+  await page.getByRole("button", { name: "Edit Ñolasco, Renamed" }).click();
+  await page
+    .getByRole("dialog", { name: "Edit student" })
+    .getByRole("button", { name: "Remove student" })
+    .click();
+  await page
+    .getByRole("alertdialog", { name: "Remove student from class?" })
+    .getByRole("button", { name: "Remove student" })
+    .click();
+
+  expect(commands.map((c) => c.action)).toEqual([
+    "edit_class",
+    "add_roster",
+    "rename_enrollment",
+    "remove_enrollment",
+  ]);
+});
+
+test("a new student can skip the tour and reach their authorized classes", async ({ page }) => {
+  await setup(page, { manager: false, skipOnboarding: false });
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: /Was I marked present/ })).toBeVisible();
+  await page.getByRole("button", { name: "Skip", exact: true }).click();
+  await expect(page).toHaveURL(/\/classes$/);
+  await expect(page.getByRole("link", { name: "Create class" })).toHaveCount(0);
+  await expect(page.getByText("New: Take the Beadles++ tour")).toHaveCount(0);
 });

@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { act, render, screen, within, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -14,6 +15,33 @@ vi.mock("@/features/classes/invite-intent", () => ({
   readInviteIntent: () => null,
   clearInviteIntent: vi.fn(),
 }));
+function ClassHarness({ userId }: { userId: string }) {
+  const [view, setView] = useState<"classes" | "attendance">("classes");
+  const [classId, setClassId] = useState<string>();
+  const [section, setSection] = useState<"details" | "roster" | "access">("details");
+  return (
+    <>
+      <button onClick={() => { setView("classes"); setClassId(undefined); }}>Class list</button>
+      <ClassWorkspace
+        {...{ userId, view, classId, section }}
+        showClasses={() => { setView("classes"); setClassId(undefined); }}
+        openClass={(id, tab) => { setView("classes"); setClassId(id); setSection(tab ?? "details"); }}
+        openAttendance={id => { setView("attendance"); setClassId(id); }}
+      />
+    </>
+  );
+}
+
+async function openManagement(section: "Roster" | "Invitations and requests") {
+  await userEvent.click(await screen.findByRole("button", { name: "Manage class" }));
+  await userEvent.click(await screen.findByRole("button", { name: section }));
+}
+
+async function openJoin() {
+  const summary = await screen.findByText("Join a class", { selector: "summary" });
+  if (!summary.closest("details")?.open) await userEvent.click(summary);
+}
+
 function fixture(manager = false) {
   const data: WorkspaceData = {
     canCreate: manager,
@@ -26,6 +54,7 @@ function fixture(manager = false) {
         section: "A",
         term: "Synthetic term",
         timezone: "Asia/Manila",
+        archived_at: null, revision: 1, roster_revision: 2,
       },
     ],
     enrollments: [
@@ -34,12 +63,14 @@ function fixture(manager = false) {
         class_id: "class-a",
         roster_name: "Amihan Cruz",
         linked_user_id: null,
+        eligible_from: "-infinity", eligible_until: null,
       },
       {
         id: "enrollment-b",
         class_id: "class-a",
         roster_name: "Tomas Cruz",
         linked_user_id: null,
+        eligible_from: "-infinity", eligible_until: null,
       },
     ],
     requests: [],
@@ -55,7 +86,7 @@ function fixture(manager = false) {
   const view = (id: string) => (
     <QueryClientProvider client={cache}>
       <ClassesContext.Provider value={gateway}>
-        <ClassWorkspace userId={id} />
+        <ClassHarness key={id} userId={id} />
       </ClassesContext.Provider>
     </QueryClientProvider>
   );
@@ -66,9 +97,11 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
   it("keeps cached class state mounted when a background access refresh fails", async () => {
     const f = fixture(true);
     render(f.view("manager-a"));
+    await openManagement("Roster");
     const roster = await screen.findByLabelText(
-      "Add or paste synthetic roster names",
+      "Add or paste student names",
     );
+    await userEvent.click(screen.getByLabelText("I have read and will follow the class list rules."));
     await userEvent.type(roster, "Unsaved synthetic roster");
     vi.mocked(f.gateway.load).mockRejectedValueOnce(
       new Error("Synthetic connection failure"),
@@ -77,7 +110,7 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
       await f.cache.invalidateQueries({ queryKey: ["classes", "manager-a"] });
     });
     expect(await screen.findByText(/Class refresh failed/)).toBeInTheDocument();
-    expect(screen.getByLabelText("Add or paste synthetic roster names")).toBe(
+    expect(screen.getByLabelText("Add or paste student names")).toBe(
       roster,
     );
     expect(roster).toHaveValue("Unsaved synthetic roster");
@@ -92,52 +125,48 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
       section: "B",
       term: "Synthetic term",
       timezone: "Asia/Manila",
+        archived_at: null, revision: 1, roster_revision: 2,
     });
     render(f.view("manager-a"));
-    await userEvent.type(
-      await screen.findByLabelText("Add or paste synthetic roster names"),
-      "Unsaved class A name",
-    );
-    await userEvent.selectOptions(
-      screen.getByLabelText("Switch class"),
-      "class-b",
-    );
-    expect(
-      await screen.findByText("Approved student access"),
-    ).toBeInTheDocument();
-    expect(screen.queryByText("Amihan Cruz")).not.toBeInTheDocument();
-    expect(
-      screen.queryByLabelText("Add or paste synthetic roster names"),
-    ).not.toBeInTheDocument();
-    await userEvent.selectOptions(
-      screen.getByLabelText("Switch class"),
-      "class-a",
-    );
-    expect(
-      await screen.findByLabelText("Add or paste synthetic roster names"),
-    ).toHaveValue("");
+    await openManagement("Roster");
+    await userEvent.click(screen.getByLabelText("I have read and will follow the class list rules."));
+    await userEvent.type(screen.getByLabelText("Add or paste student names"), "Unsaved class A name");
+    await userEvent.click(screen.getByRole("button", { name: "Back to classes" }));
+    const other = within(screen.getByRole("heading", { name: "Synthetic Class B" }).closest("article")!);
+    expect(other.getByText("Student")).toBeInTheDocument();
+    expect(other.queryByRole("button", { name: "Manage class" })).not.toBeInTheDocument();
+    await userEvent.click(other.getByRole("button", { name: "Open attendance" }));
+    expect(screen.getByRole("heading", { name: "Synthetic Class B" })).toBeInTheDocument();
+    expect(screen.queryByLabelText("Add or paste student names")).not.toBeInTheDocument();
+    await userEvent.selectOptions(screen.getByLabelText("Switch class"), "class-a");
+    expect(screen.getByRole("heading", { name: "Synthetic Class A" })).toBeInTheDocument();
+    await userEvent.click(screen.getByRole("button", { name: "Class list" }));
+    await openManagement("Roster");
+    expect(screen.getByLabelText("Add or paste student names")).toHaveValue("");
   });
   it("shows student access without roster, management or creation controls", async () => {
     const f = fixture();
     render(f.view("student-a"));
     expect(
-      await screen.findByText("Approved student access"),
+      await screen.findByText("Student"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Amihan Cruz")).not.toBeInTheDocument();
     expect(screen.queryByText("Roster names")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Create class" }),
     ).not.toBeInTheDocument();
-    expect(
-      screen.getByText(/Classmates' roster is private/),
-    ).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Manage class" })).not.toBeInTheDocument();
   });
   it("requires roster review and preserves repeated names as separate enrollments", async () => {
     const f = fixture(true);
     render(f.view("manager-a"));
+    await openManagement("Roster");
     const field = await screen.findByLabelText(
-      "Add or paste synthetic roster names",
+      "Add or paste student names",
     );
+    expect(field).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Review names" })).toBeDisabled();
+    await userEvent.click(screen.getByLabelText("I have read and will follow the class list rules."));
     await userEvent.type(field, "Amihan Cruz\nTomas Cruz\nAmihan Cruz");
     expect(f.gateway.command).not.toHaveBeenCalled();
     await userEvent.click(screen.getByRole("button", { name: "Review names" }));
@@ -154,6 +183,29 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
       expect.any(String),
     );
   });
+  it("keeps an in-progress roster edit from overwriting a newer revision", async () => {
+    const f = fixture(true);
+    render(f.view("manager-a"));
+    await openManagement("Roster");
+    await userEvent.selectOptions(screen.getByLabelText("Edit roster entry"), "enrollment-a");
+    const field = screen.getByLabelText("Roster name", { exact: true });
+    await userEvent.clear(field);
+    await userEvent.type(field, "First tab edit");
+    vi.mocked(f.gateway.load).mockResolvedValueOnce({
+      ...f.data,
+      classes: f.data.classes.map(row => ({ ...row, roster_revision: 3 })),
+      enrollments: f.data.enrollments.map(row => row.id === "enrollment-a" ? { ...row, roster_name: "Second tab edit" } : row),
+    });
+    await act(async () => {
+      await f.cache.invalidateQueries({ queryKey: ["classes", "manager-a"] });
+    });
+    await screen.findByText(/The roster changed while you were editing/);
+    expect(field).toHaveValue("First tab edit");
+    expect(screen.getByRole("button", { name: "Save roster name" })).toBeDisabled();
+    expect(f.gateway.command).not.toHaveBeenCalled();
+    await userEvent.click(screen.getByRole("button", { name: "Load latest name" }));
+    expect(field).toHaveValue("Second tab edit");
+  });
   it("requires explicit enrollment and independent identity confirmation before approval", async () => {
     const f = fixture(true);
     f.data.requests = [
@@ -168,6 +220,7 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
       },
     ];
     render(f.view("manager-a"));
+    await openManagement("Invitations and requests");
     const approve = await screen.findByRole("button", {
       name: "Approve account link",
     });
@@ -228,7 +281,7 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
     expect(
       await screen.findByText("Pending main-beadle review"),
     ).toBeInTheDocument();
-    expect(screen.getByText(/Denied — contact/)).toBeInTheDocument();
+    expect(screen.getByText(/Denied or closed/)).toBeInTheDocument();
     expect(screen.queryByText(/Other private name/)).not.toBeInTheDocument();
   });
   it("keeps invitation inputs out of query and mutation caches and reuses uncertain operation ID", async () => {
@@ -271,11 +324,13 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
   it("resets form state when the authenticated account changes", async () => {
     const f = fixture();
     const rendered = render(f.view("student-a"));
+    await openJoin();
     await userEvent.type(
       await screen.findByLabelText("Your roster name"),
       "Previous private input",
     );
     rendered.rerender(f.view("student-b"));
+    await openJoin();
     await waitFor(() =>
       expect(screen.getByLabelText("Your roster name")).toHaveValue(""),
     );
@@ -286,15 +341,12 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
     f.data.canCreate = false;
     render(f.view("manager-a"));
     expect(
-      await screen.findByText(/Management permission is disabled/),
+      await screen.findByText("Management access disabled"),
     ).toBeInTheDocument();
     expect(screen.queryByText("Roster names")).not.toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Create private invitation" }),
     ).not.toBeInTheDocument();
-    expect(screen.getByLabelText(/Your account reference/)).toHaveValue(
-      "manager-a",
-    );
   });
   it("ignores a previous account's delayed command confirmation", async () => {
     const f = fixture();
@@ -306,6 +358,7 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
         }),
     );
     const rendered = render(f.view("student-a"));
+    await openJoin();
     await userEvent.type(
       await screen.findByLabelText("Private invitation token"),
       "ab".repeat(32),
@@ -318,6 +371,7 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
       screen.getByRole("button", { name: "Submit access request" }),
     );
     rendered.rerender(f.view("student-b"));
+    await openJoin();
     await screen.findByLabelText("Your roster name");
     await act(async () => {
       release({ id: "old-result" });
@@ -326,9 +380,6 @@ describe("M2 components with synthetic mocked gateway; not hosted acceptance", (
       screen.queryByText(/Saved. The server confirmed/),
     ).not.toBeInTheDocument();
     expect(screen.getByLabelText("Your roster name")).toHaveValue("");
-    expect(screen.getByLabelText(/Your account reference/)).toHaveValue(
-      "student-b",
-    );
   });
   it("explains missing backend without fake class access", async () => {
     const f = fixture();

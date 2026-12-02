@@ -1,24 +1,66 @@
+import { setApplyIntent } from "@/features/apply/apply-intent";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { describe, it, expect, vi } from "vitest";
 import type { User } from "@supabase/supabase-js";
 import type { AuthGateway } from "@/features/auth/gateway";
-import { QueryClient } from "@tanstack/react-query";
+import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import { AuthController } from "@/features/auth/controller";
 import { AuthContext } from "@/features/auth/context";
+import { ClassesContext } from "@/features/classes/context";
+import type { ClassesGateway, WorkspaceData } from "@/features/classes/gateway";
+import { captureInviteIntent, clearInviteIntent, readInviteIntent } from "@/features/classes/invite-intent";
+import { acknowledgeTour, clearOnboardingSeen, markOnboardingSeen, resetPreviewTour, shouldAnnounceTour } from "@/features/auth/onboarding";
 import { makeRouter } from "@/app/router";
 import { GoogleSignIn } from "@/features/auth/google-sign-in";
 import { ErrorBoundary } from "@/components/error-boundary";
 
-function show(controller: AuthController, path = "/") {
+function show(
+  controller: AuthController,
+  path = "/",
+  classesGateway: ClassesGateway | null = null,
+) {
   const router = makeRouter();
   router.update({ history: createMemoryHistory({ initialEntries: [path] }) });
+  const cache = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
   return render(
-    <AuthContext.Provider value={controller}>
-      <RouterProvider router={router} />
-    </AuthContext.Provider>,
+    <QueryClientProvider client={cache}>
+      <AuthContext.Provider value={controller}>
+        <ClassesContext.Provider value={classesGateway}>
+          <RouterProvider router={router} />
+        </ClassesContext.Provider>
+      </AuthContext.Provider>
+    </QueryClientProvider>,
   );
+}
+
+function signedInGateway(email = "synthetic@adnu.edu.ph"): AuthGateway {
+  return {
+    onChange: () => () => {},
+    getUser: async () =>
+      ({
+        id: "synthetic-user",
+        email,
+        app_metadata: { provider: "google" },
+      }) as User,
+    eligibleProfile: async () => true,
+    beginSignIn: async () => {},
+    exchangeCode: async () => {},
+    signOut: async () => {},
+  };
+}
+
+function emptyWorkspace(canCreate: boolean): WorkspaceData {
+  return {
+    canCreate,
+    classes: [],
+    enrollments: [],
+    requests: [],
+    invites: [],
+  };
 }
 describe("local UI", () => {
   it("shows unavailable configuration, with no fake signed-in account", async () => {
@@ -26,11 +68,18 @@ describe("local UI", () => {
       new AuthController(null, new QueryClient(), "Sign-in is not configured."),
     );
     expect(
-      await screen.findByRole("heading", { name: "Sign-in unavailable" }),
+      await screen.findByRole("heading", { name: "Class attendance, in one place" }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole("button", { name: "Continue with Google" }),
+      screen.getByRole("heading", { name: "Sign-in unavailable" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Sign in with Google" }),
     ).toBeDisabled();
+    expect(screen.getByRole("complementary", { name: "Attendance register preview" })).toBeInTheDocument();
+    expect(screen.getByText(/Student sign-in is optional/)).toBeInTheDocument();
+    expect(screen.getAllByRole("link", { name: "Privacy" })[0])
+      .toHaveAttribute("href", "/privacy");
     expect(
       screen.queryByText("Signed in. Class access is pending."),
     ).not.toBeInTheDocument();
@@ -38,8 +87,14 @@ describe("local UI", () => {
   it("protects the pending-access route when signed out", async () => {
     show(new AuthController(null, new QueryClient()), "/access");
     expect(
-      await screen.findByRole("heading", { name: /A clearer record/ }),
+      await screen.findByRole("heading", { name: "Sign in to Beadles++" }),
     ).toBeInTheDocument();
+    expect(
+      screen.getByRole("link", { name: "Request beadle access" }),
+    ).toHaveAttribute("href", "/apply");
+    expect(
+      screen.getByRole("button", { name: "Continue with student sign-in" }),
+    ).toBeDisabled();
     expect(
       screen.queryByRole("heading", { name: /Signed in/ }),
     ).not.toBeInTheDocument();
@@ -53,14 +108,17 @@ describe("local UI", () => {
     );
     expect(screen.getByRole("button")).toBeDisabled();
   });
-  it("provides public help without class data", async () => {
-    show(new AuthController(null, new QueryClient()), "/help");
+  it("provides the privacy notice without signing in", async () => {
+    show(new AuthController(null, new QueryClient()), "/privacy");
+    const notice = await screen.findByRole("region", {
+      name: "Privacy and data use",
+    });
+    expect(notice).toHaveAttribute("id", "privacy");
     expect(
-      await screen.findByRole("heading", { name: "A small, careful start." }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/Not registering never counts as an absence/),
-    ).toBeInTheDocument();
+      screen.getAllByText(/Student sign-in (is|remains) optional/i).length,
+    ).toBeGreaterThan(0);
+    expect(screen.queryByRole("button", { name: "Sign in with Google" }))
+      .not.toBeInTheDocument();
   });
   it("provides a safe unknown-route state", async () => {
     show(new AuthController(null, new QueryClient()), "/not-a-route");
@@ -85,11 +143,11 @@ describe("local UI", () => {
   });
   it("navigation works with keyboard activation", async () => {
     show(new AuthController(null, new QueryClient()));
-    const link = await screen.findByRole("link", { name: "Pilot information" });
+    const link = (await screen.findAllByRole("link", { name: "Privacy" }))[0]!;
     link.focus();
     await userEvent.keyboard("{Enter}");
     expect(
-      await screen.findByRole("heading", { name: "A small, careful start." }),
+      await screen.findByRole("heading", { name: "Privacy and data use" }),
     ).toBeInTheDocument();
   });
   it("renders safe auth failure text and a session-clearing action", async () => {
@@ -115,7 +173,7 @@ describe("local UI", () => {
       screen.getByText("Your session expired. Sign out and try again."),
     ).toBeInTheDocument();
     await userEvent.click(
-      screen.getByRole("button", { name: "Continue with Google" }),
+      screen.getByRole("button", { name: "Sign in with Google" }),
     );
     expect(
       await screen.findByText("Google sign-in could not start."),
@@ -145,13 +203,183 @@ describe("local UI", () => {
     await controller.refresh();
     show(controller, "/access");
     expect(
-      await screen.findByRole("heading", { name: "No class access yet" }),
-    ).toBeInTheDocument();
-    expect(
-      screen.getByText(/No class-management permission has been granted/),
+      await screen.findByText(/Class access is unavailable/),
     ).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: /Create class/ }),
     ).not.toBeInTheDocument();
+  });
+
+  it.each([true, false])("offers the tour on first ordinary sign-in with manager access %s", async canCreate => {
+    clearInviteIntent();
+    resetPreviewTour("synthetic-user");
+    const controller = new AuthController(signedInGateway(), new QueryClient());
+    await controller.refresh();
+    const command = vi.fn();
+    show(controller, "/auth/callback", { load: async () => emptyWorkspace(canCreate), command });
+    expect(await screen.findByRole("heading", { name: /Was I marked present/ })).toBeVisible();
+    await userEvent.click(screen.getByRole("button", { name: /skip/i }));
+    expect(await screen.findByRole("heading", { name: "Classes" })).toBeVisible();
+    expect(shouldAnnounceTour("synthetic-user")).toBe(false);
+    expect(command).not.toHaveBeenCalled();
+  });
+
+  it("lets a verified user submit a private beadle beta application on /apply", async () => {
+    const user = userEvent.setup();
+    const controller = new AuthController(
+      signedInGateway("applicant.synthetic@adnu.edu.ph"),
+      new QueryClient(),
+    );
+    await controller.refresh();
+    let submitted = false;
+    const classesGateway: ClassesGateway = {
+      load: vi.fn(async () => ({
+        ...emptyWorkspace(false),
+        managerAccessOpen: false,
+        application: submitted
+          ? {
+              id: "app-1",
+              user_id: "synthetic-user",
+              applicant_email: "applicant.synthetic@adnu.edu.ph",
+              applicant_name: "Cruz, Amihan",
+              referral_source: "Classmate",
+              status: "pending" as const,
+              notice_version: "2026-11-27",
+              submitted_at: "2026-11-28T03:00:00Z",
+              reviewed_at: null,
+            }
+          : null,
+      })),
+      command: vi.fn(async (action) => {
+        if (action === "submit_beadle_application") submitted = true;
+        return { id: "app-1", state: "pending" };
+      }),
+    };
+    show(controller, "/apply", classesGateway);
+    expect(
+      await screen.findByDisplayValue("applicant.synthetic@adnu.edu.ph"),
+    ).toBeInTheDocument();
+    await user.type(screen.getByLabelText(/Full name/i), "Cruz, Amihan");
+    await user.type(
+      screen.getByLabelText(/How did you hear about Beadles\+\+/i),
+      "Classmate",
+    );
+    await user.click(screen.getByRole("checkbox"));
+    await user.click(
+      screen.getByRole("button", { name: /Submit access request/i }),
+    );
+    expect(classesGateway.command).toHaveBeenCalledWith(
+      "submit_beadle_application",
+      expect.objectContaining({
+        applicant_name: "Cruz, Amihan",
+        referral_source: "Classmate",
+      }),
+      expect.any(String),
+    );
+    expect(
+      await screen.findByRole("heading", { name: /Pending review/i }),
+    ).toBeInTheDocument();
+  });
+
+  it("preserves an application callback destination", async () => {
+    clearInviteIntent();
+    clearOnboardingSeen();
+    setApplyIntent();
+    const controller = new AuthController(signedInGateway(), new QueryClient());
+    await controller.refresh();
+    show(controller, "/auth/callback", { load: async () => emptyWorkspace(false), command: vi.fn() });
+    expect(await screen.findByRole("heading", { name: "Request beadle access" })).toBeVisible();
+  });
+
+  it("returns a skipped Profile replay to the guide without rearming the announcement", async () => {
+    markOnboardingSeen("synthetic-user");
+    acknowledgeTour("synthetic-user");
+    const controller = new AuthController(signedInGateway(), new QueryClient());
+    await controller.refresh();
+    show(controller, "/guide");
+    await userEvent.click(await screen.findByRole("button", { name: /Replay the tour/ }));
+    await userEvent.click(await screen.findByRole("button", { name: "Skip" }));
+    expect(await screen.findByRole("heading", { name: "Feature guide" })).toBeVisible();
+    expect(shouldAnnounceTour("synthetic-user")).toBe(false);
+  });
+
+  it("preserves an invitation on first sign-in", async () => {
+    clearOnboardingSeen();
+    const token = "cd".repeat(32);
+    captureInviteIntent(new URL(`http://localhost/#join=${token}`), vi.fn());
+    const controller = new AuthController(signedInGateway(), new QueryClient());
+    await controller.refresh();
+    show(controller, "/auth/callback", { load: async () => emptyWorkspace(false), command: vi.fn() });
+    expect(await screen.findByRole("heading", { name: "Join via invitation link" })).toBeVisible();
+    expect(readInviteIntent()).toBe(token);
+    clearInviteIntent();
+  });
+
+  it("dismisses the current announcement per account across restored workspace visits", async () => {
+    resetPreviewTour("synthetic-user");
+    markOnboardingSeen("synthetic-user");
+    markOnboardingSeen("other-user");
+    localStorage.setItem("beadle.tour-announcement.v0", JSON.stringify(["synthetic-user"]));
+    const controller = new AuthController(signedInGateway(), new QueryClient());
+    await controller.refresh();
+    const restored = show(controller, "/classes");
+    await userEvent.click(await screen.findByRole("button", { name: "Dismiss" }));
+    restored.unmount();
+    show(controller, "/classes");
+    await screen.findByText(/Class access is unavailable/);
+    expect(screen.queryByRole("button", { name: "Dismiss" })).toBeNull();
+    expect(shouldAnnounceTour("other-user")).toBe(true);
+  });
+
+  it("skips the role chooser after first sign-in and exposes guide from Account", async () => {
+    clearInviteIntent();
+    clearOnboardingSeen();
+    const controller = new AuthController(signedInGateway(), new QueryClient());
+    await controller.refresh();
+    markOnboardingSeen("synthetic-user");
+
+    // Returning visit to / skips the chooser and goes directly to /classes.
+    const returning = show(controller, "/");
+    expect(
+      await screen.findByText(/Class access is unavailable/),
+    ).toBeInTheDocument();
+    expect(
+      screen.queryByRole("heading", { name: /Was I marked present/ }),
+    ).not.toBeInTheDocument();
+    returning.unmount();
+
+    // Account page exposes the feature guide link.
+    show(controller, "/access/account");
+    const guideLink = await screen.findByRole("link", {
+      name: /Feature guide/i,
+    });
+    expect(guideLink).toHaveAttribute("href", "/guide");
+    clearOnboardingSeen();
+  });
+
+  it("exposes John's portfolio, GitHub, and contact options on About Beadles++", async () => {
+    show(new AuthController(null, new QueryClient()), "/about");
+    expect(
+      await screen.findByRole("heading", { name: "About Beadles++" }),
+    ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: /Web portfolio/i })).toHaveAttribute(
+      "href",
+      "https://johnfrancisespiritu.vercel.app/",
+    );
+    expect(screen.getByRole("link", { name: /GitHub/i })).toHaveAttribute(
+      "href",
+      "https://github.com/Jeyep18",
+    );
+  });
+
+  it("renders the 1-5 star rating selector on Send feedback", async () => {
+    const controller = new AuthController(signedInGateway(), new QueryClient());
+    await controller.refresh();
+    show(controller, "/feedback");
+    const fiveStar = await screen.findByRole("radio", { name: /5 stars/i });
+    expect(fiveStar).toHaveAttribute("aria-checked", "false");
+    await userEvent.click(fiveStar);
+    expect(fiveStar).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByText(/5 \/ 5 · Excellent/)).toBeInTheDocument();
   });
 });

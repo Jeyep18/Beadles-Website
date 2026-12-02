@@ -11,10 +11,9 @@ import {
   readFileSync,
   readdirSync,
   writeFileSync,
-  mkdirSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 import { performance } from "node:perf_hooks";
 
 const container = "supabase_db_Beadle_WebApp";
@@ -202,14 +201,21 @@ try {
     source,
     "create schema supabase_migrations; create table supabase_migrations.schema_migrations(version text primary key,name text);",
   );
-  for (const file of migrations) {
+  const firstM4 = migrations.indexOf("20261115051251_m4_attendance_hardening.sql");
+  const lastM4 = migrations.indexOf("20261115052214_m4_log_budget_bytes.sql");
+  assert.ok(firstM4 > 0 && lastM4 === firstM4 + 1);
+  assert.equal(migrations[firstM4 - 1], "20261115035030_m3_attendance.sql");
+  const m3Migrations = migrations.slice(0, firstM4);
+  const upgradeMigrations = migrations.slice(firstM4, lastM4 + 1);
+  function applyMigration(file) {
     sql(source, readFileSync(join("backend/supabase/migrations", file), "utf8"));
     sql(
       source,
       `insert into supabase_migrations.schema_migrations values('${file.slice(0, 14)}','${file.slice(15, -4)}')`,
     );
   }
-  report.cleanReplayMigrations = migrations;
+  for (const file of m3Migrations) applyMigration(file);
+  report.m3ReplayMigrations = m3Migrations;
   for (const [id, number] of [
     [owner, 1],
     [student, 2],
@@ -310,8 +316,11 @@ try {
     revision: 1,
     reason: "Synthetic cancellation",
   });
-  const before = snapshot(source),
-    beforeSecurity = security(source);
+  const before = snapshot(source);
+  for (const file of upgradeMigrations) applyMigration(file);
+  assert.deepEqual(snapshot(source), before, "M4 must preserve the populated M3 database");
+  report.upgradeMigrations = upgradeMigrations;
+  const beforeSecurity = security(source);
   report.rowCounts = Object.fromEntries(
     tables.map((table) => [table, before[table].length]),
   );
@@ -388,6 +397,7 @@ try {
   );
   report.restoredAt = new Date().toISOString();
   report.verified = [
+    "existing synthetic M3 records unchanged after both M4 migrations",
     "exact app/Auth link data snapshot",
     "drafts/publications/corrections/cancellations",
     "audit and operation receipts",
@@ -409,9 +419,8 @@ try {
   }
 }
 report.disposableDatabasesRemoved = true;
-mkdirSync("docs/planning/evidence", { recursive: true });
 writeFileSync(
-  resolve("docs/planning/evidence/m4-local-recovery.json"),
+  join(directory, "m4-upgrade-recovery.json"),
   JSON.stringify(report, null, 2) + "\n",
 );
 console.log(JSON.stringify(report, null, 2));

@@ -1,39 +1,95 @@
 {
-  "checkedAt": "2026-11-15T09:15:01.801Z",
+  "checkedAt": "2026-12-02T13:15:20.592Z",
   "result": "PASS",
+  "totalDecodedJsBytes": 1418093,
+  "jsAssetCount": 1,
   "assets": [
     {
       "path": "dist\\404.html",
-      "bytes": 360
+      "bytes": 3029
     },
     {
-      "path": "dist\\assets\\index-CudrIUre.css",
-      "bytes": 14420
+      "path": "dist\\apple-touch-icon.png",
+      "bytes": 4668
     },
     {
-      "path": "dist\\assets\\index-DeP03WEH.js",
-      "bytes": 635907
+      "path": "dist\\assets\\geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
+      "bytes": 7420
+    },
+    {
+      "path": "dist\\assets\\geist-cyrillic-wght-normal-BEAKL7Jp.woff2",
+      "bytes": 15084
+    },
+    {
+      "path": "dist\\assets\\geist-latin-ext-wght-normal-DC-KSUi6.woff2",
+      "bytes": 16512
+    },
+    {
+      "path": "dist\\assets\\geist-latin-wght-normal-BgDaEnEv.woff2",
+      "bytes": 29400
+    },
+    {
+      "path": "dist\\assets\\geist-vietnamese-wght-normal-6IgcOCM7.woff2",
+      "bytes": 8004
+    },
+    {
+      "path": "dist\\assets\\index-61y0nuJV.css",
+      "bytes": 134030
+    },
+    {
+      "path": "dist\\assets\\index-DIvXbnUE.js",
+      "bytes": 1418093
+    },
+    {
+      "path": "dist\\favicon-32.png",
+      "bytes": 1362
+    },
+    {
+      "path": "dist\\favicon.ico",
+      "bytes": 3186
     },
     {
       "path": "dist\\index.html",
-      "bytes": 511
+      "bytes": 2750
+    },
+    {
+      "path": "dist\\mascot\\kiko-empty.png",
+      "bytes": 14002
+    },
+    {
+      "path": "dist\\mascot\\kiko-error.png",
+      "bytes": 14740
+    },
+    {
+      "path": "dist\\mascot\\kiko-hero.png",
+      "bytes": 19381
+    },
+    {
+      "path": "dist\\mascot\\kiko-mark.png",
+      "bytes": 3437
+    },
+    {
+      "path": "dist\\og-preview.png",
+      "bytes": 93234
     },
     {
       "path": "dist\\_headers",
-      "bytes": 477
+      "bytes": 593
     },
     {
       "path": "dist\\_redirects",
-      "bytes": 99
+      "bytes": 241
     }
   ],
   "checks": [
     "no default source maps",
     "no fixture records",
+    "no dev-preview harness or fictional preview markers",
     "no secret-key/JWT-shaped build values",
     "no app console logging",
     "no persistent attendance storage",
-    "exact dependency pins match lockfile"
+    "exact dependency pins match lockfile",
+    "decoded JS bundle size recorded"
   ],
   "limits": "Pattern scan only; not proof against every secret encoding or provider/browser cache behavior."
 }

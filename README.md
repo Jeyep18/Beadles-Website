@@ -43,7 +43,7 @@ Build output is `frontend/dist/`. Root scripts dispatch to the appropriate works
 
 ## Current evidence and collaboration
 
-M3 is hosted with user-confirmed Android Chrome attendance, student view and two-tab tests. Physical iPhone attendance acceptance remains pending. M4 local fixes/verification are included here but not deployed; [M4 assessment](docs/planning/m4-pilot-readiness-assessment.md) records remaining hosted/device/backup/governance gates. No live pilot or M5 has started.
+The latest recorded staging release includes the M4 database changes and prototype frontend. The subsequent manager redesign is local. See the [Beadle pilot release plan](PROJECT_PLAN.md) for the final candidate, hosted checks, deferred device testing, and steps before recording real attendance. The [M4 assessment](docs/planning/m4-pilot-readiness-assessment.md) retains the original verification evidence.
 
 Read [development plan revision 3](docs/planning/mvp-development-plan.md), [collaboration/Git/PR workflow](docs/planning/collaboration-plan.md), [integration contract](docs/planning/frontend-integration-contract.md) and [full frontend handoff](docs/planning/frontend-developer-handoff.md). The first baseline commit/push is explicitly authorized. Future branch pushes/PR writes need their own named or standing authorization; no routine direct main pushes, force pushes, auto-merges or deployments.
 

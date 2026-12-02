@@ -12,11 +12,8 @@ test("unconfigured login is honest and causes no external requests", async ({
     page.getByRole("heading", { name: "Sign-in unavailable" }),
   ).toBeVisible();
   await expect(
-    page.getByRole("button", { name: "Continue with Google" }),
+    page.getByRole("button", { name: "Sign in with Google" }),
   ).toBeDisabled();
-  await expect(
-    page.getByText("Device online.", { exact: false }),
-  ).toBeVisible();
   expect(external).toEqual([]);
   expect(
     await page.evaluate(
@@ -28,11 +25,17 @@ test("nested route refresh and public navigation", async ({ page }) => {
   await page.goto("/access");
   await page.reload();
   await expect(
-    page.getByRole("heading", { name: /A clearer record/ }),
+    page.getByRole("heading", { name: "Sign in to Beadles++" }),
   ).toBeVisible();
-  await page.getByRole("link", { name: "Pilot information" }).click();
+  await expect(page).toHaveTitle(/Beadles\+\+/);
+  await page.getByRole("link", { name: "Apply", exact: true }).click();
+  await expect(page).toHaveURL(/\/apply$/);
+  await expect(page).toHaveTitle(/Request beadle access \| Beadles\+\+/);
+  await page.getByRole("link", { name: "Privacy", exact: true }).click();
+  await expect(page).toHaveURL(/\/privacy$/);
+  await expect(page).toHaveTitle(/Privacy notice \| Beadles\+\+/);
   await expect(
-    page.getByRole("heading", { name: "A small, careful start." }),
+    page.getByRole("heading", { name: "Privacy and data use" }),
   ).toBeVisible();
   await page.goto("/missing");
   await expect(
@@ -56,10 +59,10 @@ test("connection feedback explains offline limitation", async ({
   await page.goto("/");
   await context.setOffline(true);
   await expect(
-    page.getByText("You are offline.", { exact: false }),
+    page.getByText("Offline. Sign-in and verification need a connection."),
   ).toBeVisible();
   await context.setOffline(false);
   await expect(
-    page.getByText("Device online.", { exact: false }),
-  ).toBeVisible();
+    page.getByText("Offline. Sign-in and verification need a connection."),
+  ).toHaveCount(0);
 });
