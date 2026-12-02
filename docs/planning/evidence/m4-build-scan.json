@@ -1,7 +1,7 @@
 {
-  "checkedAt": "2026-12-02T13:15:20.592Z",
+  "checkedAt": "2026-12-02T14:00:15.742Z",
   "result": "PASS",
-  "totalDecodedJsBytes": 1418093,
+  "totalDecodedJsBytes": 1413403,
   "jsAssetCount": 1,
   "assets": [
     {
@@ -33,12 +33,12 @@
       "bytes": 8004
     },
     {
-      "path": "dist\\assets\\index-61y0nuJV.css",
-      "bytes": 134030
+      "path": "dist\\assets\\index-BIQ-k2Oh.js",
+      "bytes": 1413403
     },
     {
-      "path": "dist\\assets\\index-DIvXbnUE.js",
-      "bytes": 1418093
+      "path": "dist\\assets\\index-qIuyEzFW.css",
+      "bytes": 133892
     },
     {
       "path": "dist\\favicon-32.png",

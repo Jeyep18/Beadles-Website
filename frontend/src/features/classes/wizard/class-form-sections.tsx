@@ -553,9 +553,6 @@ export function ClassDetailsFields({
 export function SchedulePatternsEditor({
   units,
   onUnitsChange,
-  courseHoursText,
-  onCourseHoursTextChange,
-  courseHoursError,
   patterns,
   onPatternsChange,
   showMissingDays,
@@ -565,9 +562,6 @@ export function SchedulePatternsEditor({
 }: {
   units: number;
   onUnitsChange: (units: number) => void;
-  courseHoursText?: string | undefined;
-  onCourseHoursTextChange?: ((value: string) => void) | undefined;
-  courseHoursError?: string | null | undefined;
   patterns: readonly EditablePattern[];
   onPatternsChange: (patterns: EditablePattern[]) => void;
   showMissingDays: boolean;
@@ -578,9 +572,6 @@ export function SchedulePatternsEditor({
   const idPrefix = useId();
   const unitsId = `${idPrefix}-units`;
   const unitsErrorId = `${idPrefix}-units-err`;
-  const courseHoursId = `${idPrefix}-course-hours`;
-  const courseHoursHelpId = `${idPrefix}-course-hours-help`;
-  const courseHoursErrorId = `${idPrefix}-course-hours-err`;
   const [unitsText, setUnitsText] = useState(() =>
     Number.isFinite(units) && units > 0 ? String(units) : "",
   );
@@ -672,42 +663,6 @@ export function SchedulePatternsEditor({
           {summary.hours} h/week
         </p>
       </div>
-
-      {onCourseHoursTextChange && (
-        <div className="grid gap-1.5 rounded-[var(--radius-inner)] border border-border bg-secondary/35 p-4">
-          <Label htmlFor={courseHoursId}>
-            Total course hours (instructor-confirmed)
-          </Label>
-          <Input
-            id={courseHoursId}
-            type="text"
-            inputMode="decimal"
-            placeholder="e.g. 54"
-            value={courseHoursText ?? ""}
-            disabled={disabled}
-            onChange={(event) => onCourseHoursTextChange(event.target.value)}
-            aria-invalid={Boolean(courseHoursError)}
-            aria-describedby={
-              courseHoursError
-                ? `${courseHoursHelpId} ${courseHoursErrorId}`
-                : courseHoursHelpId
-            }
-            className="text-base tabular-nums sm:max-w-52 [@media(pointer:fine)]:text-sm"
-          />
-          <p
-            id={courseHoursHelpId}
-            className="text-xs leading-relaxed text-muted-foreground"
-          >
-            Used for the 20% AF attendance indicator. Leave blank if not yet
-            confirmed by the professor; the indicator will show as unavailable
-            until set.
-          </p>
-          <FieldError
-            id={courseHoursErrorId}
-            message={courseHoursError ?? undefined}
-          />
-        </div>
-      )}
 
       <div className="grid gap-3">
         {patterns.map((pattern, index) => {
