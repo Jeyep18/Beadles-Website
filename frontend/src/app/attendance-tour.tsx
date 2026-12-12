@@ -27,17 +27,14 @@ const slideVariants = {
   initial: (direction: number) => ({
     opacity: 0,
     x: direction * 22,
-    filter: "blur(3px)",
   }),
   active: {
     opacity: 1,
     x: 0,
-    filter: "blur(0px)",
   },
   exit: (direction: number) => ({
     opacity: 0,
     x: direction * -22,
-    filter: "blur(3px)",
   }),
 };
 
@@ -47,7 +44,7 @@ const fadeVariants = {
   exit: { opacity: 0 },
 };
 
-/** React Bits-inspired BlurText staggered word reveal */
+/** Staggered word reveal. Screen readers get the sentence once, not word by word. */
 function BlurHeadline({
   text,
   sceneKey,
@@ -62,13 +59,15 @@ function BlurHeadline({
     return <span>{text}</span>;
   }
   return (
-    <span className="mg-blur-words">
+    <>
+    <span className="sr-only">{text}</span>
+    <span className="mg-blur-words" aria-hidden="true">
       {words.map((word, index) => (
         <motion.span
           key={`${sceneKey}-${index}`}
           className="mg-blur-word"
-          initial={{ opacity: 0, y: 8, filter: "blur(5px)" }}
-          animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+          initial={{ opacity: 0, y: 8 }}
+          animate={{ opacity: 1, y: 0 }}
           transition={{
             duration: 0.34,
             delay: index * 0.04,
@@ -80,6 +79,7 @@ function BlurHeadline({
         </motion.span>
       ))}
     </span>
+    </>
   );
 }
 

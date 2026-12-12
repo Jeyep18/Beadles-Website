@@ -7,6 +7,8 @@ import {
 } from "@/features/classes/gateway";
 import {
   createAttendanceGateway,
+  WRITE_BUDGET_MESSAGE,
+  ERASED_RECEIPT_MESSAGE,
   AttendanceError,
 } from "@/features/attendance/gateway";
 function setup() {
@@ -262,6 +264,7 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
         "Class limit reached.",
         "Class limit reached. Archive a finished class before creating another.",
       ],
+      [WRITE_BUDGET_MESSAGE, WRITE_BUDGET_MESSAGE],
     ] as const) {
       rpc.mockResolvedValueOnce({ data: null, error: { message: serverMsg } });
       await expect(
@@ -274,6 +277,14 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
     }
   });
 
+
+  it("asks for a refresh when a class command's receipt was scrubbed by a privacy erasure", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: { erased: true }, error: null });
+    const gateway = createClassesGateway({ rpc } as unknown as SupabaseClient);
+    await expect(gateway.command("add_roster", {}, "op-erased")).rejects.toThrow(
+      "This change was replaced by a privacy erasure. Refresh to load the current class.",
+    );
+  });
   it("classifies attendance errors and strips pilot wording cleanly", async () => {
     const rpc = vi.fn();
     const gateway = createAttendanceGateway({
@@ -290,11 +301,22 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
     });
     await expect(
       gateway.command("save_draft", {}, "op-1"),
-    ).rejects.toMatchObject({
-      kind: "rejected",
-      message:
-        "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+    ).rejects.toMatchObject({ kind: "rejected", message: WRITE_BUDGET_MESSAGE });
+
+    // A receipt scrubbed by a privacy erasure asks for a refresh, not another retry.
+    rpc.mockResolvedValueOnce({ data: { erased: true }, error: null });
+    await expect(
+      gateway.command("save_draft", {}, "op-erased"),
+    ).rejects.toMatchObject({ kind: "conflict", message: ERASED_RECEIPT_MESSAGE });
+
+    // The current server message is a rejection too, never an uncertain retry.
+    rpc.mockResolvedValueOnce({
+      data: null,
+      error: { code: "P0001", message: WRITE_BUDGET_MESSAGE },
     });
+    await expect(
+      gateway.command("save_draft", {}, "op-1b"),
+    ).rejects.toMatchObject({ kind: "rejected", message: WRITE_BUDGET_MESSAGE });
 
     rpc.mockResolvedValueOnce({
       data: null,

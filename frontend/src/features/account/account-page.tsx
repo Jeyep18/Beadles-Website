@@ -360,11 +360,12 @@ function ApprovedContactsCard({
                     <div className="flex items-center gap-2.5 pl-0.5">
                       <Switch
                         id={switchId}
+                        aria-label={`Show to students: ${contactKindLabels[row.kind]} contact ${index + 1}`}
                         checked={row.visible}
                         onCheckedChange={(checked) =>
                           handleChangeRow(row.localId, { visible: checked })
                         }
-                        className="relative min-h-0 before:absolute before:-inset-3"
+                        className="relative min-h-0 before:absolute before:-inset-3.5"
                       />
                       <Label
                         htmlFor={switchId}

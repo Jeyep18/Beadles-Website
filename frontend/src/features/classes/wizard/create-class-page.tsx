@@ -1,6 +1,6 @@
 import { useContext, useEffect, useId, useRef, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { AlertCircle, ArrowLeft, ChevronDown, ShieldAlert } from "lucide-react";
+import { AlertCircle, ArrowLeft, ChevronDown, ShieldAlert, ExternalLink } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import {
   AlertDialog,
@@ -233,7 +233,9 @@ function CreateClassBody({
       <section className="mx-auto grid w-full max-w-xl min-w-0 gap-4">
         <Card>
           <CardHeader>
-            <CardTitle className="text-xl">Beadle access required</CardTitle>
+            <CardTitle className="text-xl">
+            <h1>Beadle access required</h1>
+          </CardTitle>
             <CardDescription>
               Only approved beadle accounts can create and manage classes.
             </CardDescription>
@@ -456,7 +458,7 @@ function CreateClassBody({
             <CardDescription>
               {step === 1 && "Enter the official subject details and term."}
               {step === 2 &&
-                "Add your weekly meeting days and times in Asia/Manila."}
+                "Add your weekly meeting days and times (Manila time)."}
               {step === 3 &&
                 "Enter each student's surname and given name from the official class list."}
               {step === 4 &&
@@ -594,7 +596,7 @@ function CreateClassBody({
                           Semester: {formatMonthYear(details.term_start_month)}{" "}
                           to {formatMonthYear(details.term_end_month)}
                           {deletionDate
-                            ? ` · Scheduled deletion: ${formatCalendarDate(deletionDate)} (Asia/Manila)`
+                            ? ` · Scheduled deletion: ${formatCalendarDate(deletionDate)} (Manila time)`
                             : ""}
                         </p>
                       )}
@@ -728,6 +730,8 @@ function CreateClassBody({
                       className="font-medium text-brand-text underline"
                     >
                       privacy notice
+                      <span className="sr-only"> (opens in a new tab)</span>
+                      <ExternalLink aria-hidden="true" className="ml-0.5 inline size-3 align-[-1px]" />
                     </Link>{" "}
                     with classmates before recording attendance.
                   </p>

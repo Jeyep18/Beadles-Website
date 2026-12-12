@@ -52,7 +52,7 @@ export function AttendanceTotals({ counts }: { counts: Record<Mark, number> }) {
           data-mark={mark}
           className="grid min-w-0 content-start gap-1 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-2.5 py-2 text-[var(--mark-ink)] sm:px-3 sm:py-2.5"
         >
-          <dt className="truncate text-[11px] font-semibold sm:text-xs">
+          <dt className="truncate text-xs font-semibold">
             {markLabels[mark]}
           </dt>
           <dd className="text-xl leading-tight font-bold tabular-nums sm:text-2xl">

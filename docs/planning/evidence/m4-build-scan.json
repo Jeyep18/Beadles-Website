@@ -1,16 +1,104 @@
 {
-  "checkedAt": "2026-12-02T14:00:15.742Z",
+  "checkedAt": "2026-12-12T08:50:49.885Z",
   "result": "PASS",
-  "totalDecodedJsBytes": 1413403,
-  "jsAssetCount": 1,
+  "totalDecodedJsBytes": 1478001,
+  "jsAssetCount": 39,
   "assets": [
     {
       "path": "dist\\404.html",
-      "bytes": 3029
+      "bytes": 3238
     },
     {
       "path": "dist\\apple-touch-icon.png",
       "bytes": 4668
+    },
+    {
+      "path": "dist\\assets\\account-page-C-EQJHjz.js",
+      "bytes": 17274
+    },
+    {
+      "path": "dist\\assets\\alert-dialog-D--4XYIg.js",
+      "bytes": 3504
+    },
+    {
+      "path": "dist\\assets\\apply-page-FJZ0Y9i1.js",
+      "bytes": 23054
+    },
+    {
+      "path": "dist\\assets\\attendance-tour-22kl60Px.js",
+      "bytes": 176715
+    },
+    {
+      "path": "dist\\assets\\attendance-tour-DeRbE-Dj.css",
+      "bytes": 17717
+    },
+    {
+      "path": "dist\\assets\\button-ImB_KufC.js",
+      "bytes": 45113
+    },
+    {
+      "path": "dist\\assets\\calendar-BIki1-0x.js",
+      "bytes": 285
+    },
+    {
+      "path": "dist\\assets\\checkbox-DZugrwRf.js",
+      "bytes": 4762
+    },
+    {
+      "path": "dist\\assets\\chevron-right-BldfWKGp.js",
+      "bytes": 160
+    },
+    {
+      "path": "dist\\assets\\circle-exclamation-point-BcBBJr6G.js",
+      "bytes": 332
+    },
+    {
+      "path": "dist\\assets\\class-form-sections-BJjnO2_b.js",
+      "bytes": 25311
+    },
+    {
+      "path": "dist\\assets\\class-page-Qzv3G2-h.js",
+      "bytes": 141611
+    },
+    {
+      "path": "dist\\assets\\classes-home-TCftLXmH.js",
+      "bytes": 18787
+    },
+    {
+      "path": "dist\\assets\\clock-BTdSIKuF.js",
+      "bytes": 199
+    },
+    {
+      "path": "dist\\assets\\collapsible-D8WiqRV2.js",
+      "bytes": 2617
+    },
+    {
+      "path": "dist\\assets\\create-class-page-Bk0HdkBq.js",
+      "bytes": 18547
+    },
+    {
+      "path": "dist\\assets\\demo-runtime-Cij25ws6.js",
+      "bytes": 15586
+    },
+    {
+      "path": "dist\\assets\\dialog-v8J2bCoz.js",
+      "bytes": 1975
+    },
+    {
+      "path": "dist\\assets\\dist-B2ARxsnv.js",
+      "bytes": 485
+    },
+    {
+      "path": "dist\\assets\\dist-_faEjGsf.js",
+      "bytes": 5141
+    },
+    {
+      "path": "dist\\assets\\edit-class-page-CYpnwLlp.js",
+      "bytes": 11064
+    },
+    {
+      "path": "dist\\assets\\feedback-page-flZvnLdk.js",
+      "bytes": 11372
     },
     {
       "path": "dist\\assets\\geist-cyrillic-ext-wght-normal-DjL33-gN.woff2",
@@ -33,12 +121,80 @@
       "bytes": 8004
     },
     {
-      "path": "dist\\assets\\index-BIQ-k2Oh.js",
-      "bytes": 1413403
+      "path": "dist\\assets\\home-helpers-C2fgwZc_.js",
+      "bytes": 563
     },
     {
-      "path": "dist\\assets\\index-qIuyEzFW.css",
-      "bytes": 133892
+      "path": "dist\\assets\\index-DcSc3rT_.css",
+      "bytes": 118451
+    },
+    {
+      "path": "dist\\assets\\index-p6kDJ8uV.js",
+      "bytes": 818419
+    },
+    {
+      "path": "dist\\assets\\join-form-Bqt_7cY_.js",
+      "bytes": 7218
+    },
+    {
+      "path": "dist\\assets\\join-page-D6U6L13K.js",
+      "bytes": 1990
+    },
+    {
+      "path": "dist\\assets\\label-CDpJo7pV.js",
+      "bytes": 1211
+    },
+    {
+      "path": "dist\\assets\\meeting-page-P7D-CY42.js",
+      "bytes": 48413
+    },
+    {
+      "path": "dist\\assets\\page-title-bA8LEXuK.js",
+      "bytes": 229
+    },
+    {
+      "path": "dist\\assets\\rating-input-DcH8rJEy.js",
+      "bytes": 2583
+    },
+    {
+      "path": "dist\\assets\\report-dialog-3gbRG3Tf.js",
+      "bytes": 35409
+    },
+    {
+      "path": "dist\\assets\\review-page-Bavayjez.js",
+      "bytes": 7851
+    },
+    {
+      "path": "dist\\assets\\search-ALvX2dVe.js",
+      "bytes": 204
+    },
+    {
+      "path": "dist\\assets\\select-C-iZ5IF5.js",
+      "bytes": 23247
+    },
+    {
+      "path": "dist\\assets\\shield-exclamation-point-B1y7AdLH.js",
+      "bytes": 420
+    },
+    {
+      "path": "dist\\assets\\star-BDbLhDx_.js",
+      "bytes": 502
+    },
+    {
+      "path": "dist\\assets\\textarea-C7T_kqB3.js",
+      "bytes": 560
+    },
+    {
+      "path": "dist\\assets\\trash-CRlPL6OP.js",
+      "bytes": 376
+    },
+    {
+      "path": "dist\\assets\\triangle-exclamation-point-BUsUqZrH.js",
+      "bytes": 351
+    },
+    {
+      "path": "dist\\assets\\workspace-tour-notice-CAV_U-3d.js",
+      "bytes": 4561
     },
     {
       "path": "dist\\favicon-32.png",
@@ -49,8 +205,12 @@
       "bytes": 3186
     },
     {
+      "path": "dist\\googledc82c14faaea6062.html",
+      "bytes": 53
+    },
+    {
       "path": "dist\\index.html",
-      "bytes": 2750
+      "bytes": 2745
     },
     {
       "path": "dist\\mascot\\kiko-empty.png",
@@ -73,12 +233,20 @@
       "bytes": 93234
     },
     {
+      "path": "dist\\robots.txt",
+      "bytes": 222
+    },
+    {
+      "path": "dist\\sitemap.xml",
+      "bytes": 343
+    },
+    {
       "path": "dist\\_headers",
-      "bytes": 593
+      "bytes": 798
     },
     {
       "path": "dist\\_redirects",
-      "bytes": 241
+      "bytes": 267
     }
   ],
   "checks": [

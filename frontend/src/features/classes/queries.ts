@@ -13,6 +13,9 @@ export function useClassesData(userId: string) {
     queryFn: () => (gateway as ClassesGateway).load(userId),
     enabled: Boolean(gateway) && !paused,
     retry: false,
+    // Commands invalidate this query, so a quick app switch need not refetch
+    // every class table again.
+    staleTime: 15_000,
     refetchInterval: (current) => {
       const snapshot = current.state.data;
       if (!snapshot) return false;

@@ -8,7 +8,6 @@ import {
   RefreshCw,
   Send,
   Shield,
-  Star,
 } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -28,6 +27,7 @@ import { PRIVACY_NOTICE_VERSION } from "@/features/classes/model";
 import { BackendClientContext } from "@/lib/backend-client-context";
 import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
+import { RatingInput } from "./rating-input";
 
 type FeedbackCategory = "bug" | "suggestion" | "general";
 
@@ -40,14 +40,6 @@ const CATEGORIES: ReadonlyArray<{
   { value: "suggestion", label: "Usability suggestion", hint: "A flow or layout improvement" },
   { value: "general", label: "General feedback", hint: "Overall experience or questions" },
 ];
-
-const RATING_LABELS: Readonly<Record<number, string>> = {
-  1: "Needs work",
-  2: "Fair",
-  3: "Good",
-  4: "Great",
-  5: "Excellent",
-};
 
 const safeServerMessages = new Map<string, string>([
   ["Choose a feedback category.", "Choose a feedback category."],
@@ -63,6 +55,10 @@ const safeServerMessages = new Map<string, string>([
   [
     "Invalid privacy notice version.",
     "Privacy notice version could not be confirmed. Refresh and try again.",
+  ],
+  [
+    "Please review the latest privacy notice before continuing.",
+    "The privacy notice changed. Refresh the page, then send your feedback again.",
   ],
   [
     "Daily feedback limit reached. Please try again tomorrow.",
@@ -103,7 +99,6 @@ export function FeedbackPage({
 
   const [category, setCategory] = useState<FeedbackCategory>("general");
   const [rating, setRating] = useState<number | null>(null);
-  const [hoverRating, setHoverRating] = useState<number | null>(null);
   const [contextNote, setContextNote] = useState("");
   const [message, setMessage] = useState("");
   const [messageTouched, setMessageTouched] = useState(false);
@@ -131,7 +126,6 @@ export function FeedbackPage({
   function resetForm() {
     setCategory("general");
     setRating(null);
-    setHoverRating(null);
     setContextNote("");
     setMessage("");
     setMessageTouched(false);
@@ -307,7 +301,7 @@ export function FeedbackPage({
                       <label
                         key={option.value}
                         className={cn(
-                          "flex min-h-11 cursor-pointer flex-col justify-center gap-0.5 rounded-[var(--radius-inner)] border px-3 py-2 text-left transition-colors select-none",
+                          "flex min-h-11 cursor-pointer flex-col justify-center gap-0.5 rounded-[var(--radius-inner)] border px-3 py-2 text-left transition-colors select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring",
                           selected
                             ? "border-primary bg-brand-tint/45 text-foreground"
                             : "border-border bg-card text-muted-foreground can-hover:hover:bg-secondary/60 can-hover:hover:text-foreground",
@@ -327,7 +321,7 @@ export function FeedbackPage({
                         <span className="text-sm font-semibold text-foreground">
                           {option.label}
                         </span>
-                        <span className="text-[11px] leading-snug text-muted-foreground">
+                        <span className="text-xs leading-snug text-muted-foreground">
                           {option.hint}
                         </span>
                       </label>
@@ -336,63 +330,14 @@ export function FeedbackPage({
                 </div>
               </fieldset>
 
-              <fieldset className="grid min-w-0 gap-2" disabled={busy}>
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <legend className="text-sm font-medium text-foreground">
-                    Overall rating{" "}
-                    <span className="font-normal text-muted-foreground">
-                      (optional)
-                    </span>
-                  </legend>
-                  <span className="text-xs font-medium text-muted-foreground tabular-nums">
-                    {(hoverRating ?? rating) !== null
-                      ? `${hoverRating ?? rating} / 5 · ${RATING_LABELS[(hoverRating ?? rating) as number]}`
-                      : "Optional, 1 (lowest) to 5 (highest)"}
-                  </span>
-                </div>
-                <div
-                  role="radiogroup"
-                  aria-label="Overall rating from 1 to 5 stars"
-                  onMouseLeave={() => setHoverRating(null)}
-                  className="grid w-full grid-cols-5 gap-2"
-                >
-                  {[1, 2, 3, 4, 5].map((value) => {
-                    const active = (hoverRating ?? rating ?? 0) >= value;
-                    const selected = rating === value;
-                    return (
-                      <button
-                        key={value}
-                        type="button"
-                        role="radio"
-                        aria-checked={selected}
-                        aria-label={`${value} ${value === 1 ? "star" : "stars"} - ${RATING_LABELS[value]}`}
-                        disabled={busy}
-                        onMouseEnter={() => setHoverRating(value)}
-                        onClick={() => {
-                          setRating((prev) => (prev === value ? null : value));
-                          if (submitError) setSubmitError("");
-                        }}
-                        className={cn(
-                          "inline-flex min-h-12 w-full cursor-pointer items-center justify-center rounded-[var(--radius-inner)] border transition-colors select-none motion-safe:active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
-                          selected
-                            ? "border-late/60 bg-late-surface/75 text-late"
-                            : active
-                              ? "border-late/35 bg-late-surface/40 text-late"
-                              : "border-border bg-card text-muted-foreground can-hover:hover:border-late/35 can-hover:hover:bg-late-surface/30 can-hover:hover:text-late",
-                        )}
-                      >
-                        <Star
-                          aria-hidden="true"
-                          className={cn(
-                            "size-5 transition-transform duration-150 sm:size-6",
-                            active && "fill-current",
-                          )}
-                        />
-                      </button>
-                    );
-                  })}
-                </div>
-              </fieldset>
+              <RatingInput
+                value={rating}
+                disabled={busy}
+                onChange={(next) => {
+                  setRating(next);
+                  if (submitError) setSubmitError("");
+                }}
+              />
 
               <div className="grid min-w-0 gap-1.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -491,8 +436,10 @@ export function FeedbackPage({
                   category, optional 1-to-5 star rating, optional device or
                   page note, message, notice version, and timestamp privately
                   and delivers them to John Francis Espiritu through Resend with
-                  open and click tracking off. Do not enter student names,
-                  attendance marks, excuse details, or class invite links.
+                  open and click tracking off. Feedback is deleted
+                  automatically 12 months after it is sent. Do not enter
+                  student names, attendance marks, excuse details, or class
+                  invite links.
                 </p>
                 <div>
                   <Link

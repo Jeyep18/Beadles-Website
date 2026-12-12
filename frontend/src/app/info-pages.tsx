@@ -1,6 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { sceneTitles } from "./tour-scenes";
-import { AttendanceTour } from "./attendance-tour";
+import { AttendanceTour } from "./lazy-pages";
 import { Link, useLocation } from "@tanstack/react-router";
 import {
   ArrowLeft,
@@ -26,6 +27,8 @@ import {
 } from "@/components/ui/card";
 import { APPLY_PATH } from "@/features/apply/apply-intent";
 import { useAuth } from "@/features/auth/context";
+import { ClassesContext } from "@/features/classes/context";
+import { useDemo } from "@/features/demo/demo-context";
 import {
   getPrivacyContact,
   PRE_ENTRY_CONSENT_MESSAGE,
@@ -142,7 +145,7 @@ function PreEntryConsentBox() {
         rows={5}
         value={PRE_ENTRY_CONSENT_MESSAGE}
         onFocus={(event) => event.currentTarget.select()}
-        className="w-full resize-none rounded-[var(--radius-sm)] border border-border-subtle bg-background/85 p-2.5 text-xs leading-relaxed text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+        className="w-full resize-none rounded-[var(--radius-sm)] border border-border-subtle bg-background/85 p-2.5 text-base leading-relaxed [@media(pointer:fine)]:text-xs text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
       />
       {manualFallback && (
         <p role="status" className="text-xs text-muted-foreground">
@@ -265,7 +268,10 @@ export function PrivacyPage() {
               attendance marks, and excuse details are never collected on the
               access request form. Automated alerts for new requests contain
               only a generic notice and a private review link, without
-              applicant names or emails in the email body.
+              applicant names or emails in the email body. Applicants may
+              receive status emails (request received, approved, paused or not
+              approved) addressed by first name to their @adnu.edu.ph email
+              through Resend, with open and click tracking off.
             </p>
           </section>
 
@@ -292,6 +298,39 @@ export function PrivacyPage() {
               Open and click tracking are disabled for Resend deliveries. Never
               enter student names, attendance marks, excuse details, or class
               invite links in the feedback form.
+            </p>
+          </section>
+
+          <section
+            aria-labelledby="privacy-demo-feedback"
+            className="grid gap-1.5 border-t border-border-subtle pt-4"
+          >
+            <h2
+              id="privacy-demo-feedback"
+              className="text-base font-semibold tracking-tight"
+            >
+              2a. Public demo feedback (/demo)
+            </h2>
+            <p className="text-muted-foreground">
+              The public demo needs no sign-in. Its classes and attendance
+              records are fictional and stay in your browser tab; your demo
+              edits are never sent to Beadles++ and reset when you refresh or
+              leave. Beadles++ saves only feedback you choose to send: an
+              optional 1-to-5 rating, an optional comment of up to 500
+              characters, the privacy notice version, and the time sent. It is
+              not linked to any account.
+            </p>
+            <p className="text-muted-foreground">
+              Each response counts toward the total shown on the Beadles++ home
+              page; ratings and comments stay private. Responses may be
+              emailed only to John Francis Espiritu through Resend, with open
+              and click tracking off (up to 25 emails a day; later responses
+              are stored but not emailed). To limit spam, a one-way hash of your network address
+              and the date is kept for about two days; the address itself is
+              not stored. The stored copy is deleted automatically after
+              12 months. An emailed copy stays in John's private mailbox until
+              he deletes it, and you can ask him to delete it through the
+              contact route in this notice. Leave out names, email addresses, and class details.
             </p>
           </section>
 
@@ -370,6 +409,15 @@ export function PrivacyPage() {
               copies from shared or temporary devices after delivery.
             </p>
             <p className="text-muted-foreground">
+              Beadle access requests are deleted 12 months after submission,
+              except while that account still has active beadle access. In-app
+              feedback is deleted 12 months after it is sent. On request
+              through the privacy contact below, your account details,
+              applications, feedback and class links are removed; the bare
+              sign-in record that past class history points to is deleted
+              when that class history is deleted under the schedule above.
+            </p>
+            <p className="text-muted-foreground">
               Existing beta practice classes remain explicitly on their
               synthetic path and are not silently converted into real classes.
             </p>
@@ -392,9 +440,17 @@ export function PrivacyPage() {
               they pass 3 absences, and the beadle&apos;s visible contact
               channels. Google provides OAuth sign-in, Supabase hosts
               authentication and the database, Cloudflare serves the web
-              application, and Resend delivers operator notifications and
-              in-app feedback emails with tracking disabled. Personal data is
+              application, and Resend delivers operator notifications,
+              applicant status emails, in-app feedback and demo feedback emails
+              with tracking disabled. Personal data is
               never sold or used for advertising.
+            </p>
+            <p className="text-muted-foreground">
+              Data is stored with Supabase in Singapore and processed by
+              Cloudflare and Resend outside the Philippines. Database row-level
+              security limits each account to its own classes and records.
+              Suspected personal data breaches are handled and reported as
+              required by NPC Circular 16-03.
             </p>
           </section>
 
@@ -414,7 +470,9 @@ export function PrivacyPage() {
               attendance entries, object to or withdraw consent for optional
               processing, request erasure or blocking where applicable, and
               file a complaint with the National Privacy Commission at
-              privacy.gov.ph.
+              privacy.gov.ph. Requests are answered within 15 days; John first
+              verifies the request, for example from your @adnu.edu.ph
+              address.
             </p>
             <div className="grid gap-1.5 rounded-[var(--radius-inner)] border border-primary/25 bg-brand-tint/30 p-3.5 sm:p-4">
               <div className="flex items-center gap-2 font-semibold text-foreground">
@@ -823,6 +881,17 @@ export function GuidePage() {
 export function AboutPage() {
   const { state } = useAuth();
   const isSignedIn = state.status === "pending-access";
+  const demo = useDemo();
+  const gateway = useContext(ClassesContext);
+  // Same query as the landing page and /apply, so the label matches the intake gate.
+  const intake = useQuery({
+    queryKey: ["beadle-application-intake"],
+    queryFn: () => gateway!.applicationsOpen(),
+    enabled: gateway !== null && !demo && !isSignedIn,
+    retry: false,
+  });
+  const applyLabel =
+    intake.isSuccess && !intake.data ? "Beadle applications open soon" : "Request beadle access";
 
   return (
     <section
@@ -880,6 +949,7 @@ export function AboutPage() {
                 >
                   <Globe aria-hidden="true" className="size-4 text-brand-text" />
                   <span>Web portfolio</span>
+                  <span className="sr-only"> (opens in a new tab)</span>
                   <ExternalLink aria-hidden="true" className="size-3.5 text-muted-foreground" />
                 </a>
               </Button>
@@ -891,6 +961,7 @@ export function AboutPage() {
                 >
                   <Code2 aria-hidden="true" className="size-4 text-brand-text" />
                   <span>GitHub (@Jeyep18)</span>
+                  <span className="sr-only"> (opens in a new tab)</span>
                   <ExternalLink aria-hidden="true" className="size-3.5 text-muted-foreground" />
                 </a>
               </Button>
@@ -929,19 +1000,34 @@ export function AboutPage() {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {isSignedIn && (
-                <Button asChild variant="secondary" size="sm">
-                  <Link to="/feedback">
-                    <MessageSquare aria-hidden="true" className="size-4 text-brand-text" />
-                    <span>Send feedback</span>
-                  </Link>
+              {demo ? (
+                <Button variant="secondary" size="sm" onClick={demo.openFeedback}>
+                  <MessageSquare aria-hidden="true" className="size-4 text-brand-text" />
+                  <span>Send demo feedback</span>
                 </Button>
+              ) : (
+                isSignedIn && (
+                  <Button asChild variant="secondary" size="sm">
+                    <Link to="/feedback">
+                      <MessageSquare aria-hidden="true" className="size-4 text-brand-text" />
+                      <span>Send feedback</span>
+                    </Link>
+                  </Button>
+                )
               )}
               <Button asChild size="sm">
-                <Link to={APPLY_PATH}>
-                  <span>Request beadle access</span>
-                  <ArrowRight aria-hidden="true" className="size-4" />
-                </Link>
+                {demo ? (
+                  // Leaves the demo router for the real application page.
+                  <a href={APPLY_PATH}>
+                    <span>Request beadle access</span>
+                    <ArrowRight aria-hidden="true" className="size-4" />
+                  </a>
+                ) : (
+                  <Link to={APPLY_PATH}>
+                    <span>{applyLabel}</span>
+                    <ArrowRight aria-hidden="true" className="size-4" />
+                  </Link>
+                )}
               </Button>
             </div>
           </div>

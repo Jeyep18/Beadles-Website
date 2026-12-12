@@ -1,5 +1,5 @@
-import { useContext, useEffect, useId, useRef, useState } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
 import {
   AlertCircle,
@@ -8,6 +8,7 @@ import {
   CheckCircle2,
   Clock,
   GraduationCap,
+  LockKeyhole,
   LogOut,
   RefreshCw,
   Shield,
@@ -31,7 +32,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useAuth, useVerificationPaused } from "@/features/auth/context";
-import { markOnboardingSeen } from "@/features/auth/onboarding";
+import { acknowledgeTour, markOnboardingSeen } from "@/features/auth/onboarding";
 import { ClassesContext } from "@/features/classes/context";
 import {
   ClassCommandError,
@@ -61,7 +62,7 @@ function formatManilaTimestamp(iso: string): string {
     day: "numeric",
     hour: "numeric",
     minute: "2-digit",
-  })} Asia/Manila`;
+  })} (Manila time)`;
 }
 
 function MascotWrap({ className }: { className?: string }) {
@@ -104,8 +105,10 @@ function ApplicationPrivacySummary({ compact = false }: { compact?: boolean }) {
         address, your full name, any optional referral note you share, the
         privacy notice version, and submission and review timestamps. John
         Francis Espiritu reviews these requests manually to manage Beadles++
-        access and capacity. Do not enter class lists, student attendance marks,
-        or excuse details here.
+        access and capacity. You may receive status emails about your request
+        through Resend, with tracking off. Requests are deleted 12 months after
+        submission unless the account still has beadle access. Do not enter
+        class lists, student attendance marks, or excuse details here.
       </p>
       <div>
         <Link
@@ -134,9 +137,66 @@ function FacultyReviewBanner() {
   );
 }
 
+function ApplicationIntakeNotice({
+  checking,
+  retry,
+  onSignIn,
+}: {
+  checking: boolean;
+  retry: (() => void) | undefined;
+  /** Signed-out visitors who already applied can still sign in to see their status. */
+  onSignIn?: (() => void) | undefined;
+}) {
+  return (
+    <Card className="py-5">
+      <CardHeader className="gap-2">
+        <LockKeyhole aria-hidden="true" className="size-5 text-brand-text" />
+        <CardTitle role="status" className="text-xl">
+          {checking
+            ? "Checking application availability…"
+            : retry
+              ? "Couldn’t check applications"
+              : "Early access applications are currently closed"}
+        </CardTitle>
+        {!checking && (
+          <CardDescription>
+            {retry
+              ? "We couldn’t confirm whether applications are open. Please try again."
+              : "Check back when the next group of beadles is invited to apply."}
+          </CardDescription>
+        )}
+      </CardHeader>
+      <CardContent className="flex flex-wrap gap-2">
+        {retry && <Button onClick={retry}>Check again</Button>}
+        {onSignIn && !checking && !retry && (
+          <Button onClick={onSignIn}>Already applied? Sign in to check status</Button>
+        )}
+        <Button asChild variant="outline">
+          <Link to="/">Back to Beadles++</Link>
+        </Button>
+      </CardContent>
+    </Card>
+  );
+}
+
 export function ApplyPage() {
   const { state, controller } = useAuth();
   const online = useOnline();
+  const gateway = useContext(ClassesContext);
+  const intake = useQuery({
+    queryKey: ["beadle-application-intake"],
+    queryFn: () => gateway!.applicationsOpen(),
+    enabled: gateway !== null,
+    retry: false,
+    refetchOnMount: "always",
+  });
+  const intakeOpen = intake.isSuccess && intake.data;
+  const intakeNotice = (
+    <ApplicationIntakeNotice
+      checking={intake.isLoading}
+      retry={intake.isError ? () => void intake.refetch() : undefined}
+    />
+  );
 
   if (state.status === "loading") {
     return (
@@ -169,7 +229,34 @@ export function ApplyPage() {
         userId={state.userId}
         email={state.email}
         verificationError={state.verificationError}
+        intakeOpen={intakeOpen}
+        intakeNotice={intakeNotice}
       />
+    );
+  }
+
+  // Without backend configuration there is no intake to check; the form below
+  // explains that sign-in is unavailable instead of claiming intake is closed.
+  if (!intakeOpen && state.status !== "unconfigured") {
+    return (
+      <section className="mx-auto my-auto grid w-full max-w-xl gap-4 py-6">
+        <header className="grid gap-2">
+          <Badge variant="brand" className="justify-self-start">Beadles++ Early Access</Badge>
+          <h1>Request beadle access</h1>
+        </header>
+        <ApplicationIntakeNotice
+          checking={intake.isLoading}
+          retry={intake.isError ? () => void intake.refetch() : undefined}
+          onSignIn={
+            online
+              ? () => {
+                  setApplyIntent();
+                  void controller.signIn();
+                }
+              : undefined
+          }
+        />
+      </section>
     );
   }
 
@@ -325,10 +412,14 @@ function SignedInApplyView({
   userId,
   email,
   verificationError,
+  intakeOpen,
+  intakeNotice,
 }: {
   userId: string;
   email: string;
   verificationError: string | undefined;
+  intakeOpen: boolean;
+  intakeNotice: ReactNode;
 }) {
   const { controller } = useAuth();
   const gateway = useContext(ClassesContext);
@@ -345,6 +436,8 @@ function SignedInApplyView({
   function handleStudentContinue() {
     clearApplyIntent();
     markOnboardingSeen(userId);
+    // A first-time student has nothing "new since last visit" to be told about.
+    acknowledgeTour(userId);
   }
 
   if (!gateway || (classesQuery.isError && !classesQuery.data)) {
@@ -437,7 +530,8 @@ function SignedInApplyView({
           <p className="text-sm leading-relaxed text-muted-foreground [overflow-wrap:anywhere]">
             Signed in as{" "}
             <span className="font-medium text-foreground">{email}</span>.
-            Submit your name below to request manual beadle approval.
+            {intakeOpen && !data.canCreate && !data.application &&
+              " Submit your name below to request manual beadle approval."}
           </p>
         </div>
       </header>
@@ -495,7 +589,7 @@ function SignedInApplyView({
           onStudentContinue={handleStudentContinue}
           onSignOut={handleSignOut}
         />
-      ) : (
+      ) : intakeOpen ? (
         <ApplicationFormCard
           gateway={gateway}
           userId={userId}
@@ -504,7 +598,7 @@ function SignedInApplyView({
           onStudentContinue={handleStudentContinue}
           onSignOut={handleSignOut}
         />
-      )}
+      ) : intakeNotice}
     </section>
   );
 }
@@ -742,7 +836,7 @@ function ApplicationFormCard({
         attemptRef.current = null;
         setSubmitError(error.message);
         if (
-          error.message.includes("already have a beadle beta application") ||
+          error.message.includes("already have a beadle application") ||
           error.message.includes("already has approved beadle access")
         ) {
           void queryClient.invalidateQueries({ queryKey: ["classes", userId] });

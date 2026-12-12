@@ -108,6 +108,7 @@ async function renderApp({
   const controller = new AuthController(signedInAuthGateway(userId, email), queryClient);
   await controller.refresh();
   const classesGateway: ClassesGateway = {
+    applicationsOpen: async () => true,
     load: vi.fn(async () => workspace),
     command: vi.fn(async (action, input) =>
       onClassCommand ? onClassCommand(action, input) : { id: "ok" },
@@ -167,7 +168,7 @@ const realClass: ClassRecord = {
 };
 
 describe("V5 public launch UI workflows", () => {
-  it("renders finalized public-launch privacy notice with 2026-12-02 version, copyable consent message, and private no-account contact", async () => {
+  it("renders finalized public-launch privacy notice with the current version, copyable consent message, and private no-account contact", async () => {
     await renderApp({
       path: "/privacy",
       workspace: {
@@ -466,13 +467,15 @@ describe("V5 public launch UI workflows", () => {
     expect(screen.getByText(/Sharing and temporary copies/i)).toBeInTheDocument();
   });
 
-  it("blocks non-operators with the closed-beta-ended hold screen when VITE_LAUNCH_HOLD=true and allows operator bypass", async () => {
+  it("keeps public early-access pages available during the workspace hold and allows operator bypass", async () => {
     expect(isLaunchHoldEnabled("true")).toBe(true);
     expect(isLaunchHoldEnabled("false")).toBe(false);
     expect(isLaunchHoldOperator("jfespiritu@adnu.edu.ph")).toBe(true);
     expect(isLaunchHoldOperator("tester@adnu.edu.ph")).toBe(false);
     expect(isLaunchHoldBypassPath("/privacy")).toBe(true);
     expect(isLaunchHoldBypassPath("/auth/callback")).toBe(true);
+    expect(isLaunchHoldBypassPath("/")).toBe(true);
+    expect(isLaunchHoldBypassPath("/apply")).toBe(true);
     expect(isLaunchHoldBypassPath("/classes")).toBe(false);
 
     vi.stubEnv("VITE_LAUNCH_HOLD", "true");
@@ -493,7 +496,7 @@ describe("V5 public launch UI workflows", () => {
       });
       expect(
         await screen.findByRole("heading", {
-          name: /Beadles\+\+ is undergoing updates for official release/i,
+          name: /Beadles\+\+ workspace is temporarily unavailable/i,
         }),
       ).toBeInTheDocument();
       expect(screen.getByText(/closed-beta-tester@adnu\.edu\.ph/i)).toBeInTheDocument();
@@ -516,7 +519,7 @@ describe("V5 public launch UI workflows", () => {
       expect(await screen.findByText(/Pre-launch hold active:/i)).toBeInTheDocument();
       expect(
         screen.queryByRole("heading", {
-          name: /Beadles\+\+ is undergoing updates for official release/i,
+          name: /Beadles\+\+ workspace is temporarily unavailable/i,
         }),
       ).not.toBeInTheDocument();
     } finally {

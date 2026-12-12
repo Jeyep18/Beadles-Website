@@ -30,6 +30,7 @@ import { useAttendanceCommand } from "./use-command";
 import { draftReducer, initialDraft } from "./reducer";
 import { AttendanceTotals, MarkBadge } from "./mark-display";
 import {
+  localClock,
   localTime,
   markLabels as labels,
   totals,
@@ -287,7 +288,7 @@ export function AttendanceEditor({
               ? "Checking server revisions"
               : dirty
                 ? "Unsaved changes"
-                : `Draft saved at ${localTime(state.confirmed.saved_at)} Asia/Manila`;
+                : `Draft saved at ${localClock(state.confirmed.saved_at)} (Manila time)`;
   const canEdit =
     !command.busy &&
     !command.uncertain &&
@@ -324,16 +325,16 @@ export function AttendanceEditor({
       className="flex min-w-0 flex-col gap-3.5"
       aria-label="Attendance editor"
     >
-      <header className="attendance-toolbar sticky top-[4.25rem] z-20 grid gap-2 rounded-[var(--radius-outer)] bg-surface-raised px-3.5 py-3 shadow-sticky sm:px-5 sm:py-3.5">
+      <header className="attendance-toolbar sticky top-[calc(var(--app-header-h,3.5rem)+0.75rem)] z-20 grid gap-2 rounded-[var(--radius-outer)] bg-surface-raised px-3.5 py-3 shadow-sticky sm:px-5 sm:py-3.5">
         <div className="flex min-w-0 items-center justify-between gap-2">
           <div className="grid min-w-0 gap-0.5">
-            <h4
+            <h2
               id="attendance-editor"
               tabIndex={-1}
               className="text-base font-semibold tracking-tight sm:text-lg"
             >
               Mark attendance
-            </h4>
+            </h2>
             <div className="flex min-w-0 items-center gap-1.5">
               <span
                 aria-hidden="true"
@@ -354,7 +355,7 @@ export function AttendanceEditor({
               size="icon"
               aria-label="Undo"
               title="Undo"
-              className="size-10 min-h-0 shrink-0"
+              className="size-11 shrink-0"
               disabled={!canEdit}
               onClick={() => {
                 setChecked(false);
@@ -366,7 +367,7 @@ export function AttendanceEditor({
           )}
         </div>
 
-        <p className="flex flex-wrap items-center gap-1.5 text-[11px] font-semibold tabular-nums sm:text-xs">
+        <p className="flex flex-wrap items-center gap-1.5 text-xs font-semibold tabular-nums sm:text-xs">
           <span
             data-mark="P"
             className="inline-flex items-center rounded-full bg-[var(--mark-fill)] px-2.5 py-0.5 text-[var(--mark-ink)]"
@@ -387,7 +388,7 @@ export function AttendanceEditor({
               Late {counts.L}
             </span>
           )}
-          <span className="ml-auto text-[11px] font-medium text-muted-foreground">
+          <span className="ml-auto text-xs font-medium text-muted-foreground">
             {state.confirmed.roster.length} eligible
           </span>
         </p>
@@ -407,7 +408,7 @@ export function AttendanceEditor({
               <AlertDescription className="grid gap-1 text-xs leading-relaxed">
                 <p>
                   Last confirmed server save: revision {state.confirmed.revision}{" "}
-                  at {localTime(state.confirmed.saved_at)} Asia/Manila.
+                  at {localTime(state.confirmed.saved_at)} (Manila time).
                   Disconnected edits remain only in this open tab and may be
                   lost if closed.
                 </p>
@@ -480,7 +481,7 @@ export function AttendanceEditor({
                 )}
                 <p className="tabular-nums">
                   Last confirmed server save: revision {state.confirmed.revision}{" "}
-                  at {localTime(state.confirmed.saved_at)} Asia/Manila.
+                  at {localTime(state.confirmed.saved_at)} (Manila time).
                 </p>
                 <p>
                   Retry the same operation below to keep the original operation
@@ -549,7 +550,7 @@ export function AttendanceEditor({
             >
               <p className="text-xs font-medium text-muted-foreground tabular-nums">
                 Server draft revision {comparison.revision}, saved{" "}
-                {localTime(comparison.saved_at)} Asia/Manila.{" "}
+                {localTime(comparison.saved_at)} (Manila time).{" "}
                 {comparison.retired_at ? "Retired." : ""}
               </p>
               <div className="overflow-x-auto">
@@ -704,7 +705,7 @@ export function AttendanceEditor({
                 <Button
                   variant="ghost"
                   size="sm"
-                  className="h-8 min-h-0 text-xs text-muted-foreground"
+                  className="min-h-11 text-xs text-muted-foreground sm:h-8 sm:min-h-0"
                   onClick={() =>
                     void cache.invalidateQueries({
                       queryKey: ["attendance", userId, meeting.class_id],
@@ -742,7 +743,7 @@ export function AttendanceEditor({
               type="button"
               aria-label="Clear roster search"
               onClick={() => setSearch("")}
-              className="absolute top-1/2 right-0.5 inline-flex size-9 min-h-0 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors can-hover:hover:text-foreground"
+              className="absolute top-1/2 right-0.5 inline-flex size-9 min-h-0 -translate-y-1/2 cursor-pointer before:absolute before:-inset-1 before:content-[''] items-center justify-center rounded-full text-muted-foreground transition-colors can-hover:hover:text-foreground"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -774,12 +775,12 @@ export function AttendanceEditor({
                 </span>
                 <span
                   className={cn(
-                    "text-[11px] font-medium",
+                    "text-xs font-medium",
                     isAbsent
                       ? "text-absent"
                       : isLate
                         ? "text-late"
-                        : "text-muted-foreground/80",
+                        : "text-muted-foreground",
                   )}
                 >
                   {labels[current]}

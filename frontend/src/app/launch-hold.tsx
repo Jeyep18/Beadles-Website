@@ -55,7 +55,7 @@ export function LaunchHoldScreen() {
           <div className="flex flex-wrap items-center justify-between gap-3">
             <Badge variant="outline" className="inline-flex items-center gap-1.5">
               <Wrench aria-hidden="true" className="size-3.5" />
-              <span>Closed beta ended · Preparing for official release</span>
+              <span>Workspace access paused</span>
             </Badge>
             {!mascotFailed && (
               <img
@@ -74,13 +74,11 @@ export function LaunchHoldScreen() {
               id="launch-hold-heading"
               className="text-2xl leading-tight font-semibold tracking-tight text-foreground sm:text-3xl"
             >
-              Beadles++ is undergoing updates for official release
+              The Beadles++ workspace is temporarily unavailable
             </h1>
             <CardDescription className="text-sm leading-relaxed sm:text-base">
-              The closed beta test has now concluded. Thank you to every beadle
-              and student who helped test Beadles++. Access is temporarily
-              paused while final privacy, retention, and release updates are
-              completed and verified.
+              Use your class&apos;s regular attendance process while workspace
+              access is paused.
             </CardDescription>
           </div>
         </CardHeader>
@@ -95,9 +93,7 @@ export function LaunchHoldScreen() {
                   <strong className="font-semibold text-foreground [overflow-wrap:anywhere]">
                     {state.email}
                   </strong>
-                  . Closed-beta access is paused while official release updates
-                  are underway. Please use your class&apos;s regular attendance
-                  process in the meantime.
+                  .
                 </p>
                 <div>
                   <Button
@@ -122,9 +118,7 @@ export function LaunchHoldScreen() {
                 Contact the developer
               </h2>
               <p className="text-sm leading-relaxed text-muted-foreground">
-                Have questions about the closed beta, upcoming official release,
-                or a data privacy request? Reach out directly to John Francis
-                Espiritu:
+                Contact John Francis Espiritu for help or a privacy request.
               </p>
             </div>
 
@@ -154,6 +148,7 @@ export function LaunchHoldScreen() {
                     className="size-4 shrink-0 text-brand-text"
                   />
                   <span className="truncate">{DEVELOPER_GITHUB_HANDLE}</span>
+                  <span className="sr-only"> (opens in a new tab)</span>
                 </span>
                 <ExternalLink
                   aria-hidden="true"

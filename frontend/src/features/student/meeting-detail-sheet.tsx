@@ -106,6 +106,7 @@ function ContactRow({ contact }: { contact: StudentContactRow }) {
             <span className="truncate font-medium text-foreground">
               {contact.value}
             </span>
+            {action.external && <span className="sr-only"> (opens in a new tab)</span>}
           </span>
         </span>
         <ExternalLink
@@ -187,7 +188,7 @@ function BeadleContactBox({
               : "Think this is wrong? Contact your beadle"}
           </p>
           {entry.status === "A" && (
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Send excuse explanations or supporting documents privately
               through your beadle&apos;s contact below. Beadles++ stores only
               the Excused status tag on the Absent mark.
@@ -255,7 +256,7 @@ function BeadleContactBox({
             rows={5}
             readOnly
             value={details}
-            className="text-xs leading-relaxed"
+            className="text-base leading-relaxed [@media(pointer:fine)]:text-xs"
             onFocus={(event) => event.currentTarget.select()}
           />
         </label>
@@ -307,7 +308,7 @@ function SingleMeetingDetail({
         <div className="flex flex-wrap items-center gap-1.5">
           <MarkBadge mark={status} />
           {entry.excused && (
-            <Badge variant="brand" className="text-[11px]">
+            <Badge variant="brand" className="text-xs">
               Excused
             </Badge>
           )}
@@ -349,7 +350,7 @@ function SingleMeetingDetail({
                 </span>
                 {" · "}
                 <span>{item.reason}</span>
-                <span className="block text-[11px] text-muted-foreground tabular-nums">
+                <span className="block text-xs text-muted-foreground tabular-nums">
                   {new Date(item.changed_at).toLocaleString("en-PH", {
                     timeZone: "Asia/Manila",
                     month: "short",

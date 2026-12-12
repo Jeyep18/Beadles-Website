@@ -33,5 +33,12 @@ export function isLaunchHoldOperator(
 }
 
 export function isLaunchHoldBypassPath(pathname: string): boolean {
-  return pathname === "/privacy" || pathname === "/auth/callback";
+  return (
+    pathname === "/" ||
+    pathname === "/apply" ||
+    pathname === "/privacy" ||
+    pathname === "/about" ||
+    pathname === "/guide" ||
+    pathname === "/auth/callback"
+  );
 }

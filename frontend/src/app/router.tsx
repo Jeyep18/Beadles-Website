@@ -4,27 +4,36 @@ import {
   createRouter,
   redirect,
 } from "@tanstack/react-router";
+import { isStaleChunkError } from "@/lib/stale-chunk";
 import { AppShell } from "./app-shell";
 import { SignInPage, CallbackPage } from "./pages";
 import { NotFoundPage } from "./not-found-page";
 import { RequireAuth } from "./require-auth";
 import { AboutPage, GuidePage, PrivacyPage } from "./info-pages";
-import { ApplyPage } from "@/features/apply/apply-page";
-import { BetaReviewPage } from "@/features/beta/review-page";
-import { FeedbackPage } from "@/features/feedback/feedback-page";
-import { WorkspaceTourNotice } from "./workspace-tour-notice";
-import { ClassesHomePage } from "@/features/classes/home/classes-home";
-import { CreateClassPage } from "@/features/classes/wizard/create-class-page";
-import { JoinPage } from "@/features/classes/join/join-page";
-import { EditClassPage } from "@/features/classes/edit/edit-class-page";
-import { ClassPage } from "@/features/classes/manage/class-page";
-import { MeetingPage } from "@/features/attendance/meeting-page";
-import { AccountPage } from "@/features/account/account-page";
+import {
+  AccountPage,
+  ApplyPage,
+  BetaReviewPage,
+  ClassesHomePage,
+  ClassPage,
+  CreateClassPage,
+  EditClassPage,
+  FeedbackPage,
+  JoinPage,
+  MeetingPage,
+  PageLoading,
+  WorkspaceTourNotice,
+  NewVersionNotice,
+} from "./lazy-pages";
+import { Suspense } from "react";
 
 const root = createRootRoute({
   component: AppShell,
-  pendingComponent: () => <p role="status">Loading…</p>,
-  errorComponent: () => (
+  pendingComponent: PageLoading,
+  errorComponent: ({ error }) =>
+    isStaleChunkError(error) ? (
+      <NewVersionNotice />
+    ) : (
     <section
       role="alert"
       className="mx-auto my-auto grid w-full max-w-lg gap-3 rounded-[var(--radius-outer)] border border-border bg-surface-raised p-6 shadow-raised"
@@ -179,14 +188,22 @@ const about = createRoute({
 const apply = createRoute({
   getParentRoute: () => root,
   path: "/apply",
-  component: ApplyPage,
+  component: () => (
+    <Suspense fallback={<PageLoading />}>
+      <ApplyPage />
+    </Suspense>
+  ),
 });
 const betaReview = createRoute({
   getParentRoute: () => root,
   path: "/beta-review/$applicationId",
   component: function BetaReviewRoute() {
     const { applicationId } = betaReview.useParams();
-    return <BetaReviewPage applicationId={applicationId} />;
+    return (
+      <Suspense fallback={<PageLoading />}>
+        <BetaReviewPage applicationId={applicationId} />
+      </Suspense>
+    );
   },
 });
 const callback = createRoute({

@@ -169,6 +169,7 @@ async function renderRoute({
   await controller.refresh();
 
   const classesGateway: ClassesGateway = {
+    applicationsOpen: async () => true,
     load: vi.fn(async () => workspace),
     command: vi.fn(
       onClassCommand ??
@@ -515,7 +516,7 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
           expect.any(String),
         ),
       );
-    });
+    }, 30_000); // Types through all four wizard steps.
   });
 
   describe("ClassPage (manager)", () => {
@@ -697,8 +698,9 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
       ).toBeTruthy();
 
       // Verify student rows show absence/late stats and verified icon
+      // Linked names keep their last word with the inline check, so match the cell.
       const cruzRow = within(classListSection)
-        .getByText("Cruz, Amihan")
+        .getByRole("cell", { name: /^Cruz, Amihan/ })
         .closest("tr")!;
       await waitFor(() => {
         expect(within(cruzRow).getAllByText("1")).toHaveLength(2); // 1 Absence, 1 Late
@@ -1016,9 +1018,13 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
         "beadle@adnu.edu.ph",
       );
 
+      // Each switch names its own channel instead of repeating one label.
       const switches = screen.getAllByRole("switch", {
-        name: "Show to students",
+        name: /^Show to students: .+ contact \d$/,
       });
+      expect(
+        screen.getByRole("switch", { name: "Show to students: Email contact 3" }),
+      ).toBe(switches[2]);
       expect(switches).toHaveLength(3);
       await user.click(switches[2]!); // hide contact 3 from students
 
@@ -1293,6 +1299,7 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
       );
       await auth.refresh();
       const gateway: ClassesGateway = {
+        applicationsOpen: async () => true,
         load: vi.fn(async () =>
           makeWorkspace({ consentVersion: PRIVACY_NOTICE_VERSION }),
         ),

@@ -46,6 +46,7 @@ import type {
 } from "../gateway";
 import { readInviteIntent } from "../invite-intent";
 import { JoinClassForm, OwnJoinRequestsList } from "../join/join-form";
+import { useDemo } from "@/features/demo/demo-context";
 import { formatPattern } from "../model";
 import {
   classListFor,
@@ -85,12 +86,11 @@ function ManagerAccessClosedBanner() {
       className="grid min-w-0 gap-1 border-primary/25 bg-brand-tint/35"
     >
       <AlertTitle className="mb-0 text-sm font-semibold text-foreground">
-        Live beadle manager access is closed during faculty review
+        Beadle manager access is currently paused
       </AlertTitle>
       <AlertDescription className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-        Class management and approvals are paused while school and faculty
-        review is completed. Student classes and published attendance history
-        remain available.
+        Class management and new approvals are temporarily paused. Student
+        classes and published attendance history remain available.
       </AlertDescription>
     </Alert>
   );
@@ -113,7 +113,7 @@ function BeadleBetaPrompt({ data }: { data: WorkspaceData }) {
         </span>
         <Link
           to={APPLY_PATH}
-          className="inline-flex min-h-10 items-center gap-1 font-medium text-brand-text underline underline-offset-4"
+          className="inline-flex min-h-11 items-center gap-1 font-medium text-brand-text underline underline-offset-4"
         >
           <span>View status</span>
           <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -127,7 +127,7 @@ function BeadleBetaPrompt({ data }: { data: WorkspaceData }) {
       <span className="min-w-0">Class beadle?</span>
       <Link
         to={APPLY_PATH}
-        className="inline-flex min-h-10 items-center gap-1 font-medium text-brand-text underline underline-offset-4"
+        className="inline-flex min-h-11 items-center gap-1 font-medium text-brand-text underline underline-offset-4"
       >
         <span>Request beadle access</span>
         <ArrowRight className="size-3.5" aria-hidden="true" />
@@ -144,6 +144,7 @@ function ClassesHomeBody({
   userId: string;
 }) {
   const query = useClassesData(userId);
+  const demo = useDemo();
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [semesterFilter, setSemesterFilter] = useState<SemesterFilter>("all");
@@ -277,9 +278,7 @@ function ClassesHomeBody({
                   </Button>
                 </div>
               ) : (
-                <div className="border-t border-border-subtle pt-3">
-                  <BeadleBetaPrompt data={data} />
-                </div>
+                <BeadleBetaPrompt data={data} />
               )}
             </CardContent>
           </Card>
@@ -325,32 +324,35 @@ function ClassesHomeBody({
     <section
       className={cn(
         "grid min-w-0 gap-5",
-        data.canCreate && "pb-24 sm:pb-0",
+        data.canCreate && !demo && "pb-24 sm:pb-0",
       )}
     >
       <header className="flex min-h-11 min-w-0 items-center justify-between gap-2.5">
         <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
           Classes
         </h1>
-        <div className="flex items-center gap-2">
-          <Button asChild variant="outline" size="sm">
-            <Link to="/join">Join class</Link>
-          </Button>
-          {data.canCreate && (
-            <div className="fixed right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-30 sm:static sm:z-auto">
-              <Button
-                asChild
-                size="sm"
-                className="size-14 p-0 shadow-modal sm:h-10 sm:w-auto sm:px-4 sm:shadow-none"
-              >
-                <Link to="/classes/new" aria-label="Create class">
-                  <Plus className="size-6 sm:size-4" aria-hidden="true" />
-                  <span className="sr-only sm:not-sr-only">Create class</span>
-                </Link>
-              </Button>
-            </div>
-          )}
-        </div>
+        {/* The public demo has no class codes or class creation. */}
+        {!demo && (
+          <div className="flex items-center gap-2">
+            <Button asChild variant="outline" size="sm">
+              <Link to="/join">Join class</Link>
+            </Button>
+            {data.canCreate && (
+              <div className="fixed right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-30 sm:static sm:z-auto">
+                <Button
+                  asChild
+                  size="sm"
+                  className="size-14 p-0 shadow-modal sm:h-10 sm:w-auto sm:px-4 sm:shadow-none"
+                >
+                  <Link to="/classes/new" aria-label="Create class">
+                    <Plus className="size-6 sm:size-4" aria-hidden="true" />
+                    <span className="sr-only sm:not-sr-only">Create class</span>
+                  </Link>
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
       </header>
 
       {query.isError && <RefreshWarning />}
@@ -384,7 +386,7 @@ function ClassesHomeBody({
                 setSearch("");
                 searchRef.current?.focus();
               }}
-              className="absolute top-1/2 right-0.5 inline-flex size-9 min-h-0 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors can-hover:hover:text-foreground"
+              className="absolute top-1/2 right-0.5 inline-flex size-9 min-h-0 -translate-y-1/2 cursor-pointer before:absolute before:-inset-1 before:content-[''] items-center justify-center rounded-full text-muted-foreground transition-colors can-hover:hover:text-foreground"
             >
               <X className="size-4" aria-hidden="true" />
             </button>
@@ -395,7 +397,7 @@ function ClassesHomeBody({
           <div
             role="group"
             aria-label="Filter by role"
-            className="inline-flex h-10 min-w-0 items-center gap-0.5 rounded-full border border-border-subtle bg-secondary/80 p-[3px] sm:w-auto sm:flex-none"
+            className="inline-flex h-11 min-w-0 items-center gap-0.5 rounded-full border border-border-subtle bg-secondary/80 p-0 sm:h-10 sm:w-auto sm:flex-none sm:p-[3px]"
           >
             {ROLE_OPTIONS.map((option) => {
               const selected = roleFilter === option.value;
@@ -406,7 +408,7 @@ function ClassesHomeBody({
                   aria-pressed={selected}
                   onClick={() => setRoleFilter(option.value)}
                   className={cn(
-                    "relative inline-flex h-full min-h-0 shrink-0 cursor-pointer items-center justify-center rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    "relative inline-flex h-full min-h-0 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     selected
                       ? "bg-card text-foreground shadow-2xs"
                       : "text-muted-foreground can-hover:hover:text-foreground",
@@ -424,7 +426,7 @@ function ClassesHomeBody({
           >
             <SelectTrigger
               aria-label="Filter by semester"
-              className="h-10 min-h-0 w-auto max-w-[8rem] shrink-0 gap-1.5 rounded-full border-border-subtle bg-card px-3 text-xs font-medium shadow-2xs data-[size=default]:h-10 sm:max-w-none sm:w-36"
+              className="h-11 min-h-0 w-auto max-w-[8rem] shrink-0 gap-1.5 rounded-full border-border-subtle bg-card px-3 text-xs font-medium shadow-2xs data-[size=default]:h-11 sm:max-w-none sm:w-36 sm:data-[size=default]:h-10"
             >
               <Calendar
                 className="size-3.5 shrink-0 text-muted-foreground"
@@ -653,17 +655,18 @@ function ManagingClassCard({
         )}
       </div>
 
-      <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border-subtle pt-2.5 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate tabular-nums">
+      {/* Wraps on narrow phones so the semester and school year are never cut off. */}
+      <div className="flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 border-t border-border-subtle pt-2.5 text-xs text-muted-foreground">
+        <span className="min-w-0 tabular-nums">
           {formatClassSemester(row)}
         </span>
-        <span className="inline-flex shrink-0 items-center gap-1.5 font-medium tabular-nums">
+        <span className="ml-auto inline-flex shrink-0 items-center gap-1.5 font-medium tabular-nums">
           <Users className="size-3.5" aria-hidden="true" />
           <span>
             {studentCount} {studentCount === 1 ? "student" : "students"}
           </span>
           <ChevronRight
-            className="size-3.5 text-muted-foreground/60 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
+            className="size-3.5 text-muted-foreground/60 motion-safe:transition-transform motion-safe:can-hover:group-hover:translate-x-0.5"
             aria-hidden="true"
           />
         </span>
@@ -735,11 +738,11 @@ function EnrolledClassCard({
       </div>
 
       <div className="flex min-w-0 items-center justify-between gap-2 border-t border-border-subtle pt-2.5 text-xs text-muted-foreground">
-        <span className="min-w-0 truncate tabular-nums">
+        <span className="min-w-0 tabular-nums">
           {formatClassSemester(row)}
         </span>
         <ChevronRight
-          className="size-3.5 shrink-0 text-muted-foreground/60 motion-safe:transition-transform motion-safe:group-hover:translate-x-0.5"
+          className="size-3.5 shrink-0 text-muted-foreground/60 motion-safe:transition-transform motion-safe:can-hover:group-hover:translate-x-0.5"
           aria-hidden="true"
         />
       </div>

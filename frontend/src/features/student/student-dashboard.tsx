@@ -245,22 +245,22 @@ function ScannableMeetingList({
                   }
                 }}
                 className={cn(
-                  "flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-inner)] px-2 py-2.5 text-left select-none motion-safe:transition-[transform,background-color] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  "flex min-h-12 w-full cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[var(--radius-inner)] px-2 py-2.5 text-left select-none motion-safe:transition-[transform,background-color] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                   isSelected && "bg-secondary/80",
                 )}
               >
                 <span className="grid min-w-0 gap-0.5">
-                  <span className="truncate text-sm font-semibold text-foreground tabular-nums">
+                  <span className="text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
                     {formatMeetingDate(entry.meeting.local_date)}
                   </span>
-                  <span className="truncate text-xs text-muted-foreground tabular-nums">
+                  <span className="text-xs break-words text-muted-foreground tabular-nums">
                     {subtitleParts.join(" · ")}
                   </span>
                 </span>
-                <span className="flex shrink-0 items-center gap-1.5">
+                <span className="ml-auto flex shrink-0 items-center gap-1.5">
                   <MarkBadge mark={entry.status} />
                   {entry.excused && (
-                    <Badge variant="brand" className="text-[11px]">
+                    <Badge variant="brand" className="text-xs">
                       Excused
                     </Badge>
                   )}
@@ -433,7 +433,7 @@ export function StudentDashboard({
                 {classRow.delete_after && (
                   <p className="text-xs text-muted-foreground tabular-nums">
                     Scheduled deletion:{" "}
-                    {formatCalendarDate(classRow.delete_after)} (Asia/Manila)
+                    {formatCalendarDate(classRow.delete_after)} (Manila time)
                   </p>
                 )}
               </>
@@ -469,6 +469,7 @@ export function StudentDashboard({
           size="icon"
           aria-label="Refresh attendance"
           title="Refresh attendance"
+          className="shrink-0"
           disabled={attendanceQuery.isFetching}
           onClick={() => {
             void classesQuery.refetch();

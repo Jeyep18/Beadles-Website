@@ -306,7 +306,7 @@ describe("V4 Beadles++ release database contracts", () => {
       term_start_month: "2026-08",
       term_end_month: "2026-12",
       consent_attested: true,
-      notice_version: "2026-12-02",
+      notice_version: "2026-12-12",
     };
 
     const c1 = await m2(db, 1, "create_class", {
@@ -339,7 +339,7 @@ describe("V4 Beadles++ release database contracts", () => {
     classManagedBy2 = c2.id as string;
 
     // Enroll User 1 as a STUDENT in Class 2 (managed by User 2)
-    await m2(db, 1, "accept_privacy", { notice_version: "2026-12-02" });
+    await m2(db, 1, "accept_privacy", { notice_version: "2026-12-12" });
     const inv2 = await m2(db, 2, "create_invite", {
       class_id: classManagedBy2,
       token: "a".repeat(64),
@@ -393,7 +393,7 @@ describe("V4 Beadles++ release database contracts", () => {
       token: "b".repeat(64),
       expires_hours: 24,
     });
-    await m2(db, 3, "accept_privacy", { notice_version: "2026-12-02" });
+    await m2(db, 3, "accept_privacy", { notice_version: "2026-12-12" });
     const req3 = await m2(db, 3, "request_join", {
       token: "b".repeat(64),
       roster_name: "Reyes, Mara",
@@ -507,14 +507,14 @@ describe("V4 Beadles++ release database contracts", () => {
     await expect(
       m2(db, 4, "submit_beadle_application", {
         applicant_name: "   ",
-        notice_version: "2026-12-02",
+        notice_version: "2026-12-12",
       }),
     ).rejects.toThrow("Enter your full name.");
     await expect(
       m2(db, 4, "submit_beadle_application", {
         applicant_name: "Applicant Four",
         referral_source: "x".repeat(201),
-        notice_version: "2026-12-02",
+        notice_version: "2026-12-12",
       }),
     ).rejects.toThrow("Referral note must be 200 characters or fewer.");
 
@@ -524,18 +524,32 @@ describe("V4 Beadles++ release database contracts", () => {
       operation_id: appOp,
       applicant_name: "  Applicant Four  ",
       referral_source: "  Referred by department chair  ",
-      notice_version: "2026-12-02",
+      notice_version: "2026-12-12",
     };
+    const intakeStatus = "select public.beadle_applications_open() as open";
+    expect(await asUser(db, null, intakeStatus, [], "anon")).toEqual([{ open: false }]);
+    await expect(
+      asUser(db, 4, "update private.beadle_application_intake set is_open = true"),
+    ).rejects.toThrow("permission denied");
+    await expect(m2(db, 4, "submit_beadle_application", payload)).rejects.toThrow(
+      "Early access applications are currently closed.",
+    );
+    expect(await asUser(db, 4, "select id from public.beadle_applications")).toEqual([]);
+
+    await db.exec("update private.beadle_application_intake set is_open = true");
+    expect(await asUser(db, null, intakeStatus, [], "anon")).toEqual([{ open: true }]);
     const submitted = await m2(db, 4, "submit_beadle_application", payload);
     expect(submitted.state).toBe("pending");
     expect(submitted.id).toBeTruthy();
+    await db.exec("update private.beadle_application_intake set is_open = false");
     expect(await m2(db, 4, "submit_beadle_application", payload)).toEqual(submitted);
+    await db.exec("update private.beadle_application_intake set is_open = true");
 
     // Duplicate submission with new operation_id rejected cleanly
     await expect(
       m2(db, 4, "submit_beadle_application", {
         applicant_name: "Applicant Four Again",
-        notice_version: "2026-12-02",
+        notice_version: "2026-12-12",
       }),
     ).rejects.toThrow("Application already submitted.");
 
@@ -559,7 +573,7 @@ describe("V4 Beadles++ release database contracts", () => {
         applicant_name: "Applicant Four",
         referral_source: "Referred by department chair",
         status: "pending",
-        notice_version: "2026-12-02",
+        notice_version: "2026-12-12",
       },
     ]);
 
@@ -579,7 +593,7 @@ describe("V4 Beadles++ release database contracts", () => {
         4,
         "select notice_version from public.privacy_consents",
       ),
-    ).toEqual([{ notice_version: "2026-12-02" }]);
+    ).toEqual([{ notice_version: "2026-12-12" }]);
     const audit = await db.query<{ class_id: string | null; operation: string; entity_id: string }>(
       "select class_id, operation, entity_id from public.audit_events where operation = 'm2_submit_beadle_application' and actor_id = $1",
       [uid(4)],
@@ -598,7 +612,7 @@ describe("V4 Beadles++ release database contracts", () => {
     const app5 = await m2(db, 5, "submit_beadle_application", {
       applicant_name: "Applicant Five",
       referral_source: null,
-      notice_version: "2026-12-02",
+      notice_version: "2026-12-12",
     });
 
     // Open approvals while disabling existing old test approvals (users 1 and 2)
@@ -623,7 +637,7 @@ describe("V4 Beadles++ release database contracts", () => {
         term_start_month: "2026-08",
         term_end_month: "2026-12",
         consent_attested: true,
-        notice_version: "2026-12-02",
+        notice_version: "2026-12-12",
       }),
     ).rejects.toThrow("Main-beadle permission required.");
 
@@ -663,7 +677,7 @@ describe("V4 Beadles++ release database contracts", () => {
       term_start_month: "2026-08",
       term_end_month: "2026-12",
       consent_attested: true,
-      notice_version: "2026-12-02",
+      notice_version: "2026-12-12",
     });
     expect(createdBy4.id).toBeTruthy();
 
@@ -959,7 +973,9 @@ describe("V4 Beadles++ release database contracts", () => {
 
     // Approval totals include application-backed enabled approvals and omit legacy, excluded, and revoked accounts.
     const snapshot = "select approved_testers,practice_sessions_published,improvements_shipped,feedback_rating_avg,feedback_rating_count,updated_at from public.beta_progress_snapshot";
-    const readSnapshot = () => asUser(db, null, snapshot, [], "anon");
+    // The public progress panel was retired, so visitors can no longer read the snapshot.
+    const readSnapshot = async () => (await db.query(snapshot)).rows;
+    await expect(asUser(db, null, snapshot, [], "anon")).rejects.toThrow(/permission denied/);
     expect(await readSnapshot()).toEqual([]);
     await db.query(`
       update private.beta_settings set progress_started=true, practice_sessions_published=6,

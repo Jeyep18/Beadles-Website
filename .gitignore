@@ -15,3 +15,10 @@ test-results/
 *.backup
 *.pem
 *.key
+
+# Private consultation material stays outside Git
+docs/planning/adnu-consultation/
+
+# Owner-only launch artwork and readiness exports stay outside Git
+docs/planning/launch-pubmats/
+docs/planning/beadles-readiness-and-cloud-checklist.pdf

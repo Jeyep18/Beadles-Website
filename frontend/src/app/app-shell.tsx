@@ -1,8 +1,9 @@
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { Link, Outlet, useBlocker, useLocation } from "@tanstack/react-router";
 import {
   ArrowLeftRight,
   BookOpen,
+  FlaskConical,
   Info,
   LayoutGrid,
   LogOut,
@@ -38,6 +39,7 @@ import { useAuth } from "@/features/auth/context";
 import { BETA_REVIEW_PREFIX } from "@/features/beta/review-intent";
 import type { ClassRecord } from "@/features/classes/gateway";
 import { classRole, useClassesData } from "@/features/classes/queries";
+import { useDemo, type DemoSession } from "@/features/demo/demo-context";
 import {
   isLaunchHoldBypassPath,
   isLaunchHoldEnabled,
@@ -128,7 +130,7 @@ function ClassNavList({
     <section aria-labelledby={headingId} className="grid gap-1">
       <h2
         id={headingId}
-        className="px-2.5 pt-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase"
+        className="px-2.5 pt-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase"
       >
         {heading}
       </h2>
@@ -161,7 +163,7 @@ function ClassNavList({
                   </span>
                   <span
                     className={cn(
-                      "truncate text-[11px] leading-snug font-normal",
+                      "truncate text-xs leading-snug font-normal",
                       active ? "text-brand-text/85" : "text-muted-foreground",
                     )}
                   >
@@ -189,6 +191,7 @@ function SidebarNav({
   onNavigate?: (() => void) | undefined;
 }) {
   const { data } = useClassesData(userId);
+  const demo = useDemo();
   const activeClasses = (data?.classes ?? []).filter((row) => !row.archived_at);
   const canCreate = Boolean(data?.canCreate);
 
@@ -222,32 +225,34 @@ function SidebarNav({
           <span>All classes</span>
         </Link>
 
-        <div className="grid gap-1.5 pt-1">
-          {canCreate && (
+        {!demo && (
+          <div className="grid gap-1.5 pt-1">
+            {canCreate && (
+              <Button
+                asChild
+                variant="secondary"
+                size="sm"
+                className="w-full justify-start"
+              >
+                <Link to="/classes/new" onClick={onNavigate}>
+                  <Plus aria-hidden="true" className="size-4 text-brand-text" />
+                  <span>Create class</span>
+                </Link>
+              </Button>
+            )}
             <Button
               asChild
-              variant="secondary"
+              variant="outline"
               size="sm"
               className="w-full justify-start"
             >
-              <Link to="/classes/new" onClick={onNavigate}>
-                <Plus aria-hidden="true" className="size-4 text-brand-text" />
-                <span>Create class</span>
+              <Link to="/join" onClick={onNavigate}>
+                <UserPlus aria-hidden="true" className="size-4 text-muted-foreground" />
+                <span>Join a class</span>
               </Link>
             </Button>
-          )}
-          <Button
-            asChild
-            variant="outline"
-            size="sm"
-            className="w-full justify-start"
-          >
-            <Link to="/join" onClick={onNavigate}>
-              <UserPlus aria-hidden="true" className="size-4 text-muted-foreground" />
-              <span>Join a class</span>
-            </Link>
-          </Button>
-        </div>
+          </div>
+        )}
       </div>
 
       <div className="grid gap-3 border-t border-border-subtle pt-2">
@@ -273,8 +278,16 @@ function SidebarNav({
   );
 }
 
-function pageTitleForPath(pathname: string): string {
-  if (pathname === "/") return "Beadles++ | Class attendance for university beadles";
+const SIGNED_IN_PATHS = ["/classes", "/join", "/account", "/feedback"];
+
+function pageTitleForPath(pathname: string, signedIn = true): string {
+  // Signed-out visitors to a signed-in page see the sign-in screen, so say so.
+  if (
+    !signedIn &&
+    SIGNED_IN_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
+  )
+    return "Sign in | Beadles++";
+  if (pathname === "/") return "Beadles++ | Independent attendance tool for ADNU beadles and students";
   if (pathname === "/apply") return "Request beadle access | Beadles++";
   if (pathname.startsWith(BETA_REVIEW_PREFIX)) return "Review beadle access request | Beadles++";
   if (pathname === "/privacy") return "Privacy notice | Beadles++";
@@ -286,8 +299,9 @@ function pageTitleForPath(pathname: string): string {
   if (pathname === "/account") return "Account | Beadles++";
   if (pathname === "/feedback") return "Send feedback | Beadles++";
   if (pathname === "/auth/callback") return "Signing in | Beadles++";
+  if (pathname.startsWith("/classes/") && pathname.endsWith("/edit")) return "Edit class | Beadles++";
   if (pathname.startsWith("/classes/")) return "Class workspace | Beadles++";
-  return "Beadles++";
+  return "Page not found | Beadles++";
 }
 
 function BrandMark() {
@@ -311,6 +325,58 @@ function BrandMark() {
   );
 }
 
+function DemoAnnouncement({ demo }: { demo: DemoSession }) {
+  return (
+    <div
+      role="region"
+      aria-label="Feedback announcement"
+      className="border-t border-border-subtle bg-brand-tint/45"
+    >
+      <div className="mx-auto flex w-full max-w-[68rem] items-center justify-between gap-3 px-4 py-1.5 sm:px-6 lg:px-8">
+        <p className="min-w-0 text-xs leading-snug text-foreground sm:text-sm">
+          Have feedback on Beadles++?{" "}
+          <span className="hidden text-muted-foreground sm:inline">
+            Rate the app or tell us what we could improve.
+          </span>
+        </p>
+        <Button
+          type="button"
+          size="sm"
+          variant="secondary"
+          className="shrink-0"
+          onClick={demo.openFeedback}
+        >
+          <MessageSquare aria-hidden="true" className="size-4" />
+          <span>Leave feedback</span>
+        </Button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * Publishes the sticky header's rendered height as --app-header-h so sticky
+ * sidebars, toolbars and the tour sit below it, including the taller demo header.
+ */
+function useStickyHeaderHeight() {
+  const ref = useRef<HTMLElement>(null);
+  useEffect(() => {
+    const header = ref.current;
+    if (!header || typeof ResizeObserver === "undefined") return;
+    const root = document.documentElement;
+    const update = () =>
+      root.style.setProperty("--app-header-h", `${header.getBoundingClientRect().height}px`);
+    update();
+    const observer = new ResizeObserver(update);
+    observer.observe(header);
+    return () => {
+      observer.disconnect();
+      root.style.removeProperty("--app-header-h");
+    };
+  }, []);
+  return ref;
+}
+
 export function AppShell() {
   useBlocker({
     shouldBlockFn: () => !allowAttendanceNavigation(),
@@ -321,12 +387,17 @@ export function AppShell() {
   const pathname = useLocation({ select: (loc) => loc.pathname });
   const { resolvedTheme, toggle } = useTheme();
   const isDesktop = useIsDesktop();
+  const demo = useDemo();
+  const headerRef = useStickyHeaderHeight();
 
-  const [desktopOpen, setDesktopOpen] = useState<boolean>(readStoredSidebarOpen);
+  const [desktopOpen, setDesktopOpen] = useState<boolean>(() =>
+    demo ? true : readStoredSidebarOpen(),
+  );
   const [mobileOpenPath, setMobileOpenPath] = useState<string | null>(null);
 
   const isSignedIn = state.status === "pending-access";
-  const launchHoldActive = isLaunchHoldEnabled();
+  // The public demo never touches the workspace, so the launch hold does not apply.
+  const launchHoldActive = !demo && isLaunchHoldEnabled();
   const isOperatorPreview =
     launchHoldActive && isSignedIn && isLaunchHoldOperator(state.email);
   const isHoldBlocked =
@@ -336,6 +407,8 @@ export function AppShell() {
   const showSidebar =
     !isHoldBlocked &&
     isSignedIn &&
+    // The demo tour and acknowledgement fill the screen until the visitor confirms.
+    (!demo || demo.acknowledged) &&
     pathname !== "/" &&
     pathname !== "/apply" &&
     !pathname.startsWith(BETA_REVIEW_PREFIX) &&
@@ -343,15 +416,20 @@ export function AppShell() {
   const mobileOpen = showSidebar && !isDesktop && mobileOpenPath === pathname;
   const sidebarExpanded = isDesktop ? desktopOpen : mobileOpen;
 
-  useEffect(() => {
-    document.title = pageTitleForPath(pathname);
-  }, [pathname]);
+  // A layout effect, so pages with data-specific titles (usePageTitle) override it.
+  useLayoutEffect(() => {
+    document.title = demo
+      ? pathname === "/"
+        ? "Try the demo | Beadles++"
+        : `Demo · ${pageTitleForPath(pathname)}`
+      : pageTitleForPath(pathname, isSignedIn);
+  }, [pathname, demo, isSignedIn]);
 
   function handleToggleSidebar() {
     if (isDesktop) {
       setDesktopOpen((prev) => {
         const next = !prev;
-        writeStoredSidebarOpen(next);
+        if (!demo) writeStoredSidebarOpen(next);
         return next;
       });
     } else {
@@ -378,7 +456,7 @@ export function AppShell() {
         Skip to content
       </a>
 
-      <header className="sticky top-0 z-30 border-b border-border-subtle bg-card/85 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
+      <header ref={headerRef} className="sticky top-0 z-30 border-b border-border-subtle bg-card/85 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
         <div
           className={cn(
             "flex items-center justify-between gap-3 py-1.5",
@@ -393,6 +471,7 @@ export function AppShell() {
                 type="button"
                 variant="ghost"
                 size="icon"
+                className="shrink-0"
                 onClick={handleToggleSidebar}
                 aria-label={
                   sidebarExpanded ? "Hide class sidebar" : "Show class sidebar"
@@ -406,30 +485,81 @@ export function AppShell() {
             <Link
               to={isSignedIn && !isHoldBlocked ? "/classes" : "/"}
               className={cn(
-                "inline-flex min-h-11 items-center gap-2 rounded-[var(--radius-inner)] px-1.5 font-semibold tracking-tight text-foreground transition-colors can-hover:hover:text-primary",
+                "inline-flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-[var(--radius-inner)] px-1.5 font-semibold tracking-tight text-foreground transition-colors can-hover:hover:text-primary",
                 (!isSignedIn || isHoldBlocked) && "lg:gap-2.5 lg:text-[1.0625rem]",
               )}
             >
               <BrandMark />
-              <span>Beadles++</span>
+              {/* Public and demo headers carry extra controls; keep the logo only on the narrowest phones. */}
+              <span
+                className={
+                  demo && showSidebar
+                    ? "max-[399px]:sr-only"
+                    : demo || !isSignedIn || isHoldBlocked
+                      ? "max-[359px]:sr-only"
+                      : undefined
+                }
+              >
+                Beadles++
+              </span>
             </Link>
           </div>
 
           <div className="flex items-center gap-1">
-            {!isSignedIn || isHoldBlocked ? (
+            {demo ? (
+              <>
+                <span className="inline-flex items-center gap-1 rounded-full bg-brand-tint px-2.5 py-1 text-xs font-semibold text-brand-text">
+                  <FlaskConical aria-hidden="true" className="size-3.5" />
+                  <span>Demo</span>
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon"
+                  onClick={toggle}
+                  aria-label={
+                    resolvedTheme === "dark"
+                      ? "Switch to light mode"
+                      : "Switch to dark mode"
+                  }
+                >
+                  {resolvedTheme === "dark" ? (
+                    <Sun aria-hidden="true" className="size-4" />
+                  ) : (
+                    <Moon aria-hidden="true" className="size-4" />
+                  )}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="shrink-0 whitespace-nowrap"
+                  onClick={demo.exit}
+                >
+                  <LogOut aria-hidden="true" className="size-4" />
+                  <span
+                    className={
+                      showSidebar
+                        ? "sr-only min-[460px]:not-sr-only"
+                        : "sr-only min-[400px]:not-sr-only"
+                    }
+                  >
+                    Exit demo
+                  </span>
+                </Button>
+              </>
+            ) : !isSignedIn || isHoldBlocked ? (
               <>
                 <nav
                   aria-label="Public navigation"
                   className="flex items-center gap-0.5 lg:gap-1"
                 >
-                  {!launchHoldActive && (
-                    <Link
-                      to="/apply"
-                      className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-brand-text transition-colors can-hover:hover:bg-brand-tint/60 sm:px-3.5 lg:px-4 lg:text-[0.9375rem]"
-                    >
-                      Apply
-                    </Link>
-                  )}
+                  <Link
+                    to="/apply"
+                    className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-brand-text transition-colors can-hover:hover:bg-brand-tint/60 sm:px-3.5 lg:px-4 lg:text-[0.9375rem]"
+                  >
+                    Apply
+                  </Link>
                   <Link
                     to="/privacy"
                     className="inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-muted-foreground transition-colors can-hover:hover:bg-secondary can-hover:hover:text-foreground sm:px-3.5 lg:px-4 lg:text-[0.9375rem]"
@@ -512,7 +642,7 @@ export function AppShell() {
                       )}
                       <span>Appearance</span>
                     </span>
-                    <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-medium text-muted-foreground">
+                    <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
                       {resolvedTheme === "dark" ? "Dark" : "Light"}
                     </span>
                   </DropdownMenuItem>
@@ -572,6 +702,7 @@ export function AppShell() {
             )}
           </div>
         </div>
+        {demo && <DemoAnnouncement demo={demo} />}
       </header>
 
       {showSidebar && !isDesktop && (
@@ -605,7 +736,12 @@ export function AppShell() {
 
       <div className="flex w-full min-w-0 flex-1">
         {showSidebar && isDesktop && desktopOpen && (
-          <aside className="beadle-scroll sticky top-14 flex h-[calc(100dvh-3.5rem)] w-64 shrink-0 flex-col overflow-y-auto border-r border-border-subtle bg-card/50 p-3.5">
+          <aside
+            className={cn(
+              "beadle-scroll sticky flex w-64 shrink-0 flex-col overflow-y-auto border-r border-border-subtle bg-card/50 p-3.5",
+              "top-[var(--app-header-h,3.5rem)] h-[calc(100dvh-var(--app-header-h,3.5rem))]",
+            )}
+          >
             <SidebarNav
               userId={state.userId}
               pathname={pathname}
@@ -628,8 +764,8 @@ export function AppShell() {
                 <strong className="font-semibold text-foreground">
                   Pre-launch hold active:
                 </strong>{" "}
-                Public visitors and closed-beta testers see the release update
-                notice. Operator preview is unlocked for {state.email}.
+                Workspace access is paused for other accounts. Operator
+                preview is unlocked for {state.email}.
               </div>
             )}
             <ConnectionStatus />

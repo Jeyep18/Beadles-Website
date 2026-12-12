@@ -47,6 +47,7 @@ import {
 } from "@/features/classes/model";
 import { classRole, useClassesData } from "@/features/classes/queries";
 import { cn } from "@/lib/utils";
+import { usePageTitle } from "@/lib/page-title";
 import { AttendanceEditor } from "./editor";
 import { AttendanceContext, type AttendanceGateway } from "./gateway";
 import {
@@ -94,12 +95,17 @@ export function MeetingPage({
   const gateway = useContext(AttendanceContext);
   const classesQuery = useClassesData(userId);
   const attendanceQuery = useAttendanceQuery(userId, classId);
+  const titleClass = classesQuery.data?.classes.find((row) => row.id === classId)?.title;
+  const titleDate = attendanceQuery.data?.sessions.find((row) => row.id === sessionId)?.local_date;
+  usePageTitle(titleClass ? `${titleDate ? `${titleDate} meeting · ` : ""}${titleClass}` : null);
 
   if (!gateway) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Attendance service unavailable</CardTitle>
+          <CardTitle>
+            <h1>Attendance service unavailable</h1>
+          </CardTitle>
           <CardDescription>
             Check your configuration and reload the page.
           </CardDescription>
@@ -182,7 +188,9 @@ export function MeetingPage({
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Meeting not found</CardTitle>
+          <CardTitle className="text-xl">
+            <h1>Meeting not found</h1>
+          </CardTitle>
           <CardDescription>
             This meeting does not exist or you do not have access to it.
           </CardDescription>
@@ -206,7 +214,9 @@ export function MeetingPage({
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Manager view only</CardTitle>
+          <CardTitle className="text-xl">
+            <h1>Manager view only</h1>
+          </CardTitle>
           <CardDescription>
             View your published attendance history from the class page.
           </CardDescription>
@@ -332,7 +342,7 @@ function MeetingContent({
               <Button
                 variant="ghost"
                 size="sm"
-                className="min-h-10 px-3 text-xs font-medium text-absent/90 can-hover:hover:bg-absent-surface can-hover:hover:text-absent"
+                className="min-h-11 px-3 text-xs font-medium text-absent/90 can-hover:hover:bg-absent-surface can-hover:hover:text-absent"
                 onClick={() => setCancelOpen(true)}
               >
                 <Ban aria-hidden="true" className="size-3.5" />
@@ -560,7 +570,7 @@ function PublishedMeetingSection({
                 data-mark={mark}
                 className="grid min-w-0 content-start gap-1 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-2.5 py-2 text-[var(--mark-ink)] sm:px-3 sm:py-2.5"
               >
-                <dt className="text-[11px] font-semibold sm:text-xs">
+                <dt className="text-xs font-semibold sm:text-xs">
                   {markLabels[mark]}
                 </dt>
                 <dd className="text-xl leading-tight font-bold tabular-nums sm:text-2xl">
@@ -595,7 +605,7 @@ function PublishedMeetingSection({
                 type="button"
                 aria-label="Clear student search"
                 onClick={() => setSearch("")}
-                className="absolute top-1/2 right-0.5 inline-flex size-9 min-h-0 -translate-y-1/2 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-colors can-hover:hover:text-foreground"
+                className="absolute top-1/2 right-0.5 inline-flex size-9 min-h-0 -translate-y-1/2 cursor-pointer before:absolute before:-inset-1 before:content-[''] items-center justify-center rounded-full text-muted-foreground transition-colors can-hover:hover:text-foreground"
               >
                 <X className="size-4" aria-hidden="true" />
               </button>
@@ -616,7 +626,7 @@ function PublishedMeetingSection({
             <div
               aria-hidden="true"
               className={cn(
-                "hidden border-b border-border-subtle bg-secondary/25 px-6 py-2 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase md:grid md:items-center md:gap-3",
+                "hidden border-b border-border-subtle bg-secondary/25 px-6 py-2 text-xs font-semibold tracking-wider text-muted-foreground uppercase md:grid md:items-center md:gap-3",
                 archived
                   ? "md:grid-cols-[minmax(0,1fr)_7.5rem_6.5rem]"
                   : "md:grid-cols-[minmax(0,1fr)_7.5rem_12.5rem_2.5rem]",
@@ -646,18 +656,19 @@ function PublishedMeetingSection({
                         : "md:grid-cols-[minmax(0,1fr)_7.5rem_12.5rem_2.5rem]",
                     )}
                   >
-                    <span className="min-w-0 flex-1 text-sm leading-snug font-medium text-foreground [overflow-wrap:anywhere] md:flex-none">
+                    <span className="min-w-0 basis-[calc(100%-3.5rem)] grow text-sm leading-snug font-medium break-words text-foreground md:basis-auto md:grow-0">
                       {row.roster_name}
                     </span>
 
-                    <div className="flex shrink-0 items-center md:justify-start">
+                    {/* Phones: name and pencil share the first line; marks and excuse wrap below. */}
+                    <div className="flex shrink-0 items-center max-md:order-3 md:justify-start">
                       <MarkBadge mark={mark} />
                     </div>
 
                     {(isExcused || (!archived && mark === "A")) ? (
-                      <div className="flex shrink-0 flex-wrap items-center gap-1.5 md:min-w-0 md:flex-nowrap md:gap-2">
+                      <div className="flex shrink-0 flex-wrap items-center gap-1.5 max-md:order-3 md:min-w-0 md:flex-nowrap md:gap-2">
                         {isExcused && (
-                          <Badge variant="brand" className="shrink-0 text-[11px]">
+                          <Badge variant="brand" className="shrink-0 text-xs">
                             Excused
                           </Badge>
                         )}
@@ -666,7 +677,7 @@ function PublishedMeetingSection({
                             type="button"
                             variant="outline"
                             size="sm"
-                            className="h-8 min-h-0 px-2.5 text-[11px] sm:h-9 sm:px-3 sm:text-xs"
+                            className="min-h-11 px-3 text-xs md:h-9 md:min-h-0"
                             onClick={() =>
                               setExcusing({
                                 enrollment_id: row.enrollment_id,
@@ -684,13 +695,13 @@ function PublishedMeetingSection({
                     )}
 
                     {!archived && (
-                      <div className="ml-auto flex shrink-0 justify-end md:ml-0">
+                      <div className="ml-auto flex shrink-0 justify-end max-md:order-2 md:ml-0">
                         <Tooltip>
                           <TooltipTrigger asChild>
                             <Button
                               variant="ghost"
                               size="icon"
-                              className="size-9 min-h-0 shrink-0 md:size-10"
+                              className="size-11 shrink-0 md:size-10 md:min-h-0"
                               aria-label={`Correct attendance for ${row.roster_name}`}
                               onClick={() =>
                                 setCorrecting({
@@ -760,7 +771,7 @@ function PublishedMeetingSection({
                     </span>
                     <Badge
                       variant="secondary"
-                      className="shrink-0 text-[11px] tabular-nums"
+                      className="shrink-0 text-xs tabular-nums"
                     >
                       Rev {row.revision}
                     </Badge>
@@ -781,11 +792,11 @@ function PublishedMeetingSection({
                     {row.reason}
                   </p>
 
-                  <p className="text-[11px] text-muted-foreground tabular-nums">
+                  <p className="text-xs text-muted-foreground tabular-nums">
                     {new Date(row.changed_at).toLocaleString("en-PH", {
                       timeZone: "Asia/Manila",
                     })}{" "}
-                    Asia/Manila
+                    (Manila time)
                   </p>
                 </li>
               );
@@ -1074,6 +1085,9 @@ function CorrectionDialog({
                   const Icon = markIcons[option];
                   const isCurrent = student.currentMark === option;
                   const checked = mark === option && !isCurrent;
+                  // Radio group pattern: one tab stop; arrows move between the marks that can be chosen.
+                  const choices = availableMarks.filter((m) => m !== student.currentMark);
+                  const tabStop = choices.includes(mark) ? mark : choices[0];
                   return (
                     <button
                       key={option}
@@ -1081,9 +1095,26 @@ function CorrectionDialog({
                       role="radio"
                       aria-checked={checked}
                       disabled={isCurrent}
+                      tabIndex={option === tabStop ? 0 : -1}
                       data-mark={option}
                       onClick={() => {
                         if (!isCurrent) setMark(option);
+                      }}
+                      onKeyDown={(event) => {
+                        const step =
+                          event.key === "ArrowRight" || event.key === "ArrowDown"
+                            ? 1
+                            : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                              ? -1
+                              : 0;
+                        if (!step || choices.length === 0) return;
+                        event.preventDefault();
+                        const at = choices.indexOf(option);
+                        const next = choices[(at + step + choices.length) % choices.length]!;
+                        setMark(next);
+                        event.currentTarget.parentElement
+                          ?.querySelector<HTMLElement>(`[data-mark="${next}"]`)
+                          ?.focus();
                       }}
                       className={cn(
                         "flex min-h-11 items-center justify-center gap-1.5 rounded-full border px-2.5 py-1.5 text-sm font-medium transition-[background-color,border-color,color] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",

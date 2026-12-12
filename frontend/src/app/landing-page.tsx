@@ -1,4 +1,5 @@
-import { useState } from "react";
+import { useContext, useState, type KeyboardEvent } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { Link, Navigate, useSearch, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
@@ -25,17 +26,19 @@ import { APPLY_PATH, clearApplyIntent } from "@/features/apply/apply-intent";
 import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useAuth } from "@/features/auth/context";
 import { GoogleSignIn } from "@/features/auth/google-sign-in";
-import { BetaProgress } from "@/features/beta/progress";
 import {
   acknowledgeTour,
   hasSeenOnboarding,
   markOnboardingSeen,
 } from "@/features/auth/onboarding";
+import { ClassesContext } from "@/features/classes/context";
 import { readInviteIntent } from "@/features/classes/invite-intent";
+import { DEMO_BASE_PATH } from "@/features/demo/demo-context";
+import { DemoFeedbackMetrics } from "@/features/feedback/demo-metrics";
 import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
 
-import { AttendanceTour } from "./attendance-tour";
+import { AttendanceTour } from "./lazy-pages";
 type RegisterMark = "P" | "A" | "L";
 
 const REGISTER_ROWS: ReadonlyArray<{
@@ -154,25 +157,41 @@ function AttendanceRegisterPreview() {
                     {entry.name}
                   </span>
                   <div
-                    role="group"
+                    role="radiogroup"
                     aria-label={`Mark for ${entry.name}`}
                     className="flex shrink-0 items-center gap-1 lg:gap-1.5"
                   >
-                    {REGISTER_MARK_OPTIONS.map((option) => {
+                    {REGISTER_MARK_OPTIONS.map((option, optionIndex) => {
                       const active = current === option.code;
+                      const choose = (code: typeof option.code) =>
+                        setMarks((prev) => ({ ...prev, [entry.name]: code }));
+                      // One tab stop per student; arrow keys move between P, A and L.
+                      const onKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
+                        const step =
+                          event.key === "ArrowRight" || event.key === "ArrowDown"
+                            ? 1
+                            : event.key === "ArrowLeft" || event.key === "ArrowUp"
+                              ? -1
+                              : 0;
+                        if (!step) return;
+                        event.preventDefault();
+                        const count = REGISTER_MARK_OPTIONS.length;
+                        const nextIndex = (optionIndex + step + count) % count;
+                        choose(REGISTER_MARK_OPTIONS[nextIndex]!.code);
+                        const group = event.currentTarget.parentElement;
+                        (group?.children[nextIndex] as HTMLElement | undefined)?.focus();
+                      };
                       return (
                         <button
                           key={option.code}
                           type="button"
+                          role="radio"
                           data-mark={option.code}
-                          aria-pressed={active}
+                          aria-checked={active}
+                          tabIndex={active ? 0 : -1}
                           aria-label={`${option.label} for ${entry.name}`}
-                          onClick={() =>
-                            setMarks((prev) => ({
-                              ...prev,
-                              [entry.name]: option.code,
-                            }))
-                          }
+                          onKeyDown={onKeyDown}
+                          onClick={() => choose(option.code)}
                           className={cn(
                             "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-xs font-semibold select-none transition-colors motion-safe:active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:text-[0.8125rem]",
                             active
@@ -255,12 +274,12 @@ function WorkflowShowcase() {
                       {student.name}
                     </span>
                     {student.linked ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-present lg:text-xs">
+                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-present">
                         <CheckCircle2 aria-hidden="true" className="size-3 lg:size-3.5" />
                         <span>Linked</span>
                       </span>
                     ) : (
-                      <span className="shrink-0 text-[11px] text-muted-foreground lg:text-xs">
+                      <span className="shrink-0 text-xs text-muted-foreground">
                         Roster
                       </span>
                     )}
@@ -283,7 +302,7 @@ function WorkflowShowcase() {
             <CardContent className="grid min-w-0 gap-2.5 text-xs lg:text-[0.8125rem]">
               <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums lg:gap-2">
                 <div className="rounded-[var(--radius-inner)] border border-border-subtle bg-background/80 p-2 lg:p-2.5">
-                  <span className="block text-[11px] text-muted-foreground lg:text-xs">
+                  <span className="block text-xs text-muted-foreground">
                     Rate
                   </span>
                   <span className="text-base font-bold text-foreground lg:text-lg">
@@ -291,11 +310,11 @@ function WorkflowShowcase() {
                   </span>
                 </div>
                 <div className="rounded-[var(--radius-inner)] border border-absent/25 bg-absent-surface p-2 text-absent lg:p-2.5">
-                  <span className="block text-[11px] lg:text-xs">Absences</span>
+                  <span className="block text-xs">Absences</span>
                   <span className="text-base font-bold lg:text-lg">1</span>
                 </div>
                 <div className="rounded-[var(--radius-inner)] border border-late/30 bg-late-surface p-2 text-late lg:p-2.5">
-                  <span className="block text-[11px] lg:text-xs">Lates</span>
+                  <span className="block text-xs">Lates</span>
                   <span className="text-base font-bold lg:text-lg">1</span>
                 </div>
               </div>
@@ -305,10 +324,10 @@ function WorkflowShowcase() {
                   Nov 18 · 9:00 AM
                 </span>
                 <div className="flex flex-wrap items-center gap-1">
-                  <Badge variant="destructive" className="text-[11px] lg:text-xs">
+                  <Badge variant="destructive" className="text-xs">
                     Absent
                   </Badge>
-                  <Badge variant="brand" className="text-[11px] lg:text-xs">
+                  <Badge variant="brand" className="text-xs">
                     Excused
                   </Badge>
                 </div>
@@ -332,7 +351,7 @@ function WorkflowShowcase() {
                   <span className="font-semibold text-foreground">
                     CSMC 101 · Sec A
                   </span>
-                  <span className="text-[11px] text-muted-foreground tabular-nums lg:text-xs">
+                  <span className="text-xs text-muted-foreground tabular-nums">
                     6 meetings
                   </span>
                 </div>
@@ -369,6 +388,19 @@ export function LandingPage() {
   const online = useOnline();
   const search = useSearch({ strict: false });
   const forceGuide = Boolean(search.guide);
+  const gateway = useContext(ClassesContext);
+  // Same query as /apply, so availability copy matches the launch gate there.
+  const intake = useQuery({
+    queryKey: ["beadle-application-intake"],
+    queryFn: () => gateway!.applicationsOpen(),
+    enabled: gateway !== null && state.status !== "pending-access",
+    retry: false,
+  });
+  const applyLabel = intake.isSuccess
+    ? intake.data
+      ? "Apply for beadle access"
+      : "Beadle applications open soon"
+    : "Beadle early access";
 
   if (state.status === "pending-access") {
     if (readInviteIntent()) return <Navigate to="/join" replace />;
@@ -401,7 +433,7 @@ export function LandingPage() {
             variant="brand"
             className="lg:px-3.5 lg:py-1 lg:text-[0.8125rem]"
           >
-            Independent ADNU tool
+            Beadles++ Early Access
           </Badge>
           <h1
             id="landing-heading"
@@ -410,10 +442,9 @@ export function LandingPage() {
             Class attendance, in one place
           </h1>
           <p className="max-w-[34ch] text-center text-sm leading-relaxed text-muted-foreground sm:max-w-lg lg:max-w-2xl lg:text-lg lg:leading-relaxed">
-            Beadles++ is an independent, optional attendance tool for ADNU
-            beadles and students. It runs alongside the existing university
-            attendance process, and your course professor remains the authority
-            on attendance decisions and final grades.
+            Take attendance on your phone, correct marks, and export a PDF for
+            your professor. Students can check their own published attendance.
+            Beadles++ is an independent, optional tool for ADNU classes.
           </p>
         </div>
 
@@ -423,21 +454,28 @@ export function LandingPage() {
             size="lg"
             className="group w-full max-w-[17rem] pr-5 pl-6 shadow-raised lg:min-h-[3.375rem] lg:max-w-[20rem] lg:pr-6 lg:pl-7 lg:text-base"
           >
-            <Link to={APPLY_PATH}>
-              <span>Request beadle access</span>
+            {/* A full page load: /demo runs its own isolated runtime. */}
+            <a href={DEMO_BASE_PATH} aria-describedby="demo-cta-note">
+              <span>Try the demo</span>
               <ArrowRight
                 aria-hidden="true"
-                className="size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-150 motion-safe:group-hover:translate-x-0.5 lg:size-[1.125rem]"
+                className="size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-150 motion-safe:can-hover:group-hover:translate-x-0.5 lg:size-[1.125rem]"
               />
-            </Link>
+            </a>
           </Button>
-
           <span
-            aria-hidden="true"
-            className="pt-1 text-xs text-muted-foreground/80 lg:text-sm"
+            id="demo-cta-note"
+            className="text-xs text-muted-foreground lg:text-sm"
           >
-            or
+            No sign-in needed
           </span>
+
+          <Link
+            to={APPLY_PATH}
+            className="mt-2 inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-brand-text underline decoration-brand-text/40 underline-offset-4 transition-colors can-hover:hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:text-[0.9375rem]"
+          >
+            {applyLabel}
+          </Link>
 
           <button
             type="button"
@@ -448,13 +486,13 @@ export function LandingPage() {
             }}
             className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full px-3 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-4 transition-colors can-hover:hover:text-foreground can-hover:hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 lg:px-4 lg:text-sm"
           >
-            Continue with student sign-in
+            Already using Beadles++? Sign in
           </button>
         </div>
       </section>
 
       <WorkflowShowcase />
-      <BetaProgress />
+      <DemoFeedbackMetrics />
 
       <section
         id="student-sign-in"
@@ -588,7 +626,7 @@ export function LandingPage() {
                 </Link>
               </div>
 
-              <p className="text-[11px] text-muted-foreground/85 lg:text-xs">
+              <p className="text-xs text-muted-foreground">
                 Independent attendance tool by John Francis Espiritu · Not an
                 official ADNU system.
               </p>

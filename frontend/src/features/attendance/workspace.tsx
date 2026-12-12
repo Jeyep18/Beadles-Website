@@ -187,7 +187,7 @@ function Workspace({
           <p className="text-sm text-muted-foreground tabular-nums" role="status">
             {query.isError
               ? "Connection error. Showing the last confirmed read."
-              : `Last checked at ${localTime(new Date(query.dataUpdatedAt).toISOString())} Asia/Manila`}
+              : `Last checked at ${localTime(new Date(query.dataUpdatedAt).toISOString())} (Manila time)`}
           </p>
         </header>
         {manager && !readOnly && (

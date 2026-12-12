@@ -65,8 +65,8 @@ beforeAll(async () => {
     grant execute on function auth.uid() to authenticated,anon;
   `);
   for (const file of (await readdir("../backend/supabase/migrations"))
-    // Exercise the capacity migration on the V1 path recorded in staging.
-    .filter((f) => f.endsWith(".sql") && !f.endsWith("_v2_class_lifecycle.sql") && !f.endsWith("_beta_review_and_progress.sql") && !f.endsWith("_feedback_star_rating.sql"))
+    // Exercise the capacity migration on the V1 path recorded in staging, without the V5 launch dependency chain.
+    .filter((f) => f.endsWith(".sql") && !f.endsWith("_v2_class_lifecycle.sql") && !f.endsWith("_beta_review_and_progress.sql") && !f.endsWith("_feedback_star_rating.sql") && !f.endsWith("_beadle_application_intake.sql") && !f.endsWith("_public_demo_feedback.sql") && !f.endsWith("_demo_feedback_email.sql") && !f.endsWith("_public_launch_hardening.sql"))
     .sort()) {
     await db.exec(await readFile(`../backend/supabase/migrations/${file}`, "utf8"));
   }

@@ -108,8 +108,9 @@
   --card: oklch(0.195 0.01 250);
   --surface-raised: oklch(0.215 0.01 250);
   --surface-overlay: oklch(0.248 0.012 250);
-  --primary: oklch(0.575 0.205 var(--brand-h));
-  --primary-hover: color-mix(in oklch, var(--primary) 88%, white);
+  /* 0.535 keeps white button text above 4.5:1; hover darkens to stay above it. */
+  --primary: oklch(0.535 0.205 var(--brand-h));
+  --primary-hover: color-mix(in oklch, var(--primary) 88%, black);
   --primary-foreground: oklch(0.99 0.004 var(--brand-h));
   --brand-text: oklch(0.75 0.155 var(--brand-h));
   --brand-tint: oklch(0.26 0.058 var(--brand-h));
@@ -132,7 +133,7 @@
   --destructive-foreground: var(--absent-ink);
   --border: oklch(0.31 0.01 250);
   --border-subtle: oklch(0.265 0.01 250);
-  --input: oklch(0.47 0.015 250);
+  --input: oklch(0.51 0.015 250);
   --ring: var(--primary);
   --elevation-raised: 0 0 0 1px oklch(1 0 0 / 0.09);
   --elevation-sticky: 0 0 0 1px oklch(1 0 0 / 0.1), 0 10px 24px -6px oklch(0 0 0 / 0.45);
@@ -698,17 +699,30 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* [data-side] matches the specificity of the sliding sheet rules above. */
   .beadle-overlay[data-state="open"],
-  .beadle-sheet-content[data-state="open"],
+  .beadle-sheet-content[data-side][data-state="open"],
   .beadle-dialog-content[data-state="open"],
   .beadle-dropdown-content[data-state="open"] {
     animation: beadle-fade-in 120ms ease;
   }
   .beadle-overlay[data-state="closed"],
-  .beadle-sheet-content[data-state="closed"],
+  .beadle-sheet-content[data-side][data-state="closed"],
   .beadle-dialog-content[data-state="closed"],
   .beadle-dropdown-content[data-state="closed"] {
     animation: beadle-fade-out 100ms ease;
+  }
+  /* shadcn popovers, selects and tooltips zoom and slide; fade only. */
+  [data-slot="select-content"][data-state],
+  [data-slot="popover-content"][data-state],
+  [data-slot="tooltip-content"][data-state] {
+    animation-name: beadle-fade-in;
+    animation-duration: 120ms;
+  }
+  [data-slot="select-content"][data-state="closed"],
+  [data-slot="popover-content"][data-state="closed"],
+  [data-slot="tooltip-content"][data-state="closed"] {
+    animation-name: beadle-fade-out;
   }
   .role-choice-card {
     transition: none;
