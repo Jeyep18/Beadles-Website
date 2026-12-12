@@ -1,7 +1,7 @@
 {
-  "checkedAt": "2026-12-12T08:50:49.885Z",
+  "checkedAt": "2026-12-12T09:16:28.419Z",
   "result": "PASS",
-  "totalDecodedJsBytes": 1478001,
+  "totalDecodedJsBytes": 1478634,
   "jsAssetCount": 39,
   "assets": [
     {
@@ -13,24 +13,24 @@
       "bytes": 4668
     },
     {
-      "path": "dist\\assets\\account-page-C-EQJHjz.js",
+      "path": "dist\\assets\\account-page-Bw_Sjb5d.js",
       "bytes": 17274
     },
     {
-      "path": "dist\\assets\\alert-dialog-D--4XYIg.js",
+      "path": "dist\\assets\\alert-dialog-DpROjvU_.js",
       "bytes": 3504
     },
     {
-      "path": "dist\\assets\\apply-page-FJZ0Y9i1.js",
+      "path": "dist\\assets\\apply-page-B5y9fzeX.js",
       "bytes": 23054
-    },
-    {
-      "path": "dist\\assets\\attendance-tour-22kl60Px.js",
-      "bytes": 176715
     },
     {
       "path": "dist\\assets\\attendance-tour-DeRbE-Dj.css",
       "bytes": 17717
+    },
+    {
+      "path": "dist\\assets\\attendance-tour-Dxq1MMfr.js",
+      "bytes": 176715
     },
     {
       "path": "dist\\assets\\button-ImB_KufC.js",
@@ -41,7 +41,7 @@
       "bytes": 285
     },
     {
-      "path": "dist\\assets\\checkbox-DZugrwRf.js",
+      "path": "dist\\assets\\checkbox-BwqGLspH.js",
       "bytes": 4762
     },
     {
@@ -53,15 +53,15 @@
       "bytes": 332
     },
     {
-      "path": "dist\\assets\\class-form-sections-BJjnO2_b.js",
+      "path": "dist\\assets\\class-form-sections-KeFOm_S5.js",
       "bytes": 25311
     },
     {
-      "path": "dist\\assets\\class-page-Qzv3G2-h.js",
+      "path": "dist\\assets\\class-page-CabsMwU5.js",
       "bytes": 141611
     },
     {
-      "path": "dist\\assets\\classes-home-TCftLXmH.js",
+      "path": "dist\\assets\\classes-home-CV-JOcSn.js",
       "bytes": 18787
     },
     {
@@ -69,19 +69,19 @@
       "bytes": 199
     },
     {
-      "path": "dist\\assets\\collapsible-D8WiqRV2.js",
+      "path": "dist\\assets\\collapsible-BY_4ea0_.js",
       "bytes": 2617
     },
     {
-      "path": "dist\\assets\\create-class-page-Bk0HdkBq.js",
+      "path": "dist\\assets\\create-class-page-Ck5yCMUF.js",
       "bytes": 18547
     },
     {
-      "path": "dist\\assets\\demo-runtime-Cij25ws6.js",
+      "path": "dist\\assets\\demo-runtime-aYsV1RPp.js",
       "bytes": 15586
     },
     {
-      "path": "dist\\assets\\dialog-v8J2bCoz.js",
+      "path": "dist\\assets\\dialog-CX4Tz-7J.js",
       "bytes": 1975
     },
     {
@@ -93,11 +93,11 @@
       "bytes": 5141
     },
     {
-      "path": "dist\\assets\\edit-class-page-CYpnwLlp.js",
+      "path": "dist\\assets\\edit-class-page-DCw_Sup4.js",
       "bytes": 11064
     },
     {
-      "path": "dist\\assets\\feedback-page-flZvnLdk.js",
+      "path": "dist\\assets\\feedback-page-CZUDtMSu.js",
       "bytes": 11372
     },
     {
@@ -121,7 +121,7 @@
       "bytes": 8004
     },
     {
-      "path": "dist\\assets\\home-helpers-C2fgwZc_.js",
+      "path": "dist\\assets\\home-helpers-Dny52i5y.js",
       "bytes": 563
     },
     {
@@ -129,15 +129,15 @@
       "bytes": 118451
     },
     {
-      "path": "dist\\assets\\index-p6kDJ8uV.js",
-      "bytes": 818419
+      "path": "dist\\assets\\index-Dm1FDYm_.js",
+      "bytes": 819052
     },
     {
-      "path": "dist\\assets\\join-form-Bqt_7cY_.js",
+      "path": "dist\\assets\\join-form-Tn1w-o1w.js",
       "bytes": 7218
     },
     {
-      "path": "dist\\assets\\join-page-D6U6L13K.js",
+      "path": "dist\\assets\\join-page-CfnUWiex.js",
       "bytes": 1990
     },
     {
@@ -145,11 +145,11 @@
       "bytes": 1211
     },
     {
-      "path": "dist\\assets\\meeting-page-P7D-CY42.js",
+      "path": "dist\\assets\\meeting-page-D6B1iCQo.js",
       "bytes": 48413
     },
     {
-      "path": "dist\\assets\\page-title-bA8LEXuK.js",
+      "path": "dist\\assets\\page-title-Dzr5rQh_.js",
       "bytes": 229
     },
     {
@@ -157,11 +157,11 @@
       "bytes": 2583
     },
     {
-      "path": "dist\\assets\\report-dialog-3gbRG3Tf.js",
+      "path": "dist\\assets\\report-dialog-C4dBq-SG.js",
       "bytes": 35409
     },
     {
-      "path": "dist\\assets\\review-page-Bavayjez.js",
+      "path": "dist\\assets\\review-page-CyWGLmir.js",
       "bytes": 7851
     },
     {
@@ -169,7 +169,7 @@
       "bytes": 204
     },
     {
-      "path": "dist\\assets\\select-C-iZ5IF5.js",
+      "path": "dist\\assets\\select-CuEitylZ.js",
       "bytes": 23247
     },
     {
@@ -193,7 +193,7 @@
       "bytes": 351
     },
     {
-      "path": "dist\\assets\\workspace-tour-notice-CAV_U-3d.js",
+      "path": "dist\\assets\\workspace-tour-notice-DAGQH764.js",
       "bytes": 4561
     },
     {
