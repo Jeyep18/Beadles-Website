@@ -360,11 +360,12 @@ test("permitted main beadle creates class via V3 wizard without 320px overflow",
   expect(commands[0]?.action).toBe("create_class");
 
   await page.setViewportSize({ width: 320, height: 640 });
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
+  // Poll: the desktop sidebar collapses with a transition after the resize.
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth),
+    )
+    .toBe(true);
 });
 
 test("private invite fragment is scrubbed and a student joins without roster browsing", async ({
