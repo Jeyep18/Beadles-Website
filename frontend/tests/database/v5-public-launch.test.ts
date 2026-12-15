@@ -146,7 +146,7 @@ describe("V5 public launch controls (real embedded PostgreSQL/RLS)", () => {
     const v5Sql = await readFile(`../backend/supabase/migrations/${files[v5Index]}`, "utf8");
     await db.exec(v5Sql);
     await db.exec(v5Sql);
-  }, 40000);
+  }, 90000);
 
   afterAll(async () => {
     await db.close();

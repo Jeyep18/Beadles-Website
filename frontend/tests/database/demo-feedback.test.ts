@@ -74,7 +74,7 @@ describe("public demo feedback (real embedded PostgreSQL)", () => {
     const dir = "../backend/supabase/migrations";
     const files = (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort();
     for (const file of files) await db.exec(await readFile(`${dir}/${file}`, "utf8"));
-  }, 60000);
+  }, 90000);
   afterAll(async () => db.close());
 
   it("reports zero responses and no average before any submission", async () => {

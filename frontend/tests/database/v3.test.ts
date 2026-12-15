@@ -932,5 +932,5 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     } finally {
       await upgradeDb.close();
     }
-  }, 30000);
+  }, 90000);
 });

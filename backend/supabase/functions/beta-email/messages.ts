@@ -1,5 +1,5 @@
 export type ApplicationEmailKind = "operator" | "receipt" | "ready" | "access_open" | "paused" | "declined";
-export type EmailKind = ApplicationEmailKind | "feedback" | "demo_feedback";
+export type EmailKind = ApplicationEmailKind | "feedback" | "demo_feedback" | "digest";
 export type FeedbackCategory = "bug" | "suggestion" | "general";
 
 export interface ApplicationEmailJob {
@@ -37,7 +37,26 @@ export interface DemoFeedbackEmailJob {
   submittedAt: string;
 }
 
-export type EmailJob = ApplicationEmailJob | FeedbackEmailJob | DemoFeedbackEmailJob;
+/** Daily operator summary; figures are computed when the job is claimed. */
+export interface DigestEmailJob {
+  id: string;
+  attempt: number;
+  kind: "digest";
+  recipient: string;
+  date: string;
+  pendingApplications: number;
+  newApplications: number;
+  feedback: number;
+  feedbackAverage: number | null;
+  demoFeedback: number;
+  demoAverage: number | null;
+  emailIssues: number;
+  applicationsOpen: boolean;
+  managerAccessOpen: boolean;
+  appHold: boolean;
+}
+
+export type EmailJob = ApplicationEmailJob | FeedbackEmailJob | DemoFeedbackEmailJob | DigestEmailJob;
 
 export interface EmailConfig {
   origin: string;
@@ -121,8 +140,52 @@ function ratingText(rating: number | null | undefined): string | null {
     : null;
 }
 
+function plural(n: number, one: string, many = `${one}s`) {
+  return `${n} ${n === 1 ? one : many}`;
+}
+
+function withAverage(count: number, average: number | null, noun: string) {
+  return average === null ? plural(count, noun) : `${plural(count, noun)} (average ${average} / 5)`;
+}
+
 export function makeEmail(job: EmailJob, config: EmailConfig) {
   const from = `Beadles++ <${config.sender}>`;
+
+  if (job.kind === "digest") {
+    const url = new URL("/operator", config.origin).href;
+    const action = "Open the operator page";
+    const lines = [
+      `Pending applications: ${job.pendingApplications}${job.newApplications ? ` (${job.newApplications} new)` : ""}`,
+      `In-app feedback: ${withAverage(job.feedback, job.feedbackAverage, "response")}`,
+      `Demo feedback: ${withAverage(job.demoFeedback, job.demoAverage, "response")}`,
+      `Emails needing attention: ${job.emailIssues}`,
+    ];
+    const state = [
+      `Beadle applications: ${job.applicationsOpen ? "open" : "closed"}`,
+      `New beadle access: ${job.managerAccessOpen ? "open" : "paused"}`,
+      `Workspace hold: ${job.appHold ? "on" : "off"}`,
+    ];
+    const intro = "Here is your Beadles++ summary for the last 24 hours.";
+    const text = ["Hi John,", intro, lines.join("\n"), state.join("\n"), `${action}\n${url}`, "Beadles++"].join("\n\n");
+    const html = [
+      "<p>Hi John,</p>",
+      `<p>${intro}</p>`,
+      `<p>${lines.map(escapeHtml).join("<br>")}</p>`,
+      `<p>${state.map(escapeHtml).join("<br>")}</p>`,
+      `<p><a href="${escapeHtml(url)}">${action}</a></p>`,
+      "<p>Beadles++</p>",
+    ].join("");
+    const needsAction = job.pendingApplications + job.emailIssues;
+    return {
+      from,
+      to: [job.recipient],
+      subject: needsAction
+        ? `Beadles++ daily summary: ${plural(job.pendingApplications, "pending application")}, ${plural(job.emailIssues, "email issue")}`
+        : "Beadles++ daily summary",
+      text,
+      html,
+    };
+  }
 
   if (job.kind === "demo_feedback") {
     const rating = ratingText(job.rating);

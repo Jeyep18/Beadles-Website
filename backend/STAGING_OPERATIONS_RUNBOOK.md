@@ -42,6 +42,10 @@ How each setting behaves:
 
 Sign in with the operator account and open `/operator` (account menu → Operator). It lists pending beadle applications with Approve/Decline (each asks for confirmation), recent decisions, failed or needs-review email jobs, the latest signed-in and demo feedback, and the current launch switches. Switches are read-only there; change them with the SQL above. Approval emails are still manual while applicant emails are off.
 
+## Daily operator digest
+
+`beadles-operator-digest` (installed by [beta-cron.sql](supabase/beta-cron.sql)) runs `private.enqueue_operator_digest()` at 08:00 Asia/Manila. On days with something to report (pending applications, new applications or feedback in the last 24 hours, or failed/needs-review email jobs) it queues one `digest` email to the operator with those counts, the launch switches and a link to `/operator`. Quiet days send nothing. It uses the same queue, sender and pause control (`email_notice_version`) as the other operator emails. To stop it: `select cron.unschedule('beadles-operator-digest');`.
+
 ## Outage fallback ownership and reconciliation
 
 - **Beadle fallback custody.** Each class's main beadle owns and holds the approved paper attendance sheet or access-restricted spreadsheet whenever Beadles++, university sign-in, network connectivity, write budget, or operator support is unavailable. Restrict fallback sheets to the main beadle and course instructor; never post raw sheets in public or class-wide links.

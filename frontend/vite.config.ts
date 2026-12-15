@@ -18,5 +18,8 @@ export default defineConfig({
     restoreMocks: true,
     // Signed-in screens are lazy chunks compiled on first use in jsdom.
     testTimeout: 15_000,
+    // Each embedded-Postgres database suite replays every migration in beforeAll;
+    // under a full parallel run that can take well over the 10s default.
+    hookTimeout: 90_000,
   },
 });

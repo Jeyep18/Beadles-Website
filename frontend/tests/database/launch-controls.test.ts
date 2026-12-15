@@ -48,7 +48,7 @@ describe("runtime launch controls (real embedded PostgreSQL)", () => {
     for (const file of (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort()) {
       await db.exec(await readFile(`${dir}/${file}`, "utf8"));
     }
-  }, 60000);
+  }, 90000);
   afterAll(async () => {
     await db.close();
   });
