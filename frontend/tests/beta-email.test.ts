@@ -78,6 +78,7 @@ describe("beta email", () => {
     ["operator", "New Beadles++ beadle application", "Review application", `/beta-review/${job.applicationId}`, "waiting for your review"],
     ["receipt", "We received your Beadles++ beadle application", "Check application status", "/apply", "awaiting review"],
     ["ready", "Your Beadles++ beadle access is ready", "Open Beadles++", "/", "informed consent. Classmates who decline"],
+    ["access_open", "Your Beadles++ beadle access is now open", "Open Beadles++", "/", "approved application is now active"],
     ["paused", "Your Beadles++ application was approved", "Check access status", "/apply", "Manager access is currently paused."],
     ["declined", "Update on your Beadles++ beadle application", "View application status", "/apply", "was not approved at this time"],
   ] as const)("renders the %s subject, body, envelope and single link", (kind, subject, action, path, copy) => {

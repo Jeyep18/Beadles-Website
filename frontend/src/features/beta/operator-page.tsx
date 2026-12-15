@@ -23,6 +23,7 @@ export interface OperatorOverview {
     applicant_email: string;
     referral_source: string | null;
     submitted_at: string;
+    previously_disabled?: boolean;
   }[];
   recent_decisions: { id: string; applicant_name: string; applicant_email: string; status: Decision; reviewed_at: string }[];
   beta_feedback: {
@@ -149,6 +150,11 @@ export function OperatorPage({ userId }: { userId: string }) {
                     <p className="font-medium">{app.applicant_name}</p>
                     <p className="select-all text-muted-foreground">{app.applicant_email}</p>
                     {app.referral_source ? <p className="text-muted-foreground">Heard via: {app.referral_source}</p> : null}
+                    {app.previously_disabled ? (
+                      <p className="font-medium text-destructive">
+                        Beadle access for this account was disabled before. Approving turns it back on.
+                      </p>
+                    ) : null}
                     <p className="text-xs text-muted-foreground">
                       Submitted <time dateTime={app.submitted_at}>{fmt(app.submitted_at)}</time>
                     </p>
