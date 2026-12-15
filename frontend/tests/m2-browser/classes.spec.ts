@@ -153,6 +153,8 @@ async function setup(
       body = managerAccessOpen;
     else if (url.pathname.endsWith("/rpc/beadle_applications_open"))
       body = true;
+    else if (url.pathname.endsWith("/rpc/launch_status"))
+      body = { applications_open: true, app_hold: false };
     else if (url.pathname.endsWith("/profiles")) body = [{ id: userId }];
     else if (url.pathname.endsWith("/pilot_beadles"))
       body = manager ? [{ user_id: userId, enabled: true }] : [];

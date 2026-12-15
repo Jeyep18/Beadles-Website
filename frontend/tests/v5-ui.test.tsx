@@ -33,7 +33,6 @@ import {
 import {
   DEVELOPER_GITHUB_URL,
   isLaunchHoldBypassPath,
-  isLaunchHoldEnabled,
   isLaunchHoldOperator,
 } from "@/lib/launch-hold";
 
@@ -94,7 +93,9 @@ async function renderApp({
   workspace,
   attendance,
   onClassCommand,
+  launchStatus,
 }: {
+  launchStatus?: { applicationsOpen: boolean; appHold: boolean };
   path: string;
   userId?: string;
   email?: string;
@@ -109,6 +110,7 @@ async function renderApp({
   await controller.refresh();
   const classesGateway: ClassesGateway = {
     applicationsOpen: async () => true,
+    ...(launchStatus ? { launchStatus: async () => launchStatus } : {}),
     load: vi.fn(async () => workspace),
     command: vi.fn(async (action, input) =>
       onClassCommand ? onClassCommand(action, input) : { id: "ok" },
@@ -470,8 +472,6 @@ describe("V5 public launch UI workflows", () => {
   });
 
   it("keeps public early-access pages available during the workspace hold and allows operator bypass", async () => {
-    expect(isLaunchHoldEnabled("true")).toBe(true);
-    expect(isLaunchHoldEnabled("false")).toBe(false);
     expect(isLaunchHoldOperator("jfespiritu@adnu.edu.ph")).toBe(true);
     expect(isLaunchHoldOperator("tester@adnu.edu.ph")).toBe(false);
     expect(isLaunchHoldBypassPath("/privacy")).toBe(true);
@@ -480,8 +480,8 @@ describe("V5 public launch UI workflows", () => {
     expect(isLaunchHoldBypassPath("/apply")).toBe(true);
     expect(isLaunchHoldBypassPath("/classes")).toBe(false);
 
-    vi.stubEnv("VITE_LAUNCH_HOLD", "true");
-    try {
+    const held = { applicationsOpen: false, appHold: true };
+    {
       const minimalWorkspace: WorkspaceData = {
         canCreate: true,
         classes: [],
@@ -495,6 +495,7 @@ describe("V5 public launch UI workflows", () => {
         path: "/classes",
         email: "closed-beta-tester@adnu.edu.ph",
         workspace: minimalWorkspace,
+        launchStatus: held,
       });
       expect(
         await screen.findByRole("heading", {
@@ -517,6 +518,7 @@ describe("V5 public launch UI workflows", () => {
         path: "/classes",
         email: "jfespiritu@adnu.edu.ph",
         workspace: minimalWorkspace,
+        launchStatus: held,
       });
       expect(await screen.findByText(/Pre-launch hold active:/i)).toBeInTheDocument();
       expect(
@@ -524,8 +526,28 @@ describe("V5 public launch UI workflows", () => {
           name: /Beadles\+\+ workspace is temporarily unavailable/i,
         }),
       ).not.toBeInTheDocument();
-    } finally {
-      vi.unstubAllEnvs();
     }
+  });
+
+  it("lifts the workspace hold from the server switch without a rebuild", async () => {
+    const minimalWorkspace: WorkspaceData = {
+      canCreate: true,
+      classes: [],
+      enrollments: [],
+      requests: [],
+      invites: [],
+      patterns: [],
+      consentVersion: PRIVACY_NOTICE_VERSION,
+    };
+    await renderApp({
+      path: "/classes",
+      email: "closed-beta-tester@adnu.edu.ph",
+      workspace: minimalWorkspace,
+      launchStatus: { applicationsOpen: true, appHold: false },
+    });
+    expect(
+      await screen.findByRole("heading", { level: 1 }),
+    ).not.toHaveTextContent(/temporarily unavailable/i);
+    expect(screen.queryByText(/Pre-launch hold active:/i)).not.toBeInTheDocument();
   });
 });

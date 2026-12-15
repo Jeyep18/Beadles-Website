@@ -2,7 +2,7 @@ import { useContext } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { useVerificationPaused } from "@/features/auth/context";
 import { ClassesContext } from "./context";
-import type { ClassesGateway, ClassRecord, WorkspaceData } from "./gateway";
+import type { ClassesGateway, ClassRecord, LaunchStatus, WorkspaceData } from "./gateway";
 
 /** Single shared query for the signed-in user's class projection. Key: ["classes", userId]. */
 export function useClassesData(userId: string) {
@@ -56,4 +56,26 @@ export function classListFor(data: WorkspaceData, classId: string) {
     .sort((a, b) =>
       a.roster_name.localeCompare(b.roster_name, "en", { sensitivity: "base" }),
     );
+}
+
+/**
+ * Server launch switches, shared by the landing page, About page and workspace hold.
+ * Refetches every minute and on focus so an owner change shows up without a redeploy.
+ * Gateways without launchStatus (demo, older fixtures) report no hold.
+ */
+export function useLaunchStatus(options: { enabled?: boolean } = {}) {
+  const gateway = useContext(ClassesContext);
+  return useQuery({
+    queryKey: ["launch-status"],
+    queryFn: async (): Promise<LaunchStatus> => {
+      const source = gateway as ClassesGateway;
+      if (source.launchStatus) return source.launchStatus();
+      return { applicationsOpen: await source.applicationsOpen(), appHold: false };
+    },
+    enabled: Boolean(gateway) && (options.enabled ?? true),
+    retry: 1,
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+    refetchOnWindowFocus: true,
+  });
 }

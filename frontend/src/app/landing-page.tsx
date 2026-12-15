@@ -31,8 +31,8 @@ import {
 } from "@/features/auth/onboarding";
 import { readInviteIntent } from "@/features/classes/invite-intent";
 import { DEMO_BASE_PATH } from "@/features/demo/demo-context";
+import { useLaunchStatus } from "@/features/classes/queries";
 import { DemoFeedbackMetrics } from "@/features/feedback/demo-metrics";
-import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
 
 import { KikoRive } from "./kiko-rive";
@@ -356,9 +356,11 @@ function WorkflowShowcase() {
 export function LandingPage() {
   const { state, controller } = useAuth();
   const navigate = useNavigate();
-  const online = useOnline();
   const search = useSearch({ strict: false });
   const forceGuide = Boolean(search.guide);
+  // Buttons follow the server intake switch, so opening applications needs no redeploy.
+  const launch = useLaunchStatus({ enabled: state.status !== "pending-access" });
+  const applicationsOpen = launch.data?.applicationsOpen === true;
   if (state.status === "pending-access") {
     if (readInviteIntent()) return <Navigate to="/join" replace />;
     if (!forceGuide && hasSeenOnboarding(state.userId)) {
@@ -375,9 +377,6 @@ export function LandingPage() {
       />
     );
   }
-
-  const signInDisabled =
-    !online || state.status === "loading" || state.status === "unconfigured";
 
   return (
     <div className="grid min-w-0 gap-14 pb-6 lg:gap-20 lg:pb-12">
@@ -412,29 +411,42 @@ export function LandingPage() {
             className="landing-reveal flex w-full flex-wrap items-center gap-3 lg:mt-2"
             style={{ "--delay": "540ms" } as CSSProperties}
           >
-            <Button asChild size="lg" className="group grow sm:grow-0">
-              {/* A full page load keeps the demo runtime isolated. */}
-              <a href={DEMO_BASE_PATH} aria-describedby="demo-cta-note">
-                Try the demo
-                <ArrowRight
-                  aria-hidden="true"
-                  className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:can-hover:group-hover:translate-x-0.5"
-                />
-              </a>
-            </Button>
+            {applicationsOpen ? (
+              <>
+                <Button asChild size="lg" className="group grow sm:grow-0">
+                  <Link to="/apply" onClick={() => clearApplyIntent()}>
+                    Apply for early access
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:can-hover:group-hover:translate-x-0.5"
+                    />
+                  </Link>
+                </Button>
+                <Button asChild size="lg" variant="secondary">
+                  {/* A full page load keeps the demo runtime isolated. */}
+                  <a href={DEMO_BASE_PATH} aria-describedby="demo-cta-note">
+                    Try the demo
+                  </a>
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button asChild size="lg" className="group grow sm:grow-0">
+                  {/* A full page load keeps the demo runtime isolated. */}
+                  <a href={DEMO_BASE_PATH} aria-describedby="demo-cta-note">
+                    Try the demo
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:can-hover:group-hover:translate-x-0.5"
+                    />
+                  </a>
+                </Button>
+                <Button asChild size="lg" variant="secondary">
+                  <Link to="/apply">Beadle applications &amp; status</Link>
+                </Button>
+              </>
+            )}
             <span id="demo-cta-note" className="sr-only">No sign-in needed</span>
-            <Button
-              size="lg"
-              variant="secondary"
-              aria-label="Already using Beadles++? Sign in"
-              disabled={signInDisabled}
-              onClick={() => {
-                clearApplyIntent();
-                void controller.signIn();
-              }}
-            >
-              Sign in
-            </Button>
           </div>
         </div>
         <div
