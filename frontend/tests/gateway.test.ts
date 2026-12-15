@@ -4,6 +4,7 @@ import { supabaseGateway, AuthConnectionError } from "@/features/auth/gateway";
 import {
   createClassesGateway,
   ClassCommandError,
+  READ_PAGE_SIZE,
 } from "@/features/classes/gateway";
 import {
   createAttendanceGateway,
@@ -208,14 +209,18 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
       return { data: null, error: null };
     });
     const from = vi.fn((table: string) => {
+      const rows = tableRows[table] ?? [];
       const response = Promise.resolve({
-        data: tableRows[table] ?? [],
+        data: rows,
         error: null,
       });
       const chain = {
         select: vi.fn(() => chain),
         eq: vi.fn(() => chain),
         order: vi.fn(() => chain),
+        range: vi.fn((start: number, end: number) =>
+          Promise.resolve({ data: rows.slice(start, end + 1), error: null }),
+        ),
         limit: vi.fn(() => response),
         then: response.then.bind(response),
       };
@@ -242,6 +247,220 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
         late: null,
       },
     ]);
+  });
+
+  function makePaginatedMock(
+    tableRows: Record<string, unknown[]>,
+    overrides?: {
+      onRange?: (
+        table: string,
+        start: number,
+        end: number,
+        callIndex: number,
+      ) => { data: unknown[] | null; error: unknown } | undefined;
+    },
+  ) {
+    const ordersByTable: Record<string, string[][]> = {};
+    const rangesByTable: Record<string, [number, number][]> = {};
+    const rpc = vi.fn(async (name: string) => {
+      if (name === "activate_pilot_permission") return { data: true, error: null };
+      if (name === "manager_access_open") return { data: true, error: null };
+      if (name === "class_summaries") return { data: [], error: null };
+      return { data: null, error: null };
+    });
+    const from = vi.fn((table: string) => {
+      const rows = tableRows[table] ?? [];
+      const orderCalls: string[] = [];
+      const response = Promise.resolve({ data: rows, error: null });
+      const chain = {
+        select: vi.fn(() => chain),
+        eq: vi.fn(() => chain),
+        order: vi.fn((col: string) => {
+          orderCalls.push(col);
+          return chain;
+        }),
+        range: vi.fn((start: number, end: number) => {
+          (ordersByTable[table] ??= []).push([...orderCalls]);
+          const history = (rangesByTable[table] ??= []);
+          const callIndex = history.length;
+          history.push([start, end]);
+          const custom = overrides?.onRange?.(table, start, end, callIndex);
+          if (custom) return Promise.resolve(custom);
+          return Promise.resolve({
+            data: rows.slice(start, end + 1),
+            error: null,
+          });
+        }),
+        limit: vi.fn(() => response),
+        then: response.then.bind(response),
+      };
+      return chain;
+    });
+    const gateway = createClassesGateway({
+      rpc,
+      from,
+    } as unknown as SupabaseClient);
+    return { gateway, ordersByTable, rangesByTable };
+  }
+
+  it("paginates enrollments and join requests past 1,000 rows with deterministic ordering", async () => {
+    const enrollments = Array.from({ length: 2350 }, (_, i) => ({
+      id: `e-${String(i).padStart(4, "0")}`,
+      class_id: "c1",
+      roster_name: `Student ${i}`,
+      linked_user_id: null,
+      eligible_from: "-infinity",
+      eligible_until: null,
+      removed_at: null,
+    }));
+    const joinRequests = Array.from({ length: 1050 }, (_, i) => ({
+      id: `jr-${String(i).padStart(4, "0")}`,
+      class_id: "c1",
+      user_id: `u-${i}`,
+      roster_name: `Requester ${i}`,
+      state: "pending" as const,
+      revision: 1,
+      enrollment_id: null,
+    }));
+    const { gateway, ordersByTable, rangesByTable } = makePaginatedMock({
+      pilot_beadles: [{ user_id: "u1", enabled: true }],
+      enrollments,
+      join_requests: joinRequests,
+    });
+
+    const data = await gateway.load("u1");
+
+    expect(data.enrollments).toHaveLength(2350);
+    expect(data.enrollments[0]?.id).toBe("e-0000");
+    expect(data.enrollments[2349]?.id).toBe("e-2349");
+    expect(data.requests).toHaveLength(1050);
+    expect(data.requests[0]?.id).toBe("jr-0000");
+    expect(data.requests[1049]?.id).toBe("jr-1049");
+
+    expect(rangesByTable.enrollments).toEqual([
+      [0, READ_PAGE_SIZE - 1],
+      [READ_PAGE_SIZE, READ_PAGE_SIZE * 2 - 1],
+      [READ_PAGE_SIZE * 2, READ_PAGE_SIZE * 3 - 1],
+    ]);
+    expect(rangesByTable.join_requests).toEqual([
+      [0, READ_PAGE_SIZE - 1],
+      [READ_PAGE_SIZE, READ_PAGE_SIZE * 2 - 1],
+    ]);
+    expect(ordersByTable.enrollments?.[0]).toEqual(["created_at", "id"]);
+    expect(ordersByTable.join_requests?.[0]).toEqual(["created_at", "id"]);
+    expect(ordersByTable.classes?.[0]).toEqual(["created_at", "id"]);
+    expect(ordersByTable.class_invites?.[0]).toEqual(["created_at", "id"]);
+    expect(ordersByTable.class_schedule_patterns?.[0]).toEqual(["position", "id"]);
+  });
+
+  it("terminates cleanly on an exact 1,000-row boundary", async () => {
+    const enrollments = Array.from({ length: READ_PAGE_SIZE }, (_, i) => ({
+      id: `e-${i}`,
+      class_id: "c1",
+      roster_name: `Student ${i}`,
+      linked_user_id: null,
+      eligible_from: "-infinity",
+      eligible_until: null,
+      removed_at: null,
+    }));
+    const { gateway, rangesByTable } = makePaginatedMock({
+      pilot_beadles: [{ user_id: "u1", enabled: true }],
+      enrollments,
+    });
+
+    const data = await gateway.load("u1");
+
+    expect(data.enrollments).toHaveLength(READ_PAGE_SIZE);
+    expect(rangesByTable.enrollments).toEqual([
+      [0, READ_PAGE_SIZE - 1],
+      [READ_PAGE_SIZE, READ_PAGE_SIZE * 2 - 1],
+    ]);
+  });
+
+  it("deduplicates overlapping rows across page boundaries without dropping later rows", async () => {
+    const page1 = Array.from({ length: READ_PAGE_SIZE }, (_, i) => ({
+      id: `e-${i}`,
+      class_id: "c1",
+      roster_name: `Student ${i}`,
+      linked_user_id: null,
+      eligible_from: "-infinity",
+      eligible_until: null,
+      removed_at: null,
+    }));
+    const { gateway } = makePaginatedMock(
+      { pilot_beadles: [{ user_id: "u1", enabled: true }] },
+      {
+        onRange: (table, _start, _end, callIndex) => {
+          if (table !== "enrollments") return undefined;
+          if (callIndex === 0) return { data: page1, error: null };
+          return {
+            data: [
+              page1[READ_PAGE_SIZE - 1],
+              {
+                id: `e-${READ_PAGE_SIZE}`,
+                class_id: "c1",
+                roster_name: `Student ${READ_PAGE_SIZE}`,
+                linked_user_id: null,
+                eligible_from: "-infinity",
+                eligible_until: null,
+                removed_at: null,
+              },
+            ],
+            error: null,
+          };
+        },
+      },
+    );
+
+    const data = await gateway.load("u1");
+
+    expect(data.enrollments).toHaveLength(READ_PAGE_SIZE + 1);
+    expect(new Set(data.enrollments.map((row) => row.id)).size).toBe(
+      READ_PAGE_SIZE + 1,
+    );
+  });
+
+  it("fails closed when a later page errors or exceeds the read page cap", async () => {
+    const fullPage = Array.from({ length: READ_PAGE_SIZE }, (_, i) => ({
+      id: `e-${i}`,
+      class_id: "c1",
+      roster_name: `Student ${i}`,
+      linked_user_id: null,
+      eligible_from: "-infinity",
+      eligible_until: null,
+      removed_at: null,
+    }));
+
+    const midError = makePaginatedMock(
+      { pilot_beadles: [{ user_id: "u1", enabled: true }] },
+      {
+        onRange: (table, _start, _end, callIndex) => {
+          if (table !== "enrollments") return undefined;
+          if (callIndex === 0) return { data: fullPage, error: null };
+          return { data: null, error: { message: "transient error" } };
+        },
+      },
+    );
+    await expect(midError.gateway.load("u1")).rejects.toThrow(
+      "Classes could not be loaded.",
+    );
+
+    const capped = makePaginatedMock(
+      { pilot_beadles: [{ user_id: "u1", enabled: true }] },
+      {
+        onRange: (table, start) => {
+          if (table !== "enrollments") return undefined;
+          return {
+            data: fullPage.map((row, i) => ({ ...row, id: `e-${start + i}` })),
+            error: null,
+          };
+        },
+      },
+    );
+    await expect(capped.gateway.load("u1")).rejects.toThrow(
+      "Classes could not be loaded.",
+    );
+    expect(capped.rangesByTable.enrollments).toHaveLength(50);
   });
 
   it("maps legacy and V3 class command errors without pilot phrasing", async () => {
