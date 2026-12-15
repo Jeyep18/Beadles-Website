@@ -63,9 +63,12 @@ test("callback reaches the app at its original path and scrubs code", async ({
 test("nested access refresh remains public without configuration", async ({
   page,
 }) => {
-  await page.goto("/access");
+  const response = await page.goto("/access");
+  expect(response?.status()).toBe(200);
   await page.reload();
-  expect(new URL(page.url()).pathname).toBe("/access");
+  // The legacy /access path is served by the static host, then the router
+  // redirects it to /classes; wait for that instead of racing it.
+  await expect(page).toHaveURL(/\/classes$/);
   await expect(
     page.getByRole("heading", { name: "Sign in to Beadles++" }),
   ).toBeVisible();
