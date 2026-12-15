@@ -1,6 +1,14 @@
 import { createContext } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import type { AttendanceData, Draft, Meeting } from "./model";
+
+/** Raised by the server write budget (P0001); a rejection, never a retry. */
+export const ERASED_RECEIPT_MESSAGE =
+  "This change was replaced by a privacy erasure. Refresh to load the current class.";
+
+export const WRITE_BUDGET_MESSAGE =
+  "Beadles++ is temporarily not accepting changes. Keep your page open, use your usual attendance process for now, and contact the operator.";
+
 export type Action =
   | "create_session"
   | "save_draft"
@@ -66,12 +74,10 @@ export function createAttendanceGateway(
           (error.message ===
             "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process." ||
             error.message ===
-              "Write limit reached. Pause changes and contact the operator; use the existing attendance process.")
+              "Write limit reached. Pause changes and contact the operator; use the existing attendance process." ||
+            error.message === WRITE_BUDGET_MESSAGE)
         )
-          throw new AttendanceError(
-            "rejected",
-            "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
-          );
+          throw new AttendanceError("rejected", WRITE_BUDGET_MESSAGE);
         if (error.code === "40001")
           throw new AttendanceError(
             "conflict",
@@ -91,6 +97,9 @@ export function createAttendanceGateway(
           "Connection error. The action is unconfirmed. Retry the same action to resolve a possibly lost response.",
         );
       }
+      // An owner privacy erasure scrubbed this operation's receipt; retrying cannot help.
+      if (data && (data as { erased?: unknown }).erased === true)
+        throw new AttendanceError("conflict", ERASED_RECEIPT_MESSAGE);
       if (!data || !data.id)
         throw new AttendanceError(
           "connection",

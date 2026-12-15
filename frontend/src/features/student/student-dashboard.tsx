@@ -63,72 +63,61 @@ function useIsDesktopSm(): boolean {
 
 function MetricTilesSkeleton() {
   return (
-    <div
+    <Skeleton
       aria-hidden="true"
-      className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3"
-    >
-      <Skeleton className="h-[4.75rem] w-full rounded-[var(--radius-outer)]" />
-      <Skeleton className="h-[4.75rem] w-full rounded-[var(--radius-outer)]" />
-      <Skeleton className="h-[4.75rem] w-full rounded-[var(--radius-outer)]" />
-      <Skeleton className="h-[4.75rem] w-full rounded-[var(--radius-outer)]" />
-    </div>
+      className="h-[6.75rem] w-full rounded-[var(--radius-outer)]"
+    />
   );
 }
 
+/**
+ * One summary card: the rate leads, with meetings held, absences and lates as
+ * compact rows beside it, so the calendar starts sooner on phones.
+ */
 function MetricTiles({ metrics }: { metrics: StudentMetrics }) {
   const hasAbsences = metrics.absent > 0;
+  const rows = [
+    { label: "Meetings held", value: metrics.meetingsHeld, tone: undefined },
+    { label: "Absences", value: metrics.absent, tone: hasAbsences ? "absent" : undefined },
+    { label: "Lates", value: metrics.late, tone: undefined },
+  ] as const;
 
   return (
     <dl
       aria-label="Your attendance summary"
-      className="grid grid-cols-2 gap-2.5 sm:grid-cols-4 sm:gap-3"
+      className="grid min-w-0 grid-cols-[auto_minmax(0,1fr)] items-center gap-x-5 rounded-[var(--radius-outer)] bg-surface-raised px-4 py-3.5 shadow-raised sm:gap-x-8 sm:px-5"
     >
-      <div className="flex h-[4.75rem] min-w-0 flex-col justify-between rounded-[var(--radius-outer)] bg-surface-raised px-3.5 py-2.5 shadow-raised">
-        <dt className="truncate text-xs font-medium text-muted-foreground">
-          Attendance
-        </dt>
-        <dd className="text-2xl leading-none font-bold tracking-tight text-foreground tabular-nums">
+      <div className="grid min-w-0 gap-1">
+        <dt className="text-xs font-medium text-muted-foreground">Attendance</dt>
+        <dd className="text-4xl leading-none font-bold tracking-tight text-foreground tabular-nums">
           {metrics.attendanceRate}
         </dd>
       </div>
 
-      <div
-        className={cn(
-          "flex h-[4.75rem] min-w-0 flex-col justify-between rounded-[var(--radius-outer)] px-3.5 py-2.5",
-          hasAbsences
-            ? "border border-absent/35 bg-absent-surface text-absent"
-            : "bg-surface-raised text-foreground shadow-raised",
-        )}
-      >
-        <dt
-          className={cn(
-            "truncate text-xs font-medium",
-            hasAbsences ? "text-absent" : "text-muted-foreground",
-          )}
-        >
-          Absences
-        </dt>
-        <dd className="text-2xl leading-none font-bold tracking-tight tabular-nums">
-          {metrics.absent}
-        </dd>
-      </div>
-
-      <div className="flex h-[4.75rem] min-w-0 flex-col justify-between rounded-[var(--radius-outer)] bg-surface-raised px-3.5 py-2.5 shadow-raised">
-        <dt className="truncate text-xs font-medium text-muted-foreground">
-          Lates
-        </dt>
-        <dd className="text-2xl leading-none font-bold tracking-tight text-foreground tabular-nums">
-          {metrics.late}
-        </dd>
-      </div>
-
-      <div className="flex h-[4.75rem] min-w-0 flex-col justify-between rounded-[var(--radius-outer)] bg-surface-raised px-3.5 py-2.5 shadow-raised">
-        <dt className="truncate text-xs font-medium text-muted-foreground">
-          Meetings held
-        </dt>
-        <dd className="text-2xl leading-none font-bold tracking-tight text-foreground tabular-nums">
-          {metrics.meetingsHeld}
-        </dd>
+      <div className="grid min-w-0 gap-1 border-l border-border-subtle pl-5 sm:pl-8">
+        {rows.map((row) => (
+          <div
+            key={row.label}
+            className="flex min-h-6 min-w-0 items-baseline justify-between gap-3 text-sm"
+          >
+            <dt
+              className={cn(
+                "min-w-0 truncate",
+                row.tone === "absent" ? "font-medium text-absent" : "text-muted-foreground",
+              )}
+            >
+              {row.label}
+            </dt>
+            <dd
+              className={cn(
+                "font-semibold tabular-nums",
+                row.tone === "absent" ? "text-absent" : "text-foreground",
+              )}
+            >
+              {row.value}
+            </dd>
+          </div>
+        ))}
       </div>
     </dl>
   );
@@ -210,8 +199,7 @@ function ScannableMeetingList({
             No meetings recorded yet
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Your attendance will appear here once your beadle publishes a class
-            session.
+            Your marks appear here after your beadle publishes them.
           </p>
         </div>
       ) : (
@@ -245,22 +233,22 @@ function ScannableMeetingList({
                   }
                 }}
                 className={cn(
-                  "flex min-h-12 w-full cursor-pointer items-center justify-between gap-3 rounded-[var(--radius-inner)] px-2 py-2.5 text-left select-none motion-safe:transition-[transform,background-color] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                  "flex min-h-12 w-full cursor-pointer flex-wrap items-center justify-between gap-x-3 gap-y-1.5 rounded-[var(--radius-inner)] px-2 py-2.5 text-left select-none motion-safe:transition-[transform,background-color] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-secondary/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                   isSelected && "bg-secondary/80",
                 )}
               >
                 <span className="grid min-w-0 gap-0.5">
-                  <span className="truncate text-sm font-semibold text-foreground tabular-nums">
+                  <span className="text-sm font-semibold whitespace-nowrap text-foreground tabular-nums">
                     {formatMeetingDate(entry.meeting.local_date)}
                   </span>
-                  <span className="truncate text-xs text-muted-foreground tabular-nums">
+                  <span className="text-xs break-words text-muted-foreground tabular-nums">
                     {subtitleParts.join(" · ")}
                   </span>
                 </span>
-                <span className="flex shrink-0 items-center gap-1.5">
+                <span className="ml-auto flex shrink-0 items-center gap-1.5">
                   <MarkBadge mark={entry.status} />
                   {entry.excused && (
-                    <Badge variant="brand" className="text-[11px]">
+                    <Badge variant="brand" className="text-xs">
                       Excused
                     </Badge>
                   )}
@@ -433,7 +421,7 @@ export function StudentDashboard({
                 {classRow.delete_after && (
                   <p className="text-xs text-muted-foreground tabular-nums">
                     Scheduled deletion:{" "}
-                    {formatCalendarDate(classRow.delete_after)} (Asia/Manila)
+                    {formatCalendarDate(classRow.delete_after)} (Manila time)
                   </p>
                 )}
               </>
@@ -469,6 +457,7 @@ export function StudentDashboard({
           size="icon"
           aria-label="Refresh attendance"
           title="Refresh attendance"
+          className="shrink-0"
           disabled={attendanceQuery.isFetching}
           onClick={() => {
             void classesQuery.refetch();
@@ -526,45 +515,74 @@ export function StudentDashboard({
             </Alert>
           )}
 
-          <MetricTiles metrics={projection.metrics} />
+          {/* Bento on desktop: the calendar on the left spans the right column's
+              summary, AF indicator and meeting list, and the list stretches to
+              the calendar's height. DOM order (and so phone and reading order)
+              stays summary, indicator, calendar, list. */}
+          <div
+            className={cn(
+              "@container/calendar grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)]",
+              projection.afIndicator.exceeded
+                ? "lg:grid-rows-[auto_auto_1fr]"
+                : "lg:grid-rows-[auto_1fr]",
+            )}
+          >
+            <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+              <MetricTiles metrics={projection.metrics} />
+            </div>
 
-          {projection.afIndicator.exceeded && (
-            <StudentAfIndicatorCard af={projection.afIndicator} />
-          )}
+            {projection.afIndicator.exceeded && (
+              <div className="min-w-0 lg:col-start-2 lg:row-start-2">
+                <StudentAfIndicatorCard af={projection.afIndicator} />
+              </div>
+            )}
 
-          <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.85fr)] lg:items-start">
-            <StudentMonthCalendar
-              month={displayedMonth}
-              onMonthChange={(next) => {
-                setSelection(null);
-                setCustomMonth(next);
-              }}
-              todayKey={todayKey}
-              byDate={projection.byDate}
-              hasUnknown={projection.hasUnknown}
-              isDesktop={isDesktop}
-              selection={selection}
-              onSelect={(next) => setSelection(next)}
-              onClearSelection={() => setSelection(null)}
-              classTitle={classTitle}
-              contacts={projection.contacts}
-              legacyContact={projection.legacyContact}
-            />
+            <div
+              className={cn(
+                "min-w-0 lg:col-start-1 lg:row-start-1 lg:[&>section]:h-full lg:[&>section]:content-start",
+                projection.afIndicator.exceeded ? "lg:row-span-3" : "lg:row-span-2",
+              )}
+            >
+              <StudentMonthCalendar
+                month={displayedMonth}
+                onMonthChange={(next) => {
+                  setSelection(null);
+                  setCustomMonth(next);
+                }}
+                todayKey={todayKey}
+                byDate={projection.byDate}
+                hasUnknown={projection.hasUnknown}
+                isDesktop={isDesktop}
+                selection={selection}
+                onSelect={(next) => setSelection(next)}
+                onClearSelection={() => setSelection(null)}
+                classTitle={classTitle}
+                contacts={projection.contacts}
+                legacyContact={projection.legacyContact}
+              />
+            </div>
 
-            <ScannableMeetingList
-              flaggedEntries={projection.flaggedEntries}
-              allEntries={projection.entries}
-              isDesktop={isDesktop}
-              selection={selection}
-              onSelectEntry={(next, entryDate) => {
-                setCustomMonth(startOfMonth(parseLocalDate(entryDate)));
-                setSelection(next);
-              }}
-              onClearSelection={() => setSelection(null)}
-              classTitle={classTitle}
-              contacts={projection.contacts}
-              legacyContact={projection.legacyContact}
-            />
+            <div
+              className={cn(
+                "min-w-0 lg:col-start-2 lg:flex lg:flex-col lg:[&>section]:flex-1 lg:[&>section]:content-start",
+                projection.afIndicator.exceeded ? "lg:row-start-3" : "lg:row-start-2",
+              )}
+            >
+              <ScannableMeetingList
+                flaggedEntries={projection.flaggedEntries}
+                allEntries={projection.entries}
+                isDesktop={isDesktop}
+                selection={selection}
+                onSelectEntry={(next, entryDate) => {
+                  setCustomMonth(startOfMonth(parseLocalDate(entryDate)));
+                  setSelection(next);
+                }}
+                onClearSelection={() => setSelection(null)}
+                classTitle={classTitle}
+                contacts={projection.contacts}
+                legacyContact={projection.legacyContact}
+              />
+            </div>
           </div>
 
           <MobileDetailDrawer

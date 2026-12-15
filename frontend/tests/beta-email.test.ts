@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   makeEmail,
   type ApplicationEmailJob,
+  type DemoFeedbackEmailJob,
   type EmailJob,
   type FeedbackEmailJob,
 } from "../../backend/supabase/functions/beta-email/messages";
@@ -38,6 +39,16 @@ const feedbackJob: FeedbackEmailJob = {
   message: "Line 1 <script>alert(1)</script>\nLine 2 & details",
   submittedAt: "2026-11-28T03:00:00Z",
 };
+const demoJob: DemoFeedbackEmailJob = {
+  id: "00000000-0000-4000-8000-000000000011",
+  attempt: 1,
+  kind: "demo_feedback",
+  demoFeedbackId: "00000000-0000-4000-8000-000000000012",
+  recipient: "jfespiritu@adnu.edu.ph",
+  rating: 4,
+  comment: "Undo <b>was</b> handy\nPDF & totals clear",
+  submittedAt: "2026-12-11T09:00:00Z",
+};
 const env: Record<string, string> = {
   BETA_APP_ORIGIN: domainConfig.origin,
   BETA_SENDER_DOMAIN: "mail.example.test",
@@ -64,11 +75,11 @@ function trigger(secret = env.BETA_CRON_SECRET!) {
 
 describe("beta email", () => {
   it.each([
-    ["operator", "New Beadles++ beta application", "Review application", `/beta-review/${job.applicationId}`, "waiting for your review"],
-    ["receipt", "We received your Beadles++ beta application", "Check application status", "/apply", "awaiting review"],
-    ["ready", "Your Beadles++ closed beta access is ready", "Open Beadles++", "/", "Keep actual class attendance in your usual system."],
-    ["paused", "Your Beadles++ application was approved", "Check beta access", "/apply", "Manager access is currently paused."],
-    ["declined", "Update on your Beadles++ beta application", "View application status", "/apply", "was not approved for the current beta cohort"],
+    ["operator", "New Beadles++ beadle application", "Review application", `/beta-review/${job.applicationId}`, "waiting for your review"],
+    ["receipt", "We received your Beadles++ beadle application", "Check application status", "/apply", "awaiting review"],
+    ["ready", "Your Beadles++ beadle access is ready", "Open Beadles++", "/", "informed consent. Classmates who decline"],
+    ["paused", "Your Beadles++ application was approved", "Check access status", "/apply", "Manager access is currently paused."],
+    ["declined", "Update on your Beadles++ beadle application", "View application status", "/apply", "was not approved at this time"],
   ] as const)("renders the %s subject, body, envelope and single link", (kind, subject, action, path, copy) => {
     const recipient = kind === "operator" ? "fictional-operator@adnu.edu.ph" : job.recipient;
     const email = makeEmail({ ...job, kind, recipient }, domainConfig);
@@ -91,8 +102,8 @@ describe("beta email", () => {
       expect(email.text).not.toContain(job.applicationId);
     }
     if (kind === "ready") {
-      expect(email.text).toContain("creating a class with a fictional roster, saving and reopening a draft, publishing a practice session, and previewing a PDF");
-      expect(email.text).toContain("Please leave student names, real records, and invite links out of your reply.");
+      expect(email.text).toContain("keep your usual attendance sheet as well");
+      expect(email.text).toContain("Please leave student names and invite links out of your reply.");
     }
   });
 
@@ -116,6 +127,23 @@ describe("beta email", () => {
     expect(email.html.match(/href=/g)).toHaveLength(1);
   });
 
+  it("renders anonymous demo feedback with rating, escaped comment and no reply-to", () => {
+    const email = makeEmail(demoJob, freeSenderConfig);
+    expect(email.to).toEqual(["jfespiritu@adnu.edu.ph"]);
+    expect(email.reply_to).toBeUndefined();
+    expect(email.subject).toBe("New Beadles++ demo feedback (4/5)");
+    expect(email.text).toContain("Rating: 4 / 5 (★★★★☆)");
+    expect(email.text).toContain(demoJob.comment!);
+    expect(email.text).toContain("The sender is anonymous.");
+    expect(email.html).toContain("Undo &lt;b&gt;was&lt;/b&gt; handy<br>PDF &amp; totals clear");
+    expect(email.html.match(/href=/g)).toHaveLength(1);
+    const commentOnly = makeEmail({ ...demoJob, rating: null }, freeSenderConfig);
+    expect(commentOnly.subject).toBe("New Beadles++ demo feedback (comment)");
+    expect(commentOnly.text).toContain("Rating: No rating");
+    const ratingOnly = makeEmail({ ...demoJob, comment: null }, freeSenderConfig);
+    expect(ratingOnly.text).toContain("Comment:\nNo comment.");
+  });
+
   it("rejects unauthorized and unconfigured calls before touching the queue", async () => {
     const handler = createEmailHandler((key) => key === "BETA_SENDER_DOMAIN" ? undefined : env[key], () => {
       throw new Error("No fetch expected");
@@ -128,6 +156,7 @@ describe("beta email", () => {
     const queue: EmailJob[] = [
       { ...job, kind: "operator", recipient: "jfespiritu@adnu.edu.ph", firstName: null },
       feedbackJob,
+      demoJob,
     ];
     const sent: Array<{ from: string; to: string[]; reply_to?: string; subject: string }> = [];
     const outcomes: unknown[] = [];
@@ -146,11 +175,11 @@ describe("beta email", () => {
     });
 
     expect((await handler(trigger())).status).toBe(204);
-    expect(sent).toHaveLength(2);
+    expect(sent).toHaveLength(3);
     expect(sent[0]).toMatchObject({
       from: "Beadles++ <onboarding@resend.dev>",
       to: ["jfespiritu@adnu.edu.ph"],
-      subject: "New Beadles++ beta application",
+      subject: "New Beadles++ beadle application",
     });
     expect(sent[0]!.reply_to).toBeUndefined();
     expect(sent[1]).toMatchObject({
@@ -162,7 +191,10 @@ describe("beta email", () => {
     expect(outcomes).toEqual([
       { p_id: job.id, p_attempt: 1, p_outcome: "accepted", p_provider_id: "mock-1" },
       { p_id: feedbackJob.id, p_attempt: 1, p_outcome: "accepted", p_provider_id: "mock-2" },
+      { p_id: demoJob.id, p_attempt: 1, p_outcome: "accepted", p_provider_id: "mock-3" },
     ]);
+    expect(sent[2]).toMatchObject({ to: ["jfespiritu@adnu.edu.ph"], subject: "New Beadles++ demo feedback (4/5)" });
+    expect(sent[2]!.reply_to).toBeUndefined();
   });
 
   it("reuses the send key and payload after a transient failure and a timed-out acceptance", async () => {

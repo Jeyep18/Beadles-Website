@@ -211,7 +211,7 @@ export function ShareInvitePopover({
             <div className="grid gap-3">
               <div className="flex items-center justify-between gap-3 rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/55 px-3.5 py-2.5">
                 <div className="min-w-0">
-                  <p className="text-[11px] font-medium tracking-wide text-muted-foreground uppercase">
+                  <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">
                     Class code
                   </p>
                   <p className="font-mono text-lg font-semibold tracking-widest text-foreground tabular-nums select-all">
@@ -292,7 +292,7 @@ export function ShareInvitePopover({
                   An invite link is currently active
                 </p>
                 <p className="mt-0.5 tabular-nums">
-                  Expires {formatExpiry(latestActive.expires_at)} Asia/Manila.
+                  Expires {formatExpiry(latestActive.expires_at)} (Manila time).
                   Generate a new link to copy a fresh URL and code.
                 </p>
               </div>

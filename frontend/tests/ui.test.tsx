@@ -68,7 +68,7 @@ describe("local UI", () => {
       new AuthController(null, new QueryClient(), "Sign-in is not configured."),
     );
     expect(
-      await screen.findByRole("heading", { name: "Class attendance, in one place" }),
+      await screen.findByRole("heading", { name: "Take attendance. Check your mark." }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Sign-in unavailable" }),
@@ -84,16 +84,29 @@ describe("local UI", () => {
       screen.queryByText("Signed in. Class access is pending."),
     ).not.toBeInTheDocument();
   });
+  it("shows only Amihan's mark in the landing page student preview", async () => {
+    show(new AuthController(null, new QueryClient()));
+    const mark = await screen.findByRole("status", { name: /Amihan/ });
+    expect(mark).toHaveTextContent("Present");
+    await userEvent.click(screen.getByRole("radio", { name: "Late for Cruz, Amihan" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Present for Reyes, Marco" }));
+    expect(mark).toHaveTextContent("Late");
+  });
   it("protects the pending-access route when signed out", async () => {
     show(new AuthController(null, new QueryClient()), "/access");
     expect(
       await screen.findByRole("heading", { name: "Sign in to Beadles++" }),
     ).toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Try the demo" })).toHaveAttribute(
+      "href",
+      "/demo",
+    );
+    expect(screen.getByText("No sign-in needed")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Request beadle access" }),
+      screen.getByRole("link", { name: "Apply" }),
     ).toHaveAttribute("href", "/apply");
     expect(
-      screen.getByRole("button", { name: "Continue with student sign-in" }),
+      screen.getByRole("button", { name: "Already using Beadles++? Sign in" }),
     ).toBeDisabled();
     expect(
       screen.queryByRole("heading", { name: /Signed in/ }),
@@ -216,7 +229,7 @@ describe("local UI", () => {
     const controller = new AuthController(signedInGateway(), new QueryClient());
     await controller.refresh();
     const command = vi.fn();
-    show(controller, "/auth/callback", { load: async () => emptyWorkspace(canCreate), command });
+    show(controller, "/auth/callback", { applicationsOpen: async () => true, load: async () => emptyWorkspace(canCreate), command });
     expect(await screen.findByRole("heading", { name: /Was I marked present/ })).toBeVisible();
     await userEvent.click(screen.getByRole("button", { name: /skip/i }));
     expect(await screen.findByRole("heading", { name: "Classes" })).toBeVisible();
@@ -224,7 +237,19 @@ describe("local UI", () => {
     expect(command).not.toHaveBeenCalled();
   });
 
-  it("lets a verified user submit a private beadle beta application on /apply", async () => {
+  it("shows the closed notice instead of the application form to signed-in applicants", async () => {
+    const controller = new AuthController(signedInGateway(), new QueryClient());
+    await controller.refresh();
+    show(controller, "/apply", {
+      applicationsOpen: async () => false,
+      load: async () => emptyWorkspace(false),
+      command: vi.fn(),
+    });
+    expect(await screen.findByText("Early access applications are currently closed")).toBeVisible();
+    expect(screen.queryByLabelText(/Full name/i)).not.toBeInTheDocument();
+  });
+
+  it("lets a verified user submit a private beadle application on /apply", async () => {
     const user = userEvent.setup();
     const controller = new AuthController(
       signedInGateway("applicant.synthetic@adnu.edu.ph"),
@@ -233,6 +258,7 @@ describe("local UI", () => {
     await controller.refresh();
     let submitted = false;
     const classesGateway: ClassesGateway = {
+      applicationsOpen: async () => true,
       load: vi.fn(async () => ({
         ...emptyWorkspace(false),
         managerAccessOpen: false,
@@ -287,7 +313,7 @@ describe("local UI", () => {
     setApplyIntent();
     const controller = new AuthController(signedInGateway(), new QueryClient());
     await controller.refresh();
-    show(controller, "/auth/callback", { load: async () => emptyWorkspace(false), command: vi.fn() });
+    show(controller, "/auth/callback", { applicationsOpen: async () => true, load: async () => emptyWorkspace(false), command: vi.fn() });
     expect(await screen.findByRole("heading", { name: "Request beadle access" })).toBeVisible();
   });
 
@@ -309,7 +335,7 @@ describe("local UI", () => {
     captureInviteIntent(new URL(`http://localhost/#join=${token}`), vi.fn());
     const controller = new AuthController(signedInGateway(), new QueryClient());
     await controller.refresh();
-    show(controller, "/auth/callback", { load: async () => emptyWorkspace(false), command: vi.fn() });
+    show(controller, "/auth/callback", { applicationsOpen: async () => true, load: async () => emptyWorkspace(false), command: vi.fn() });
     expect(await screen.findByRole("heading", { name: "Join via invitation link" })).toBeVisible();
     expect(readInviteIntent()).toBe(token);
     clearInviteIntent();
@@ -380,6 +406,8 @@ describe("local UI", () => {
     expect(fiveStar).toHaveAttribute("aria-checked", "false");
     await userEvent.click(fiveStar);
     expect(fiveStar).toHaveAttribute("aria-checked", "true");
+    await userEvent.hover(screen.getByRole("radio", { name: /2 stars/i }));
+    expect(fiveStar.querySelector("svg")).toHaveClass("fill-current");
     expect(screen.getByText(/5 \/ 5 · Excellent/)).toBeInTheDocument();
   });
 });

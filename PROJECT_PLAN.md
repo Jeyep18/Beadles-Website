@@ -98,7 +98,7 @@ Backend native fixture suites run sequentially against the authorized isolated l
 
 ## Product invariants
 
-Main-beadle-only private drafts; one shared reducer/save path; default Present is editing convenience; explicit full eligible P/A/L publication after roster confirmation; operation-ID retries and stale-write revisions; audited corrections; Unknown missing rows; no cancellation/future/nonregistration absences. Mark observed attendance: arrival at or before 15 minutes is Present, after 15 is Late. No clock inference, late-to-absence conversion or AF classification.
+Main-beadle-only private drafts; one shared reducer/save path; default Present is editing convenience; explicit full eligible P/A/L publication after roster confirmation; operation-ID retries and stale-write revisions; audited corrections; Unknown missing rows; no cancellation/future/nonregistration absences. Mark observed attendance: arrival at or before 15 minutes is Present, after 15 is Late. No clock inference or late-to-absence conversion. The V5 AF candidate indicator (4+ absences, see the integration contract) is informational and never changes marks.
 
 Reopen the latest confirmed server draft. Unsaved disconnected edits remain in the open page and may disappear on closure. No persistent offline store/queued synchronization. Preserve the temporary-auth-pause versus definitive-rejection distinction and logout/account/class isolation.
 

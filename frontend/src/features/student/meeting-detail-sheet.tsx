@@ -1,7 +1,7 @@
+import { ActionIcon } from "@/components/ui/action-icon";
+import { useActionFeedback } from "@/lib/use-action-feedback";
 import { useState, type ReactNode } from "react";
 import {
-  Check,
-  Copy,
   ExternalLink,
   Globe,
   History,
@@ -79,7 +79,7 @@ const shortContactKindLabels: Record<ContactKind, string> = {
 };
 
 function ContactRow({ contact }: { contact: StudentContactRow }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useActionFeedback();
   const action = resolveContactAction(contact.kind, contact.value);
   const label = shortContactKindLabels[contact.kind];
 
@@ -106,6 +106,7 @@ function ContactRow({ contact }: { contact: StudentContactRow }) {
             <span className="truncate font-medium text-foreground">
               {contact.value}
             </span>
+            {action.external && <span className="sr-only"> (opens in a new tab)</span>}
           </span>
         </span>
         <ExternalLink
@@ -125,8 +126,8 @@ function ContactRow({ contact }: { contact: StudentContactRow }) {
           await navigator.clipboard.writeText(contact.value);
           setCopied(true);
           toast.success(`${label} copied`);
-          window.setTimeout(() => setCopied(false), 2000);
         } catch {
+          setCopied(false);
           toast.info(`${label}: ${contact.value}`);
         }
       }}
@@ -144,14 +145,7 @@ function ContactRow({ contact }: { contact: StudentContactRow }) {
           </span>
         </span>
       </span>
-      {copied ? (
-        <Check aria-hidden="true" className="size-3.5 shrink-0 text-present" />
-      ) : (
-        <Copy
-          aria-hidden="true"
-          className="size-3.5 shrink-0 text-muted-foreground"
-        />
-      )}
+      <ActionIcon active={copied} className={copied ? "text-present" : undefined} />
     </button>
   );
 }
@@ -167,7 +161,7 @@ function BeadleContactBox({
   contacts: readonly StudentContactRow[];
   legacyContact: string | null;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useActionFeedback();
   const [manualCopyOpen, setManualCopyOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
 
@@ -187,7 +181,7 @@ function BeadleContactBox({
               : "Think this is wrong? Contact your beadle"}
           </p>
           {entry.status === "A" && (
-            <p className="text-[11px] leading-relaxed text-muted-foreground">
+            <p className="text-xs leading-relaxed text-muted-foreground">
               Send excuse explanations or supporting documents privately
               through your beadle&apos;s contact below. Beadles++ stores only
               the Excused status tag on the Absent mark.
@@ -200,7 +194,7 @@ function BeadleContactBox({
           size="sm"
           aria-label="Copy details"
           title="Copy details"
-          className="h-11 shrink-0 gap-1.5 px-2.5 text-xs"
+          className="h-11 min-w-28 shrink-0 gap-1.5 px-2.5 text-xs"
           onClick={async () => {
             try {
               if (!navigator.clipboard?.writeText) {
@@ -211,8 +205,8 @@ function BeadleContactBox({
               setManualCopyOpen(false);
               setStatusMessage("Details copied.");
               toast.success("Details copied");
-              window.setTimeout(() => setCopied(false), 2000);
             } catch {
+              setCopied(false);
               setManualCopyOpen(true);
               setStatusMessage(
                 "Clipboard unavailable. Select and copy the details below.",
@@ -220,12 +214,8 @@ function BeadleContactBox({
             }
           }}
         >
-          {copied ? (
-            <Check aria-hidden="true" className="size-3.5 text-present" />
-          ) : (
-            <Copy aria-hidden="true" className="size-3.5" />
-          )}
-          <span>Copy details</span>
+          <ActionIcon active={copied} className={copied ? "text-present" : undefined} />
+          <span>{copied ? "Copied" : "Copy details"}</span>
         </Button>
       </div>
 
@@ -255,7 +245,7 @@ function BeadleContactBox({
             rows={5}
             readOnly
             value={details}
-            className="text-xs leading-relaxed"
+            className="text-base leading-relaxed [@media(pointer:fine)]:text-xs"
             onFocus={(event) => event.currentTarget.select()}
           />
         </label>
@@ -307,7 +297,7 @@ function SingleMeetingDetail({
         <div className="flex flex-wrap items-center gap-1.5">
           <MarkBadge mark={status} />
           {entry.excused && (
-            <Badge variant="brand" className="text-[11px]">
+            <Badge variant="brand" className="text-xs">
               Excused
             </Badge>
           )}
@@ -349,7 +339,7 @@ function SingleMeetingDetail({
                 </span>
                 {" · "}
                 <span>{item.reason}</span>
-                <span className="block text-[11px] text-muted-foreground tabular-nums">
+                <span className="block text-xs text-muted-foreground tabular-nums">
                   {new Date(item.changed_at).toLocaleString("en-PH", {
                     timeZone: "Asia/Manila",
                     month: "short",

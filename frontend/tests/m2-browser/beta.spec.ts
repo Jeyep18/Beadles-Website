@@ -1,5 +1,3 @@
-import { execFile } from "node:child_process";
-import { promisify } from "node:util";
 import { expect, test, type Page } from "@playwright/test";
 import { PRIVACY_NOTICE_VERSION } from "../../src/features/classes/model";
 
@@ -86,9 +84,9 @@ for (const role of ["ordinary", "beadle"] as const) {
   test(`an ${role} account cannot see or decide a direct review link`, async ({ page }) => {
     const { calls } = await mockReview(page, role);
     await page.goto(path);
-    await expect(page.getByRole("alert")).toHaveText("Only the beta operator can review applications.");
+    await expect(page.getByRole("alert")).toHaveText("Only the operator can review applications.");
     await expect(page.getByText(applicant.applicant_name)).toHaveCount(0);
-    await expect(page.getByRole("button", { name: "Approve tester" })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: "Approve beadle" })).toHaveCount(0);
     expect(calls.filter((call) => call.startsWith("POST /rest/v1/"))).toEqual([
       "POST /rest/v1/rpc/current_user_is_eligible",
     ]);
@@ -111,7 +109,7 @@ test("review link is read-only and returns through the real callback code path",
     "POST /rest/v1/rpc/current_user_is_eligible",
   ]);
   expect(actions).toEqual([]);
-  await page.getByRole("button", { name: "Approve tester" }).click();
+  await page.getByRole("button", { name: "Approve beadle" }).click();
   await expect(page.getByText("Approved", { exact: true })).toBeVisible();
   expect(actions).toEqual(["approved"]);
   await page.reload();
@@ -175,75 +173,19 @@ test("signed-out direct visit to /feedback requires sign-in", async ({ page }) =
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toBeVisible();
 });
 
-test("landing progress uses the latest snapshot and handles empty and unavailable data", async ({ page }, info) => {
-  const snapshot = {
-    approved_testers: 3,
-    practice_sessions_published: 7,
-    improvements_shipped: 1,
-    updated_at: now,
-  };
-  let state: "empty" | "ready" | "failed" = "empty";
-  await page.route(`${project}/**`, (route) => {
-    expect(route.request().url()).toContain("/beta_progress_snapshot?");
-    return state === "failed"
-      ? route.fulfill({ status: 503, json: { message: "Unavailable" } })
-      : route.fulfill({ json: state === "empty" ? [] : [snapshot] });
-  });
-  if (info.project.name !== "desktop-chromium") await page.setViewportSize({ width: 320, height: 720 });
-  await page.goto("/");
-  const section = page.getByRole("region", { name: "Community activity" });
-  await expect(section.getByText("Community activity will appear after the first classes publish attendance.")).toBeVisible();
-  state = "ready";
-  await page.reload();
-  await expect(section.locator("dd")).toHaveText(["3", "7", "1"]);
-  await expect(section.locator("time")).toHaveAttribute("datetime", now);
-  const rows = await section.locator("dl > div").evaluateAll((elements) =>
-    elements.map((element) => ({ left: element.getBoundingClientRect().left, top: element.getBoundingClientRect().top })),
+test("public landing and application intake reflect early access", async ({ page }) => {
+  let intakeOpen = false;
+  await page.route(`${project}/rest/v1/rpc/beadle_applications_open`, (route) =>
+    route.fulfill({ json: intakeOpen }),
   );
-  if (info.project.name === "desktop-chromium") {
-    expect(rows[0]!.top).toBe(rows[2]!.top);
-    expect(rows[0]!.left).toBeLessThan(rows[2]!.left);
-  } else {
-    expect(rows[0]!.left).toBe(rows[2]!.left);
-    expect(rows[0]!.top).toBeLessThan(rows[2]!.top);
-  }
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(await page.evaluate(() => window.innerWidth));
+  await page.goto("/");
+  await expect(page.getByRole("heading", { name: "Take attendance. Check your mark." })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Try the demo" })).toHaveAttribute("href", "/demo");
+  await page.getByRole("link", { name: "Apply", exact: true }).click();
+  await expect(page.getByText("Early access applications are currently closed")).toBeVisible();
+  await expect(page.getByText("Step 1. Verify your @adnu.edu.ph account")).toHaveCount(0);
 
-  snapshot.improvements_shipped = 2;
+  intakeOpen = true;
   await page.reload();
-  await expect(section.locator("dd")).toHaveText(["3", "7", "2"]);
-  state = "failed";
-  await page.reload();
-  await expect(section.getByText("Community activity is temporarily unavailable.")).toBeVisible();
-  await expect(page.getByRole("link", { name: "Request beadle access" }).first()).toBeVisible();
+  await expect(page.getByText("Step 1. Verify your @adnu.edu.ph account")).toBeVisible();
 });
-
-// The native runner owns the disposable database. This bridge uses its real
-// anonymous SQL read, without borrowing credentials or changing local REST config.
-const nativeDatabase = process.env.BEADLE_BETA_TEST_DATABASE ?? "";
-if (/^beadle_beta_test_[a-f0-9]{32}$/.test(nativeDatabase)) {
-  test("landing reload reads a refreshed native progress snapshot", async ({ page }) => {
-    const run = promisify(execFile);
-    const query = async (sql: string) => (await run("docker", [
-      "exec", "supabase_db_Beadle_WebApp", "psql", "-XqAt",
-      "-v", "ON_ERROR_STOP=1", "-U", "postgres", "-d", nativeDatabase, "-c", sql,
-    ])).stdout.trim();
-
-    await page.route(`${project}/rest/v1/beta_progress_snapshot?**`, async (route) => {
-      const rows = await query(`
-        set role anon;
-        select json_agg(row) from (
-          select approved_testers, practice_sessions_published, improvements_shipped, updated_at
-          from public.beta_progress_snapshot
-        ) row;
-      `);
-      await route.fulfill({ json: JSON.parse(rows || "[]") });
-    });
-    await page.goto("/");
-    const improvements = page.getByRole("region", { name: "Community activity" }).locator("dd").last();
-    await expect(improvements).toHaveText("3");
-    await query("update private.beta_settings set improvements_shipped=4; select private.refresh_beta_progress();");
-    await page.reload();
-    await expect(improvements).toHaveText("4");
-  });
-}

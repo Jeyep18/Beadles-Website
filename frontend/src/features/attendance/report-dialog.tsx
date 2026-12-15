@@ -1,3 +1,5 @@
+import { ActionIcon } from "@/components/ui/action-icon";
+import { useActionFeedback } from "@/lib/use-action-feedback";
 import { useId, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -31,6 +33,7 @@ import {
   hasDismissedPdfNotice,
   resetPdfNoticeDismissal,
 } from "./report-pdf";
+import { DEMO_REPORT_WATERMARK, useDemo } from "@/features/demo/demo-context";
 
 function shortColDate(localDate: string): string {
   const parts = localDate.split("-");
@@ -62,7 +65,11 @@ export function AttendanceReportDialog({
   singleSessionId?: string | undefined;
 }) {
   const effectiveUserId = userId?.trim() || "default";
+  const demo = useDemo();
+  const noticeDismissed = () =>
+    demo ? demo.pdfNotice.dismissed() : hasDismissedPdfNotice(effectiveUserId);
   const dismissCheckId = useId();
+  const [downloadStarted, setDownloadStarted] = useActionFeedback();
 
   const publishedSessions = useMemo(
     () =>
@@ -84,14 +91,12 @@ export function AttendanceReportDialog({
   const [step, setStep] = useState<"select" | "preview" | "notice">(
     singleSessionId ? "preview" : "select",
   );
-  const [dontShowAgain, setDontShowAgain] = useState<boolean>(() =>
-    hasDismissedPdfNotice(effectiveUserId),
-  );
+  const [dontShowAgain, setDontShowAgain] = useState<boolean>(noticeDismissed);
 
   const appUrl =
     typeof window !== "undefined"
       ? window.location.origin
-      : "https://beadles-app.pages.dev";
+      : "https://beadle-app.pages.dev";
 
   const report = useMemo(
     () =>
@@ -101,8 +106,9 @@ export function AttendanceReportDialog({
         attendance,
         selectedSessionIds: singleSessionId ? [singleSessionId] : selectedIds,
         appUrl,
+        watermark: demo ? DEMO_REPORT_WATERMARK : undefined,
       }),
-    [cls, patterns, attendance, singleSessionId, selectedIds, appUrl],
+    [cls, patterns, attendance, singleSessionId, selectedIds, appUrl, demo],
   );
 
   function toggleSession(id: string) {
@@ -120,10 +126,11 @@ export function AttendanceReportDialog({
         ? report.sessions[0].local_date
         : localToday();
     downloadAttendancePdf(report, `${safeCode}-attendance-${suffix}`);
+    setDownloadStarted(true);
   }
 
   function handleDownloadClick() {
-    if (hasDismissedPdfNotice(effectiveUserId)) {
+    if (noticeDismissed()) {
       triggerPdfDownload();
       return;
     }
@@ -132,12 +139,14 @@ export function AttendanceReportDialog({
   }
 
   function handleOpenNotice() {
-    setDontShowAgain(hasDismissedPdfNotice(effectiveUserId));
+    setDontShowAgain(noticeDismissed());
     setStep("notice");
   }
 
   function handleConfirmNoticeAndDownload() {
-    if (dontShowAgain) {
+    if (demo) {
+      demo.pdfNotice.setDismissed(dontShowAgain);
+    } else if (dontShowAgain) {
       dismissPdfNotice(effectiveUserId);
     } else {
       resetPdfNoticeDismissal(effectiveUserId);
@@ -172,7 +181,7 @@ export function AttendanceReportDialog({
               ? "Choose which published meetings to include in the PDF sheet."
               : step === "notice"
                 ? "Review these sharing and copy rules before downloading the PDF."
-                : "Review the attendance sheet below before downloading the PDF."}
+                : "Check the attendance sheet before downloading the PDF."}
           </DialogDescription>
         </DialogHeader>
 
@@ -196,7 +205,7 @@ export function AttendanceReportDialog({
                       onClick={() =>
                         setSelectedIds(publishedSessions.map((s) => s.id))
                       }
-                      className="inline-flex min-h-11 cursor-pointer items-center px-1 font-medium text-brand-text hover:underline"
+                      className="inline-flex min-h-11 cursor-pointer items-center px-1 font-medium text-brand-text can-hover:hover:underline"
                     >
                       Select all
                     </button>
@@ -204,7 +213,7 @@ export function AttendanceReportDialog({
                     <button
                       type="button"
                       onClick={() => setSelectedIds([])}
-                      className="inline-flex min-h-11 cursor-pointer items-center px-1 font-medium text-muted-foreground hover:text-foreground hover:underline"
+                      className="inline-flex min-h-11 cursor-pointer items-center px-1 font-medium text-muted-foreground can-hover:hover:text-foreground can-hover:hover:underline"
                     >
                       Clear
                     </button>
@@ -314,7 +323,7 @@ export function AttendanceReportDialog({
                 type="button"
                 variant="outline"
                 size="sm"
-                className="h-8 min-h-0 shrink-0 px-2.5 text-xs"
+                className="min-h-11 shrink-0 px-3 text-xs sm:h-9 sm:min-h-0"
                 onClick={handleOpenNotice}
               >
                 Sharing notice
@@ -322,7 +331,7 @@ export function AttendanceReportDialog({
             </Alert>
 
             <div className="beadle-scroll min-h-0 min-w-0 max-w-full flex-1 overflow-auto rounded-[var(--radius-inner)] border border-border bg-secondary/45 p-2.5 sm:p-4">
-              <p className="mb-2 text-[11px] font-medium text-muted-foreground sm:hidden">
+              <p className="mb-2 text-xs font-medium text-muted-foreground sm:hidden">
                 Swipe horizontally to view all meeting columns.
               </p>
               <div className="grid min-w-[36rem] gap-4 rounded-md bg-white p-4 text-neutral-900 shadow-sm sm:min-w-0 sm:p-6">
@@ -416,7 +425,7 @@ export function AttendanceReportDialog({
                                   mark === "P" && "text-emerald-700",
                                   mark === "A" && "text-red-700",
                                   mark === "L" && "text-amber-700",
-                                  !mark && "text-neutral-400",
+                                  !mark && "text-neutral-500",
                                 )}
                               >
                                 <span>{mark ?? "-"}</span>
@@ -450,7 +459,7 @@ export function AttendanceReportDialog({
                                   "px-1.5 py-1.5 text-center font-semibold tabular-nums",
                                   student.absent > 0
                                     ? "text-red-700"
-                                    : "text-neutral-400",
+                                    : "text-neutral-500",
                                 )}
                               >
                                 {student.absent}
@@ -460,7 +469,7 @@ export function AttendanceReportDialog({
                                   "px-1.5 py-1.5 text-center font-semibold tabular-nums",
                                   student.late > 0
                                     ? "text-amber-700"
-                                    : "text-neutral-400",
+                                    : "text-neutral-500",
                                 )}
                               >
                                 {student.late}
@@ -565,10 +574,13 @@ export function AttendanceReportDialog({
                   type="button"
                   className="order-1 col-span-2 w-full sm:order-3 sm:w-auto"
                   disabled={report.sessions.length === 0}
+                  aria-label="Download PDF"
                   onClick={handleDownloadClick}
                 >
-                  <Download aria-hidden="true" className="size-4" />
-                  Download PDF
+                  <ActionIcon icon={Download} active={downloadStarted} className="size-4" />
+                  <span className="min-w-[9em]" role="status">
+                    {downloadStarted ? "Download started" : "Download PDF"}
+                  </span>
                 </Button>
               )}
             </>

@@ -1,5 +1,5 @@
 export type ApplicationEmailKind = "operator" | "receipt" | "ready" | "paused" | "declined";
-export type EmailKind = ApplicationEmailKind | "feedback";
+export type EmailKind = ApplicationEmailKind | "feedback" | "demo_feedback";
 export type FeedbackCategory = "bug" | "suggestion" | "general";
 
 export interface ApplicationEmailJob {
@@ -25,7 +25,19 @@ export interface FeedbackEmailJob {
   submittedAt: string;
 }
 
-export type EmailJob = ApplicationEmailJob | FeedbackEmailJob;
+/** Anonymous public demo feedback: no sender identity, so no reply-to. */
+export interface DemoFeedbackEmailJob {
+  id: string;
+  attempt: number;
+  kind: "demo_feedback";
+  demoFeedbackId: string;
+  recipient: string;
+  rating: number | null;
+  comment: string | null;
+  submittedAt: string;
+}
+
+export type EmailJob = ApplicationEmailJob | FeedbackEmailJob | DemoFeedbackEmailJob;
 
 export interface EmailConfig {
   origin: string;
@@ -40,33 +52,33 @@ const applicationCopy: Record<ApplicationEmailKind, {
   after?: string[];
 }> = {
   operator: {
-    subject: "New Beadles++ beta application",
-    before: "A new application is waiting for your review. Sign in with your operator account to check the application and approve or decline it.",
+    subject: "New Beadles++ beadle application",
+    before: "A new beadle application is waiting for your review. Sign in with your operator account to check the application and approve or decline it.",
     action: "Review application",
   },
   receipt: {
-    subject: "We received your Beadles++ beta application",
-    before: "Thanks for applying to the Beadles++ closed beta. Your application is awaiting review. You can check its status using the same university Google account you applied with.",
+    subject: "We received your Beadles++ beadle application",
+    before: "Thanks for applying for Beadles++ early access. Your application is awaiting review. You can check its status using the same university Google account you applied with.",
     action: "Check application status",
   },
   ready: {
-    subject: "Your Beadles++ closed beta access is ready",
-    before: "Thanks for helping test Beadles++. Sign in with the same university Google account you used to apply.",
+    subject: "Your Beadles++ beadle access is ready",
+    before: "Your application was approved. Sign in with the same university Google account you used to apply.",
     action: "Open Beadles++",
     after: [
-      "Please try creating a class with a fictional roster, saving and reopening a draft, publishing a practice session, and previewing a PDF. Use fictional names, rosters, and attendance for every test. Keep actual class attendance in your usual system.",
-      "After trying it, please reply with two or three sentences about your experience. What worked well, where did you get stuck, and what would you change first? If you hit a bug, tell me your device, browser, and the step you were on. Please leave student names, real records, and invite links out of your reply.",
-      "Thanks for helping me make Beadles++ better for beadles!",
+      "Before you enter real names, share the Beadles++ privacy notice and consent message with your classmates (both are on the Privacy page) and get each listed classmate's informed consent. Classmates who decline stay on your usual attendance process.",
+      "For your first two meetings, keep your usual attendance sheet as well and check that both match before relying on Beadles++. Share exported PDFs only with your professor through a private channel.",
+      "Beadles++ is an independent, optional tool. Your professor's attendance decisions and the university's process stay the same. Reply to this email if anything is unclear or you hit a problem. Please leave student names and invite links out of your reply.",
     ],
   },
   paused: {
     subject: "Your Beadles++ application was approved",
-    before: "Your application was approved. Manager access is currently paused. You can check whether testing has reopened from your application page.",
-    action: "Check beta access",
+    before: "Your application was approved. Manager access is currently paused. You can check when access reopens from your application page.",
+    action: "Check access status",
   },
   declined: {
-    subject: "Update on your Beadles++ beta application",
-    before: "Thanks for applying. Your application was not approved for the current beta cohort. You can view your status on the application page or reply if you have a question.",
+    subject: "Update on your Beadles++ beadle application",
+    before: "Thanks for applying. Your application was not approved at this time. You can view your status on the application page or reply if you have a question.",
     action: "View application status",
   },
 };
@@ -95,8 +107,47 @@ function formatManilaTimestamp(iso: string): string {
   })} Asia/Manila`;
 }
 
+function ratingText(rating: number | null | undefined): string | null {
+  return typeof rating === "number" && Number.isInteger(rating) && rating >= 1 && rating <= 5
+    ? `${rating} / 5 (${"★".repeat(rating)}${"☆".repeat(5 - rating)})`
+    : null;
+}
+
 export function makeEmail(job: EmailJob, config: EmailConfig) {
   const from = `Beadles++ <${config.sender}>`;
+
+  if (job.kind === "demo_feedback") {
+    const rating = ratingText(job.rating);
+    const url = new URL("/", config.origin).href;
+    const metaLines = [
+      `Rating: ${rating ?? "No rating"}`,
+      `Submitted: ${formatManilaTimestamp(job.submittedAt)}`,
+    ];
+    const comment = job.comment ?? "No comment.";
+    const text = [
+      "Hi John,",
+      "New feedback was submitted from the public Beadles++ demo. The sender is anonymous.",
+      metaLines.join("\n"),
+      `Comment:\n${comment}`,
+      `Demo feedback figures\n${url}`,
+      "Beadles++",
+    ].join("\n\n");
+    const html = [
+      "<p>Hi John,</p>",
+      "<p>New feedback was submitted from the public Beadles++ demo. The sender is anonymous.</p>",
+      `<p>${metaLines.map((line) => escapeHtml(line)).join("<br>")}</p>`,
+      `<p><strong>Comment:</strong><br>${escapeHtml(comment).replace(/\r?\n/g, "<br>")}</p>`,
+      `<p><a href="${escapeHtml(url)}">Demo feedback figures</a></p>`,
+      "<p>Beadles++</p>",
+    ].join("");
+    return {
+      from,
+      to: [job.recipient],
+      subject: `New Beadles++ demo feedback (${job.rating ? `${job.rating}/5` : "comment"})`,
+      text,
+      html,
+    };
+  }
 
   if (job.kind === "feedback") {
     const categoryLabel = feedbackCategoryLabels[job.category] ?? "General feedback";

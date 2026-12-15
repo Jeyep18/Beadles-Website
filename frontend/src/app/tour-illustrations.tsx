@@ -1104,9 +1104,9 @@ function ScenePublishHandoff() {
                 initial={
                   reduced
                     ? { opacity: 1 }
-                    : { opacity: 0, y: 10, scale: 0.92, filter: "blur(3px)" }
+                    : { opacity: 0, y: 10, scale: 0.92 }
                 }
-                animate={{ opacity: 1, y: 0, scale: 1, filter: "blur(0px)" }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
                 exit={{ opacity: 0 }}
                 transition={{ type: "spring", duration: 0.44, bounce: 0.24 }}
                 className="mg-pub-row mg-pub-row-live"

@@ -1,4 +1,5 @@
 import { useContext, useEffect, useId, useRef, useState } from "react";
+import { usePageTitle } from "@/lib/page-title";
 import { Link } from "@tanstack/react-router";
 import { AlertCircle, AlertTriangle, ArrowLeft, ShieldAlert } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -94,6 +95,8 @@ function EditClassLoader({
 }) {
   const query = useClassesData(userId);
   const data = query.data;
+  const editingTitle = data?.classes.find((row) => row.id === classId)?.title;
+  usePageTitle(editingTitle ? `Edit ${editingTitle}` : null);
 
   if (!data) {
     if (query.isError) {
@@ -141,7 +144,9 @@ function EditClassLoader({
       <section className="mx-auto grid w-full max-w-xl min-w-0 gap-4">
         <Card>
           <CardHeader>
-            <CardTitle className="text-xl">Class unavailable</CardTitle>
+            <CardTitle className="text-xl">
+            <h1>Class unavailable</h1>
+          </CardTitle>
             <CardDescription>
               You need beadle management access for this class to edit its
               settings.
@@ -431,7 +436,9 @@ function EditClassBody({
       <form onSubmit={handleSaveClass} noValidate>
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Details and schedule</CardTitle>
+            <CardTitle className="text-lg">
+              <h2>Details and schedule</h2>
+            </CardTitle>
             <CardDescription>
               Update the class information and weekly meeting times.
             </CardDescription>
@@ -464,7 +471,7 @@ function EditClassBody({
                 {scheduledDeletionIso && (
                   <p className="font-medium text-foreground tabular-nums">
                     Scheduled deletion:{" "}
-                    {formatCalendarDate(scheduledDeletionIso)} (Asia/Manila)
+                    {formatCalendarDate(scheduledDeletionIso)} (Manila time)
                   </p>
                 )}
                 <p className="leading-relaxed text-muted-foreground">
@@ -569,7 +576,9 @@ function EditClassBody({
       <form onSubmit={handleAddStudents} noValidate>
         <Card>
           <CardHeader>
-            <CardTitle className="text-lg">Add students</CardTitle>
+            <CardTitle className="text-lg">
+              <h2>Add students</h2>
+            </CardTitle>
             <CardDescription>
               Add late enrollees to the class list. Existing attendance records
               remain unchanged.

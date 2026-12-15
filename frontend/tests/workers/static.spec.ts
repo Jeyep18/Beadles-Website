@@ -2,11 +2,16 @@ import { test, expect } from "@playwright/test";
 for (const path of [
   "/",
   "/apply",
+  "/demo",
+  "/demo/classes",
+  "/demo/classes/demo-cls-automata/meetings/demo-ses-a4",
   "/access",
   "/access/classes",
   "/access/account",
   "/classes",
   "/classes/example/meetings/example",
+  "/join",
+  "/account",
   "/privacy",
   "/feedback",
   "/guide",
@@ -17,7 +22,14 @@ for (const path of [
   test(`static rewrite preserves ${path}`, async ({ request }) => {
     const r = await request.get(path, { maxRedirects: 0 });
     expect(r.status()).toBe(200);
-    expect(await r.text()).toContain('<div id="root">');
+    const html = await r.text();
+    expect(html).toContain('<div id="root">');
+    if (["/", "/privacy", "/guide", "/about"].includes(path)) {
+      expect(r.headers()["x-robots-tag"]).toBeUndefined();
+      expect(html).not.toMatch(/<meta\b[^>]*\bnoindex\b/i);
+    } else {
+      expect(r.headers()["x-robots-tag"]).toBe("noindex, nofollow");
+    }
     expect(r.headers()["location"]).toBeUndefined();
     expect(r.headers()["referrer-policy"]).toBe("no-referrer");
   });

@@ -226,9 +226,8 @@ export function JoinClassForm({
       </div>
 
       <p className="text-xs leading-relaxed text-muted-foreground">
-        Requesting to join links your optional student account only after your
-        beadle approves your match to an existing consented roster entry. Read
-        the{" "}
+        Joining is optional. Your beadle must match your account to a roster
+        entry you consented to before approving the link. Read the{" "}
         <Link to="/privacy" className="font-medium text-brand-text underline">
           privacy notice
         </Link>{" "}

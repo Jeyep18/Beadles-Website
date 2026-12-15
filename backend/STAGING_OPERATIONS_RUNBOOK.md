@@ -5,7 +5,7 @@ John is the best-effort operator for synthetic Beadle staging and Beadles++ pilo
 ## Before a demo
 
 1. Check the time and migration version of the latest verified [staging backup](STAGING_BACKUP_RUNBOOK.md). Confirm it covers the last staging session that changed attendance. If it does not, take and verify a fresh snapshot before relying on staging for the demo.
-2. Check Supabase organization usage and the staging app's write budgets. Record the time, current values, and limits. Keep provider usage separate from the app's limits of 8,000 receipts and 64 MiB of receipt and audit data, plus 120 writes per actor per minute. Leave enough allowance for the planned demo, including the app's 128 KiB reserve for a new write.
+2. Check Supabase organization usage and the staging app's write budgets. Record the time, current values, and limits. Keep provider usage separate from the app's limits (since `20261212120000_public_launch_hardening.sql`): 120 writes per account per minute, 5,000 writes per account per rolling 24 hours, and 256 MiB of combined `mutation_receipts` and `audit_events` relation size. Receipts older than 14 days are pruned nightly.
 3. Review usage at 50%, stop expanding usage at 75%, and pause app-led recording before 90% or sooner if the next session cannot fit. A quota denial, missing usable backup, or unavailable operator triggers fallback.
 
 ## If staging fails
@@ -63,9 +63,9 @@ In-app feedback at `/feedback` is available to all signed-in `@adnu.edu.ph` user
 ### Enable delivery after approval
 
 1. Confirm the Resend sender setup. In operator-only mode (`applicant_emails_enabled = false`), create the Resend account under `jfespiritu@adnu.edu.ph` and use Resend's free sender `BETA_SENDER_ADDRESS=onboarding@resend.dev` (no custom domain required, because all automated recipients are `jfespiritu@adnu.edu.ph`). If enabling applicant emails later (`applicant_emails_enabled = true`), verify a custom sending domain, set `BETA_SENDER_DOMAIN` (or `BETA_SENDER_ADDRESS`) and `BETA_FEEDBACK_INBOX`, and confirm **Open Tracking** and **Click Tracking** are off. [Resend domain tracking](https://resend.com/docs/dashboard/domains/tracking)
-2. Confirm `/privacy` and the `/feedback` privacy notice disclose Resend, the data carried in feedback emails, that tracking is off, and that generic application alerts omit applicant personal data. Publish notice version `2026-11-28` (or a newer version if copy changes again). The queue claims only jobs whose application or feedback row matches `private.beta_settings.email_notice_version`. Applying the migration does not backfill historical submission jobs.
+2. Confirm `/privacy` and the `/feedback` privacy notice disclose Resend, the data carried in feedback emails, that tracking is off, and that generic application alerts omit applicant personal data. Publish the current notice version `2026-12-12` (or a newer version if copy changes again). The queue claims only jobs whose application or feedback row matches `private.beta_settings.email_notice_version`. Applying the migration does not backfill historical submission jobs.
 3. After separate authorization, deploy the `beta-email` Edge Function using the repo config. Store `BETA_APP_ORIGIN=https://beadle-app.pages.dev`, `BETA_SENDER_ADDRESS=onboarding@resend.dev`, `BETA_RESEND_API_KEY`, and `BETA_CRON_SECRET` in **Edge Function secrets** (add `BETA_FEEDBACK_INBOX` only if enabling applicant emails later). The function also uses the injected `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY`. Use a random Cron secret of at least 32 bytes. Store the same value as `beadles_beta_cron_secret` in **Supabase Vault**, and the target Supabase API origin without a trailing slash as `beadles_beta_supabase_origin`. Keep these secrets out of the frontend, SQL source and chat. The function authenticates the scheduler with the dedicated secret before claiming work.
-4. Run [beta-cron.sql](supabase/beta-cron.sql) as the authorized database operator to install both jobs. The minute job stays idle until `email_notice_version` is configured and the Vault values exist. Set `private.beta_settings.email_notice_version = '2026-11-28'` when ready for authorized synthetic delivery. Verify the Cron run status, one synthetic application alert, and one synthetic feedback email to `jfespiritu@adnu.edu.ph` (confirming `Reply-To` works). Clear `email_notice_version` to pause new claims. An already claimed request may finish.
+4. Run [beta-cron.sql](supabase/beta-cron.sql) as the authorized database operator to install the `beadles-beta-email` job (the retired `beadles-beta-progress` job is no longer installed; `retention-cron.sql` unschedules it). The minute job stays idle until `email_notice_version` is configured and the Vault values exist. Set `private.beta_settings.email_notice_version = '2026-12-12'` when ready for authorized synthetic delivery. Verify the Cron run status, one synthetic application alert, and one synthetic feedback email to `jfespiritu@adnu.edu.ph` (confirming `Reply-To` works). Clear `email_notice_version` to pause new claims. An already claimed request may finish.
 
 ### Investigate failed or uncertain mail
 
@@ -84,7 +84,10 @@ If the update returns no row, recheck the state before sending. If a job is stuc
 
 The application, settings and queue are included in database backups that capture `public` and `private`. On restore, keep the scheduler and delivery disabled while reconciling outstanding jobs with the provider. An older backup can predate provider acceptance and contain an apparently unsent job. Vault/Edge configuration needs separate recovery handling.
 
-## Closed-beta progress
+## Closed-beta progress (retired)
+
+Retired by `20261212120000_public_launch_hardening.sql`: the landing page no longer shows this panel, `public.beta_progress_snapshot` is no longer readable by visitors, and the nightly refresh job is unscheduled. The rest of this section is kept as historical context only.
+
 
 The public snapshot contains only three counts and its last successful refresh time. The closed-beta cohort is approved V4 applicants with enabled manager permissions on this project, excluding the configured operator and application UUIDs in `private.beta_settings.excluded_application_ids`. Add any demo or smoke-test application UUID to that private array before making the snapshot public. Legacy permissions without a V4 application stay outside the count. The count reflects enabled approval even while the global manager gate is paused.
 
@@ -117,11 +120,11 @@ Beadles++ is an independent, optional attendance tool for ADNU beadles and stude
 
 - John Francis Espiritu (or the designated app owner) handles technical crashes, suspected data leaks, policy violations, and app-level privacy requests.
 - Public privacy and support contact: `jfrancis.espiritu@gmail.com` (configured via `VITE_PRIVACY_CONTACT` in Cloudflare Pages build variables so it can be overridden before launch without code changes).
-- Active privacy notice and PDF sharing notice version: `2026-12-02` (stored in `private.privacy_policy_config.active_notice_version` and exposed via `public.active_privacy_notice_version()`).
+- Active privacy notice version: `2026-12-12` (set by `20261212120000_public_launch_hardening.sql`; previously `2026-12-02`). The PDF sharing notice keeps its own version, `2026-12-02` (`PDF_NOTICE_VERSION`, browser-only). The privacy notice version is stored in `private.privacy_policy_config.active_notice_version` and exposed via `public.active_privacy_notice_version()`.
 
 ### Daily scheduled expiry job (`retention-cron.sql`)
 
-- [retention-cron.sql](supabase/retention-cron.sql) schedules `private.purge_expired_classes(25)` daily at `02:15 Asia/Manila` (`18:15 UTC`) under job name `'beadles-retention-purge'`. Install it only after applying `20261202120000_v5_public_launch_controls.sql`.
+- [retention-cron.sql](supabase/retention-cron.sql) schedules `private.purge_expired_classes(25)` daily at `02:15 Asia/Manila` (`18:15 UTC`) under job name `'beadles-retention-purge'`. Install it only after applying `20261202120000_v5_public_launch_controls.sql`. The same script schedules `private.purge_expired_demo_feedback()` (`beadles-demo-feedback-purge`, 02:30) and `private.prune_mutation_receipts()` (`beadles-receipt-prune`, 02:45; keeps 14 days of retry receipts), `private.purge_expired_applications_and_feedback()` (`beadles-application-feedback-purge`, 02:50; deletes access requests older than 12 months unless the account still has enabled beadle access, and in-app feedback older than 12 months), and unschedules the retired `beadles-beta-progress` job.
 - Check job runs and `private.class_retention_log` for `'purge_expired'` and `'purge_failed'` actions. Log entries store only `class_id`, `action`, `scheduled_delete_after`, and safe counts or `sqlstate` + `as_of_date`, with zero student names or attendance data.
 - If a run records `'purge_failed'` or leaves `remaining_expired > 0`:
   1. Inspect the logged `sqlstate` and `class_id` in `private.class_retention_log`.
@@ -155,11 +158,15 @@ All owner maintenance routines live in `private`, run with `security definer`, a
        '<class-uuid>',
        '<enrollment-uuid>',
        '<factual reason>'
+       -- , '<user-uuid>'  optional: the student's account, only for a removal made before 20261212120000
      );
      ```
 
+     It also works after `remove_enrollment`, including when the removal deleted an enrollment with no published history: removals record the unlinked account privately in `private.enrollment_unlinks`. Copy the returned `class_id`, `enrollment_id` and `user_ids` (IDs only) into the erasure section of the off-DB ledger so `private.reapply_student_erasures` can replay it after a restore.
+
      This scrubs the student's entries from `attendance_corrections`, `attendance_records`, `session_roster`, `attendance_drafts` (`marks` and `roster`), `join_requests`, `enrollments`, `class_memberships` (student role only), `audit_events`, and `mutation_receipts` without altering other classmates' marks, and logs `'owner_student_erasure'` with zero student PII in `private.class_retention_log`.
 
+- **Account deletion request (privacy notice §4).** After verifying the requester: run `private.erase_student_enrollment` for each class enrollment linked to the account (find already-removed enrollments with `select class_id, enrollment_id from private.enrollment_unlinks where user_id = '<uid>';` and pass the account UUID as `p_user_id` for those) and record the returned IDs in the erasure ledger; then, in one transaction, delete the account's `public.beadle_applications`, `private.beta_feedback`, `public.privacy_consents`, `public.beadle_contacts` and `public.pilot_beadles` rows, its remaining `public.join_requests` (`user_id = '<uid>'`), its account-level history (`delete from public.audit_events where class_id is null and actor_id = '<uid>'; delete from public.mutation_receipts where class_id is null and actor_id = '<uid>';`), and clear `private.pilot_beadle_permissions` (`claimed_by = null, claimed_at = null`) where `claimed_by` equals the account. Refuse while the account is the main beadle of a live class; hand the class over or let it expire first. The bare `auth.users` row stays only while past class history references it. Before deleting it through the Auth admin API, confirm `select count(*) from public.audit_events where actor_id = '<uid>'` and the same count on `public.mutation_receipts` both return 0 (any remaining rows belong to classes not yet purged). If the Auth deletion still fails with a foreign-key error, the account is referenced by other class history (for example `classes.created_by`, `join_requests.reviewed_by` or attendance `actor_id` columns); leave the bare record until those classes are purged. Reply within 15 days.
 - **Legacy beta classes (`record_kind = 'synthetic_beta'`).** Existing pre-V5 classes are tagged `record_kind = 'synthetic_beta'` with `null` `term_start_month`, `term_end_month`, and `delete_after` (enforced by `classes_retention_consistency`). Keep them explicitly on the synthetic practice path; never guess semester dates or silently convert them into `real` classes.
 
 ### Fallback custodian and instructor substitution continuity
@@ -181,5 +188,5 @@ All owner maintenance routines live in `private`, run with `security definer`, a
 ### Capacity and first-intake guardrails
 
 - Keep first-intake onboarding capped through the manual approval gate (`private.manager_access_config.approvals_open`), the per-beadle cap of 10 active classes, and the 23 active class slots in the existing capacity migration.
-- Monitor the shared write ceiling of 8,000 `mutation_receipts` and 64 MiB of receipt plus audit storage (with the 128 KiB reserve, 120 writes per actor per minute limit, and shared advisory lock `7726002`).
+- Monitor the write budget: 120 writes per account per minute, 5,000 per account per rolling 24 hours, and 256 MiB of combined `mutation_receipts` plus `audit_events` relation size (shared advisory lock `7726002`). Check `select pg_size_pretty(pg_total_relation_size('public.mutation_receipts') + pg_total_relation_size('public.audit_events'));` weekly. Relation size only shrinks after `VACUUM FULL`; if the size limit trips, run `select private.prune_mutation_receipts();` and then, in a maintenance window with writes paused, `vacuum full public.mutation_receipts;` before reopening writes.
 - Review budget consumption after each week of the initial cohort, stop expanding approvals at 75%, pause app-led recording before 90%, and confirm database lock waits and latency before lifting the cohort cap.

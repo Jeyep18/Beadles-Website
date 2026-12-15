@@ -1,6 +1,10 @@
+import { SelectionIndicator } from "@/components/ui/selection-indicator";
+import { ActionIcon } from "@/components/ui/action-icon";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { useActionFeedback } from "@/lib/use-action-feedback";
 import { useContext, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Ban, Copy, RefreshCw } from "lucide-react";
+import { Ban, RefreshCw } from "lucide-react";
 import { toast } from "sonner";
 import { Alert } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -187,7 +191,7 @@ function Workspace({
           <p className="text-sm text-muted-foreground tabular-nums" role="status">
             {query.isError
               ? "Connection error. Showing the last confirmed read."
-              : `Last checked at ${localTime(new Date(query.dataUpdatedAt).toISOString())} Asia/Manila`}
+              : `Last checked at ${localTime(new Date(query.dataUpdatedAt).toISOString())} (Manila time)`}
           </p>
         </header>
         {manager && !readOnly && (
@@ -286,12 +290,13 @@ function Workspace({
                       if (allowAttendanceNavigation()) setSelected(row.id);
                     }}
                     className={cn(
-                      "inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[var(--radius-inner)] border px-3 py-1.5 text-left text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                      "relative isolate inline-flex min-h-11 cursor-pointer items-center gap-2 rounded-[var(--radius-inner)] border px-3 py-1.5 text-left text-xs font-medium tabular-nums transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                       active
-                        ? "border-primary bg-brand-tint text-brand-text ring-1 ring-primary/40"
+                        ? "border-primary text-brand-text ring-1 ring-primary/40"
                         : "border-border bg-surface-raised text-foreground can-hover:hover:bg-secondary",
                     )}
                   >
+                    {active && <SelectionIndicator group="recent-meetings" className="bg-brand-tint" />}
                     <span
                       aria-hidden="true"
                       className={cn(
@@ -948,9 +953,10 @@ export function IssueContact({
   details: string;
 }) {
   const [open, setOpen] = useState(false);
+  const [copied, setCopied] = useActionFeedback();
   const [message, setMessage] = useState("");
   return (
-    <div>
+    <Collapsible open={open}>
       <Button
         variant="outline"
         aria-expanded={open}
@@ -958,7 +964,7 @@ export function IssueContact({
       >
         Report an attendance issue
       </Button>
-      {open && (
+      <CollapsibleContent>
         <div className="mt-3 flex flex-col gap-3 rounded-[var(--radius-inner)] border border-border-subtle bg-card p-3.5 sm:p-4">
           <p className="text-sm font-medium break-words">
             {contact
@@ -983,16 +989,18 @@ export function IssueContact({
             onClick={async () => {
               try {
                 await navigator.clipboard.writeText(details);
+                setCopied(true);
                 setMessage("Meeting details copied.");
                 toast.success("Meeting details copied.");
               } catch {
+                setCopied(false);
                 setMessage(
                   "Automatic copy unavailable. Select the meeting details above and use your device’s Copy command.",
                 );
               }
             }}
           >
-            <Copy aria-hidden="true" className="size-4" />
+            <ActionIcon active={copied} className="size-4" />
             Copy meeting details
           </Button>
           {message && (
@@ -1001,7 +1009,7 @@ export function IssueContact({
             </p>
           )}
         </div>
-      )}
-    </div>
+      </CollapsibleContent>
+    </Collapsible>
   );
 }

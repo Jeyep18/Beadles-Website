@@ -12,7 +12,7 @@ export const tourScenes: readonly TourSceneMeta[] = [
     eyebrow: "The problem",
     title: "Was I marked present?",
     caption:
-      "Follow Kiko’s row from messy paper rosters into one clear Beadles++ slip.",
+      "Kiko wants to check how his beadle marked him on October 8.",
     ariaDescription:
       "Two overlapping ruled notebook paper attendance sheets with a highlighter sweep and question mark on row seven, Kiko. Row seven lifts cleanly off the paper into a Beadles++ slip while Kiko asks, Was I marked present?",
   },
@@ -21,7 +21,7 @@ export const tourScenes: readonly TourSceneMeta[] = [
     eyebrow: "Class setup",
     title: "One list for your class.",
     caption:
-      "After classmates give informed consent, the beadle adds the roster and links Kiko’s optional join request to row 07.",
+      "The beadle gets informed consent before adding each name. If Kiko chooses to join, the beadle links his request to row 7.",
     ariaDescription:
       "Class code K7P-3QX brings in Kiko’s join request. Clicking Link switches row seven from Unlinked to Linked with a green checkmark.",
   },
@@ -30,16 +30,16 @@ export const tourScenes: readonly TourSceneMeta[] = [
     eyebrow: "During class",
     title: "Take the roll.",
     caption:
-      "Marks stay in the beadle’s private draft while class is in session.",
+      "The beadle marks Kiko late and saves a private draft.",
     ariaDescription:
       "During roll call in a private draft, the beadle taps Late for Kiko and Absent with an Excused tag for Sol. Kiko’s October 8 calendar stays empty until published.",
   },
   {
     id: "publish-handoff",
-    eyebrow: "Explicit release",
+    eyebrow: "Publishing",
     title: "Publish when it’s ready.",
     caption:
-      "Saving keeps drafts private. Only clicking Publish delivers Kiko’s mark.",
+      "Kiko can see his mark only after the beadle selects Publish.",
     ariaDescription:
       "The beadle clicks Publish on the confirmed draft. After the button turns to Published, a signal travels to Kiko’s October 8 calendar and reveals his Late mark.",
   },
@@ -48,7 +48,7 @@ export const tourScenes: readonly TourSceneMeta[] = [
     eyebrow: "Student view",
     title: "Check your own record.",
     caption:
-      "Kiko sees only his own published marks and a review-only AF indicator if he passes 3 absences. His professor decides final grades.",
+      "Kiko sees only his published marks. At 4 absences, an AF flag prompts review. His professor decides the grade.",
     ariaDescription:
       "Tapping Thursday October 8 on Kiko’s calendar opens his own Design Studio Late record and lets him copy details to message the beadle.",
   },
@@ -57,7 +57,7 @@ export const tourScenes: readonly TourSceneMeta[] = [
     eyebrow: "Audit & export",
     title: "Correct a mark. Keep its history.",
     caption:
-      "Fixes keep dated reasons through the 3-month post-semester recovery window, and PDFs go only to the course professor.",
+      "Each correction keeps its date and reason for 3 months after the semester. Share PDFs only with the course professor.",
     ariaDescription:
       "Clicking Correct strikes through October 8 Late and logs October 9 revision 2 as Present with reason Arrival time verified, updating the instructor-only PDF attendance report beside cheering Kiko.",
   },

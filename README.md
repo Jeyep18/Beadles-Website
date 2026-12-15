@@ -1,6 +1,6 @@
-# The Beadle Dashboard
+# Beadles++
 
-Mobile-first attendance-only application. Start with [PROJECT_PLAN.md](PROJECT_PLAN.md), the central plan for both developers.
+Mobile-first, independent attendance tool for ADNU class beadles and students. Start with [PROJECT_PLAN.md](PROJECT_PLAN.md), the central plan for both developers.
 
 ## Workspaces
 
@@ -19,7 +19,7 @@ npm ci
 npm run dev
 ```
 
-Open `http://127.0.0.1:5173`. Copy `frontend/.env.example` to ignored `frontend/.env.local` only for an authorized environment. Missing backend configuration intentionally disables sign-in. The normal app has no demo identity. Existing test-only synthetic gateways cover UI states without provider credentials.
+Open `http://127.0.0.1:5173`. Copy `frontend/.env.example` to ignored `frontend/.env.local` only for an authorized environment. Missing backend configuration intentionally disables sign-in. The signed-in app has no demo identity; the public `/demo` route runs fictional classes in the browser tab and sends only optional demo feedback. Existing test-only synthetic gateways cover UI states without provider credentials.
 
 Only the Supabase URL, publishable key and exact public origin belong in browser configuration. Never commit environments, privileged keys, database passwords, actual student records, dumps or build/test output. Auth session/PKCE uses SDK browser storage; attendance/query data does not persist offline.
 

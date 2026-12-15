@@ -150,7 +150,7 @@ export function DropdownMenuLabel({
       data-slot="dropdown-menu-label"
       data-inset={inset || undefined}
       className={cn(
-        "px-2.5 py-1.5 text-[11px] font-semibold tracking-wider text-muted-foreground uppercase data-[inset]:pl-8",
+        "px-2.5 py-1.5 text-xs font-semibold tracking-wider text-muted-foreground uppercase data-[inset]:pl-8",
         className,
       )}
       {...props}

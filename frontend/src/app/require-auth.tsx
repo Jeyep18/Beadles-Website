@@ -1,8 +1,9 @@
-import type { ReactNode } from "react";
+import { Suspense, type ReactNode } from "react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { useAuth } from "@/features/auth/context";
 import { ConsentGate } from "@/features/account/consent-gate";
+import { PageLoading } from "./lazy-pages";
 import { SignInPage } from "./pages";
 
 export interface AuthedUser {
@@ -41,7 +42,9 @@ export function RequireAuth({
         className="min-w-0 border-0 p-0"
       >
         <ConsentGate userId={state.userId}>
-          {children({ userId: state.userId, email: state.email })}
+          <Suspense fallback={<PageLoading />}>
+            {children({ userId: state.userId, email: state.email })}
+          </Suspense>
         </ConsentGate>
       </fieldset>
     </div>

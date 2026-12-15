@@ -1,15 +1,15 @@
+import { ActionIcon } from "@/components/ui/action-icon";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { useActionFeedback } from "@/lib/use-action-feedback";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertCircle,
   AlertTriangle,
-  Check,
   ChevronDown,
-  Copy,
   Plus,
   Trash2,
-  X,
-} from "lucide-react";
+  X, ExternalLink } from "lucide-react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -353,11 +353,11 @@ export function ClassDetailsFields({
           </div>
 
           <div className="grid gap-4 sm:grid-cols-2">
-            <fieldset className="grid gap-1.5" disabled={disabled}>
+            <fieldset className="grid min-w-0 gap-1.5" disabled={disabled}>
               <legend className="text-xs font-medium text-muted-foreground">
                 Start month and year
               </legend>
-              <div className="grid grid-cols-[1fr_auto] gap-2">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
                 <div>
                   <Label htmlFor={startMonthId} className="sr-only">
                     Start month
@@ -418,7 +418,7 @@ export function ClassDetailsFields({
                       aria-describedby={
                         errors.term_months ? termMonthsErrorId : undefined
                       }
-                      className="min-h-11 w-24 rounded-[var(--radius-inner)] border-input bg-card px-3 text-sm tabular-nums shadow-2xs"
+                      className="min-h-11 w-[5.25rem] rounded-[var(--radius-inner)] border-input bg-card px-2.5 text-sm tabular-nums shadow-2xs min-[360px]:w-24 min-[360px]:px-3"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -438,11 +438,11 @@ export function ClassDetailsFields({
               </div>
             </fieldset>
 
-            <fieldset className="grid gap-1.5" disabled={disabled}>
+            <fieldset className="grid min-w-0 gap-1.5" disabled={disabled}>
               <legend className="text-xs font-medium text-muted-foreground">
                 End month and year
               </legend>
-              <div className="grid grid-cols-[1fr_auto] gap-2">
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
                 <div>
                   <Label htmlFor={endMonthId} className="sr-only">
                     End month
@@ -503,7 +503,7 @@ export function ClassDetailsFields({
                       aria-describedby={
                         errors.term_months ? termMonthsErrorId : undefined
                       }
-                      className="min-h-11 w-24 rounded-[var(--radius-inner)] border-input bg-card px-3 text-sm tabular-nums shadow-2xs"
+                      className="min-h-11 w-[5.25rem] rounded-[var(--radius-inner)] border-input bg-card px-2.5 text-sm tabular-nums shadow-2xs min-[360px]:w-24 min-[360px]:px-3"
                     >
                       <SelectValue />
                     </SelectTrigger>
@@ -535,7 +535,7 @@ export function ClassDetailsFields({
             >
               <p className="font-semibold text-foreground tabular-nums">
                 Scheduled deletion: {formatCalendarDate(deletionDate)}{" "}
-                (Asia/Manila)
+                (Manila time)
               </p>
               <p className="leading-relaxed text-muted-foreground">
                 Class records stay available during the 3-month post-semester
@@ -705,11 +705,11 @@ export function SchedulePatternsEditor({
                 )}
               </div>
 
-              <fieldset className="grid gap-2" disabled={disabled}>
+              <fieldset className="grid min-w-0 gap-2" disabled={disabled}>
                 <legend className="text-xs font-medium text-muted-foreground">
                   Weekdays
                 </legend>
-                <div className="grid grid-cols-7 gap-1 pt-0.5 sm:gap-1.5">
+                <div className="grid grid-cols-4 gap-1.5 pt-0.5 min-[460px]:grid-cols-7 min-[460px]:gap-1">
                   {WEEKDAYS.map((day) => {
                     const checked = pattern.weekdays.includes(day);
                     const isOverlap = overlapDays.has(day);
@@ -717,7 +717,7 @@ export function SchedulePatternsEditor({
                       <label
                         key={day}
                         className={cn(
-                          "relative inline-flex min-h-10 min-w-0 cursor-pointer items-center justify-center rounded-full border px-0 text-xs font-semibold transition-colors select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring sm:min-h-11 sm:text-sm",
+                          "relative inline-flex min-h-11 min-w-0 cursor-pointer items-center justify-center rounded-full border px-0 text-xs font-semibold transition-colors select-none has-[:focus-visible]:outline-2 has-[:focus-visible]:outline-offset-2 has-[:focus-visible]:outline-ring sm:min-h-11 sm:text-sm",
                           disabled && "pointer-events-none opacity-50",
                           checked
                             ? isOverlap
@@ -755,7 +755,7 @@ export function SchedulePatternsEditor({
                 )}
               </fieldset>
 
-              <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+              <div className="grid grid-cols-1 gap-2.5 min-[360px]:grid-cols-2 sm:gap-3">
                 <div className="grid min-w-0 gap-1">
                   <Label htmlFor={startId} className="text-xs">
                     Start time
@@ -768,7 +768,7 @@ export function SchedulePatternsEditor({
                     onChange={(event) =>
                       updatePatternTime(index, "start_time", event.target.value)
                     }
-                    className="h-10 px-2.5 text-base tabular-nums sm:h-11 sm:px-3 [@media(pointer:fine)]:text-sm"
+                    className="px-2.5 text-base tabular-nums sm:px-3 [@media(pointer:fine)]:text-sm"
                     aria-invalid={hasBadTime}
                     aria-describedby={hasBadTime ? timeErrorId : undefined}
                   />
@@ -785,7 +785,7 @@ export function SchedulePatternsEditor({
                     onChange={(event) =>
                       updatePatternTime(index, "end_time", event.target.value)
                     }
-                    className="h-10 px-2.5 text-base tabular-nums sm:h-11 sm:px-3 [@media(pointer:fine)]:text-sm"
+                    className="px-2.5 text-base tabular-nums sm:px-3 [@media(pointer:fine)]:text-sm"
                     aria-invalid={hasBadTime}
                     aria-describedby={hasBadTime ? timeErrorId : undefined}
                   />
@@ -1146,22 +1146,16 @@ export function PreEntryConsentBox({
 }: {
   compact?: boolean | undefined;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useActionFeedback();
   const [showText, setShowText] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
-  const copyTimerRef = useRef<number | undefined>(undefined);
   const messageBoxRef = useRef<HTMLTextAreaElement>(null);
   const messageFieldId = useId();
   const headingId = useId();
 
-  useEffect(() => {
-    return () => {
-      window.clearTimeout(copyTimerRef.current);
-    };
-  }, []);
-
   async function handleCopyMessage() {
     if (!navigator.clipboard) {
+      setCopied(false);
       setCopyFailed(true);
       setShowText(true);
       window.setTimeout(() => messageBoxRef.current?.select(), 0);
@@ -1171,9 +1165,8 @@ export function PreEntryConsentBox({
       await navigator.clipboard.writeText(PRE_ENTRY_CONSENT_MESSAGE);
       setCopyFailed(false);
       setCopied(true);
-      window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
     } catch {
+      setCopied(false);
       setCopyFailed(true);
       setShowText(true);
       window.setTimeout(() => messageBoxRef.current?.select(), 0);
@@ -1198,6 +1191,8 @@ export function PreEntryConsentBox({
             className="font-medium text-brand-text underline"
           >
             privacy notice
+            <span className="sr-only"> (opens in a new tab)</span>
+            <ExternalLink aria-hidden="true" className="ml-0.5 inline size-3 align-[-1px]" />
           </Link>{" "}
           in your class channel and get each classmate&apos;s affirmative
           agreement before entering their name. Anyone who declines stays on the
@@ -1218,11 +1213,7 @@ export function PreEntryConsentBox({
           size="sm"
           onClick={() => void handleCopyMessage()}
         >
-          {copied ? (
-            <Check className="size-3.5" aria-hidden="true" />
-          ) : (
-            <Copy className="size-3.5" aria-hidden="true" />
-          )}
+          <ActionIcon active={copied} className={copied ? "text-present" : undefined} />
           <span>{copied ? "Copied message" : "Copy consent message"}</span>
         </Button>
 
@@ -1245,8 +1236,8 @@ export function PreEntryConsentBox({
         </Button>
       </div>
 
-      {showText && (
-        <div className="grid gap-1.5">
+      <Collapsible open={showText} className="contents">
+        <CollapsibleContent className="grid gap-1.5">
           <Label htmlFor={messageFieldId} className="text-xs">
             {copyFailed
               ? "Clipboard is unavailable. Select and copy the message below:"
@@ -1259,10 +1250,10 @@ export function PreEntryConsentBox({
             rows={4}
             value={PRE_ENTRY_CONSENT_MESSAGE}
             onFocus={(event) => event.currentTarget.select()}
-            className="text-xs leading-relaxed sm:text-sm"
+            className="text-base leading-relaxed [@media(pointer:fine)]:text-sm"
           />
-        </div>
-      )}
+        </CollapsibleContent>
+      </Collapsible>
     </section>
   );
 }

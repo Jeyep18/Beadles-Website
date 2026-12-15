@@ -1,14 +1,26 @@
 /*
+  X-Robots-Tag: noindex, nofollow
   Referrer-Policy: no-referrer
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Permissions-Policy: camera=(), microphone=(), geolocation=()
+  Strict-Transport-Security: max-age=31536000; includeSubDomains
+  Cross-Origin-Opener-Policy: same-origin
   Cache-Control: no-cache
-  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'self'
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self' https://*.supabase.co; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'
+/
+  ! X-Robots-Tag
+/privacy
+  ! X-Robots-Tag
+/about
+  ! X-Robots-Tag
+/guide
+  ! X-Robots-Tag
+/apple-touch-icon.png
+  ! X-Robots-Tag
 /assets/*
   ! Cache-Control
   Cache-Control: public, max-age=31536000, immutable
 /beta-review/*
   ! Cache-Control
   Cache-Control: no-store
-  X-Robots-Tag: noindex, nofollow

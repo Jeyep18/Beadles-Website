@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import { ArrowRight, BookOpen, Sparkles, Star } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
@@ -21,25 +21,26 @@ const WHATS_NEW_ITEMS = [
     icon: Sparkles,
     title: "Interactive 6-step Kiko tour",
     detail:
-      "A quick animated walkthrough of consent-backed rosters, private drafts, publishing, and instructor-only PDF reports.",
+      "See how beadles collect consent, save drafts, publish marks and export PDFs for professors.",
   },
   {
     icon: BookOpen,
     title: "Updated Feature guide",
     detail:
-      "Replay any tour step or check rules for pre-entry consent, 3-month post-semester retention, the AF indicator (4+ absences), and PDF sharing anytime.",
+      "Replay the tour or review consent, retention, AF and PDF sharing rules.",
   },
   {
     icon: Star,
     title: "Optional 5-star feedback",
     detail:
-      "Optionally rate your experience and send suggestions straight to John from Send feedback.",
+      "Use Send feedback to rate the app or suggest changes to John.",
   },
 ] as const;
 
 export function WorkspaceTourNotice({ userId }: { userId: string }) {
   const [visible, setVisible] = useState(() => shouldAnnounceTour(userId));
   const [modalOpen, setModalOpen] = useState(() => shouldAnnounceTour(userId));
+  const tourLink = useRef<HTMLAnchorElement>(null);
 
   if (!visible) return null;
 
@@ -52,7 +53,14 @@ export function WorkspaceTourNotice({ userId }: { userId: string }) {
   return (
     <>
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
-        <DialogContent className="gap-5 sm:max-w-md">
+        <DialogContent
+          className="gap-5 sm:max-w-md"
+          onOpenAutoFocus={(event) => {
+            // Start on the primary action, not Dismiss.
+            event.preventDefault();
+            tourLink.current?.focus();
+          }}
+        >
           <DialogHeader className="gap-2.5">
             <div className="flex items-center gap-3">
               <img
@@ -101,7 +109,7 @@ export function WorkspaceTourNotice({ userId }: { userId: string }) {
               Dismiss
             </Button>
             <Button asChild onClick={acknowledge}>
-              <Link to="/" search={{ guide: true }}>
+              <Link ref={tourLink} to="/" search={{ guide: true }}>
                 <span>Take the tour</span>
                 <ArrowRight aria-hidden="true" className="size-4" />
               </Link>
@@ -124,7 +132,7 @@ export function WorkspaceTourNotice({ userId }: { userId: string }) {
           />
           <div className="grid min-w-0 gap-0.5">
             <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="default" className="px-2 py-0.5 text-[10px]">
+              <Badge variant="default" className="px-2 py-0.5 text-xs">
                 New
               </Badge>
               <p className="text-sm font-semibold tracking-tight text-foreground">

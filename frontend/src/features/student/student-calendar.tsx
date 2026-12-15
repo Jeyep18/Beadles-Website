@@ -125,26 +125,30 @@ export function StudentMonthCalendar({
         </Button>
       </div>
 
-      <div role="grid" aria-label={monthLabel} className="grid gap-1">
-        <div role="row" className="grid grid-cols-7 gap-1">
+      {/* Keep the card aligned with its neighbors. Tighten only the date
+          grid when seven 44px days and six 4px gaps no longer fit. */}
+      <div role="table" aria-label={monthLabel} className="grid gap-1 @max-[364px]/calendar:-mx-2.5">
+        <div role="rowgroup">
+        <div role="row" className="grid grid-cols-7 gap-1 @max-[344px]/calendar:gap-x-0 sm:gap-1.5">
           {WEEKDAY_HEADERS.map((day) => (
             <div
               key={day}
               role="columnheader"
               aria-label={day}
-              className="py-1 text-center text-[11px] font-medium text-muted-foreground select-none sm:text-xs"
+              className="py-1 text-center text-xs font-medium text-muted-foreground select-none"
             >
               {day}
             </div>
           ))}
         </div>
+        </div>
 
-        <div className="grid gap-1 sm:gap-1.5">
+        <div role="rowgroup" className="grid gap-1 sm:gap-1.5">
           {weeks.map((week, weekIdx) => (
             <div
               key={week[0]?.dateKey ?? weekIdx}
               role="row"
-              className="grid grid-cols-7 gap-1 sm:gap-1.5"
+              className="grid grid-cols-7 gap-1 @max-[344px]/calendar:gap-x-0 sm:gap-1.5"
             >
               {week.map((cell) => {
                 const dayEntries = byDate.get(cell.dateKey);
@@ -154,7 +158,7 @@ export function StudentMonthCalendar({
                   return (
                     <div
                       key={cell.dateKey}
-                      role="gridcell"
+                      role="cell"
                       aria-label={
                         cell.isToday ? `${fullDateLabel}, Today` : fullDateLabel
                       }
@@ -162,7 +166,7 @@ export function StudentMonthCalendar({
                         "flex min-h-11 flex-col items-center justify-center rounded-[var(--radius-inner)] py-1 text-xs font-medium tabular-nums select-none sm:min-h-12 sm:text-sm",
                         cell.inCurrentMonth
                           ? "text-foreground/80"
-                          : "text-muted-foreground/40",
+                          : "text-muted-foreground/75",
                         cell.isToday && "ring-1 ring-border font-semibold",
                       )}
                     >
@@ -226,7 +230,7 @@ export function StudentMonthCalendar({
                 );
 
                 return (
-                  <div key={cell.dateKey} role="gridcell" className="min-w-0">
+                  <div key={cell.dateKey} role="cell" className="min-w-0">
                     {isDesktop ? (
                       <DesktopDetailPopover
                         open={isSelected}

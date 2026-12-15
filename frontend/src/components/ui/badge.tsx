@@ -10,7 +10,7 @@ const variants = cva(
         default: "bg-primary text-primary-foreground",
         secondary: "bg-secondary text-secondary-foreground",
         outline: "border border-border bg-card text-foreground",
-        destructive: "border border-absent/25 bg-absent-surface text-absent",
+        destructive: "bg-absent-surface text-absent",
         brand: "bg-brand-tint text-brand-text",
       },
     },

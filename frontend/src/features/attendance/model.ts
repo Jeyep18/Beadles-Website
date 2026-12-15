@@ -112,6 +112,15 @@ export function localToday(now = new Date()) {
 export function localTime(value: string) {
   return timeFormatter.format(new Date(value));
 }
+const clockFormatter = new Intl.DateTimeFormat("en-PH", {
+  timeZone: "Asia/Manila",
+  hour: "numeric",
+  minute: "2-digit",
+});
+/** Short status time, such as "9:20 AM". Use localTime where seconds matter. */
+export function localClock(value: string) {
+  return clockFormatter.format(new Date(value));
+}
 export function issueDetails(title: string, meeting: Meeting, mark: string) {
   return `${title}\nMeeting ${meeting.id}\n${meeting.local_date} ${meeting.scheduled_time} Asia/Manila\nPublished revision ${meeting.revision}\nMy recorded attendance: ${mark}\nPlease check my attendance. My observation/details: `;
 }

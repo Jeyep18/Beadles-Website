@@ -1,7 +1,8 @@
-import { useContext, useEffect, useState } from "react";
+import { ActionIcon } from "@/components/ui/action-icon";
+import { useActionFeedback } from "@/lib/use-action-feedback";
+import { useContext, useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, Copy } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
@@ -31,7 +32,7 @@ export function BetaReviewPage({ applicationId }: { applicationId: string }) {
     <section aria-labelledby="beta-review-heading" className="mx-auto my-auto w-full max-w-lg min-w-0 py-6">
       <Card className="gap-4">
         <CardHeader>
-          <h1 id="beta-review-heading" className="text-xl font-semibold tracking-tight">Review beta application</h1>
+          <h1 id="beta-review-heading" className="text-xl font-semibold tracking-tight">Review beadle application</h1>
         </CardHeader>
         <CardContent className="grid min-w-0 gap-4">
           {!isApplicationId(applicationId) ? (
@@ -69,7 +70,7 @@ export function BetaReviewPage({ applicationId }: { applicationId: string }) {
 
 function ReviewApplication({ applicationId, userId }: { applicationId: string; userId: string }) {
   const client = useContext(BackendClientContext);
-  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useActionFeedback();
   useEffect(() => {
     clearReviewIntent();
     clearApplyIntent();
@@ -84,8 +85,8 @@ function ReviewApplication({ applicationId, userId }: { applicationId: string; u
     queryFn: async ({ signal }) => {
       const { data, status, error } = await client!.rpc("get_beta_application", params, { get: true }).abortSignal(signal);
       if (error) {
-        if (status === 401 || status === 403) throw new Error("Only the beta operator can review applications.");
-        if (status === 404) throw new Error("This beta application could not be found.");
+        if (status === 401 || status === 403) throw new Error("Only the operator can review applications.");
+        if (status === 404) throw new Error("This application could not be found.");
         throw new Error("The application could not be loaded. Try again.");
       }
       return data as Application;
@@ -123,7 +124,6 @@ function ReviewApplication({ applicationId, userId }: { applicationId: string; u
     try {
       await navigator.clipboard.writeText(applicant_email);
       setCopiedEmail(true);
-      window.setTimeout(() => setCopiedEmail(false), 2000);
     } catch {
       setCopiedEmail(false);
     }
@@ -144,20 +144,11 @@ function ReviewApplication({ applicationId, userId }: { applicationId: string; u
               type="button"
               variant="outline"
               size="sm"
-              className="h-8 px-2.5 text-xs"
+              className="min-h-11 px-3 text-xs sm:h-8 sm:min-h-0 sm:px-2.5"
               onClick={() => void handleCopyEmail()}
             >
-              {copiedEmail ? (
-                <>
-                  <Check aria-hidden="true" className="size-3.5" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy aria-hidden="true" className="size-3.5" />
-                  <span>Copy email</span>
-                </>
-              )}
+              <ActionIcon active={copiedEmail} />
+              <span>{copiedEmail ? "Copied" : "Copy email"}</span>
             </Button>
           </dd>
         </div>
@@ -180,7 +171,7 @@ function ReviewApplication({ applicationId, userId }: { applicationId: string; u
       {decision.isError && <Alert role="alert">{decision.error.message}</Alert>}
       {status === "pending" ? (
         <div className="flex flex-wrap gap-2 border-t border-border pt-4">
-          <Button disabled={!canDecide} onClick={() => decision.mutate("approved")}>Approve tester</Button>
+          <Button disabled={!canDecide} onClick={() => decision.mutate("approved")}>Approve beadle</Button>
           <Button variant="outline" disabled={!canDecide} onClick={() => decision.mutate("denied")}>Decline</Button>
         </div>
       ) : (

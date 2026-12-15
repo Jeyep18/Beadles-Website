@@ -38,6 +38,8 @@ export interface AttendanceReportData {
   sessions: Meeting[];
   students: ReportStudentRow[];
   totals: { P: number; A: number; L: number };
+  /** Printed on every page, e.g. "Demo · synthetic records" for the public demo. */
+  watermark?: string;
 }
 
 const shortModality: Record<Modality, string> = {
@@ -63,12 +65,14 @@ export function buildAttendanceReport({
   attendance,
   selectedSessionIds,
   appUrl,
+  watermark,
 }: {
   cls: ClassRecord;
   patterns: readonly SchedulePattern[];
   attendance: AttendanceData;
   selectedSessionIds: readonly string[];
   appUrl: string;
+  watermark?: string | undefined;
 }): AttendanceReportData {
   const idSet = new Set(selectedSessionIds);
   const sessions = attendance.sessions
@@ -196,15 +200,16 @@ export function buildAttendanceReport({
     sessions,
     students,
     totals,
+    ...(watermark ? { watermark } : {}),
   };
 }
 
 /** Encodes a string into PDF WinAnsi (Latin-1) literal syntax, preserving Ñ/ñ and escaping parens. */
-function pdfStr(input: string): string {
+function pdfStr(input: string, keepMiddleDot = false): string {
   const normalized = input
     .replaceAll("–", "-")
     .replaceAll("—", "-")
-    .replaceAll("·", " - ")
+    .replaceAll("·", keepMiddleDot ? "·" : " - ")
     .replaceAll("’", "'")
     .replaceAll("“", '"')
     .replaceAll("”", '"');
@@ -218,7 +223,9 @@ function pdfStr(input: string): string {
     } else if (code >= 0xa0 && code <= 0xff) {
       out += `\\${code.toString(8).padStart(3, "0")}`;
     } else {
-      out += "?";
+      // Outside Latin-1: keep the base letter (for example Ā -> A) rather than "?".
+      const base = normalized[i]!.normalize("NFD").charCodeAt(0);
+      out += base >= 0x20 && base <= 0x7e ? String.fromCharCode(base) : "?";
     }
   }
   return `${out})`;
@@ -227,6 +234,33 @@ function pdfStr(input: string): string {
 function truncateText(text: string, maxChars: number): string {
   if (text.length <= maxChars) return text;
   return `${text.slice(0, Math.max(1, maxChars - 1))}.`;
+}
+
+function splitAtWord(text: string, capacity: number): [string, string] {
+  if (text.length <= capacity) return [text, ""];
+  const cut = text.lastIndexOf(" ", capacity);
+  const at = cut > capacity / 3 ? cut : capacity;
+  return [text.slice(0, at).trimEnd(), text.slice(at).trimStart()];
+}
+
+/**
+ * Fits a roster name into its cell without cutting it: one line at the normal
+ * size, otherwise two smaller lines. Only names longer than two lines at the
+ * smallest size are shortened.
+ */
+export function fitNameCell(
+  name: string,
+  maxChars: number,
+): { size: number; lines: string[] } {
+  if (name.length <= maxChars) return { size: 8.5, lines: [name] };
+  for (const size of [7, 6]) {
+    const capacity = Math.floor((maxChars * 8.5) / size);
+    const [first, rest] = splitAtWord(name, capacity);
+    if (rest.length <= capacity) return { size, lines: [first, rest] };
+  }
+  const capacity = Math.floor((maxChars * 8.5) / 6);
+  const [first, rest] = splitAtWord(name, capacity);
+  return { size: 6, lines: [first, truncateText(rest, capacity)] };
 }
 
 /**
@@ -296,6 +330,18 @@ export function generateAttendancePdfBlob(report: AttendanceReportData): Blob {
           : `Meetings included: ${report.sessions.length} published`;
       cmds.push(`BT /F2 8.5 Tf ${marginX} ${y - 56} Td ${pdfStr(scopeLabel)} Tj ET`);
 
+      if (report.watermark) {
+        // Demo copies also print the meeting revision so corrections are visible.
+        const mark =
+          report.sessions.length === 1 && report.sessions[0]
+            ? `${report.watermark} · Revision ${report.sessions[0].revision}`
+            : report.watermark;
+        const markX = Math.max(marginX, pageW - marginX - mark.length * 4.9);
+        cmds.push("0.72 0.18 0.16 rg");
+        cmds.push(`BT /F2 9 Tf ${markX} ${y - 14} Td ${pdfStr(mark, true)} Tj ET`);
+        cmds.push("0.35 0.39 0.45 rg");
+      }
+
       const summaryLine = `Generated: ${report.generatedAt}   |   Totals: P ${report.totals.P}   A ${report.totals.A}   L ${report.totals.L}`;
       cmds.push(`BT /F1 8 Tf ${marginX} ${y - 70} Td ${pdfStr(summaryLine)} Tj ET`);
 
@@ -359,9 +405,18 @@ export function generateAttendancePdfBlob(report: AttendanceReportData): Blob {
         cmds.push("0.42 0.46 0.52 rg");
         cmds.push(`BT /F1 8 Tf ${marginX + 6} ${textY} Td (${globalIdx}) Tj ET`);
         cmds.push("0.10 0.12 0.16 rg");
-        cmds.push(
-          `BT /F1 8.5 Tf ${marginX + numColW + 6} ${textY} Td ${pdfStr(truncateText(student.name, isSingle ? 46 : 28))} Tj ET`,
-        );
+        const nameCell = fitNameCell(student.name, isSingle ? 46 : 28);
+        if (nameCell.lines.length === 1) {
+          cmds.push(
+            `BT /F1 8.5 Tf ${marginX + numColW + 6} ${textY} Td ${pdfStr(nameCell.lines[0]!)} Tj ET`,
+          );
+        } else {
+          nameCell.lines.forEach((line, lineIdx) => {
+            cmds.push(
+              `BT /F1 ${nameCell.size} Tf ${marginX + numColW + 6} ${y - 8 - lineIdx * (nameCell.size + 0.5)} Td ${pdfStr(line)} Tj ET`,
+            );
+          });
+        }
 
         let rx = marginX + numColW + nameColW;
         for (const s of chunk) {

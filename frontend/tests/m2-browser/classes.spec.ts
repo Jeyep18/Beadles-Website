@@ -151,6 +151,8 @@ async function setup(
       body = manager && managerAccessOpen;
     else if (url.pathname.endsWith("/rpc/manager_access_open"))
       body = managerAccessOpen;
+    else if (url.pathname.endsWith("/rpc/beadle_applications_open"))
+      body = true;
     else if (url.pathname.endsWith("/profiles")) body = [{ id: userId }];
     else if (url.pathname.endsWith("/pilot_beadles"))
       body = manager ? [{ user_id: userId, enabled: true }] : [];
@@ -455,7 +457,7 @@ test("closed approvals hide manager controls while keeping student access and /a
     hasSecondStudentClass: true,
   });
   await page.goto("/classes");
-  await expect(page.getByText(/closed during faculty review/i)).toBeVisible();
+  await expect(page.getByText(/manager access is currently paused/i)).toBeVisible();
   await expect(
     page.getByRole("main").getByText("Second synthetic class", { exact: true }),
   ).toBeVisible();

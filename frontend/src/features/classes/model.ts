@@ -65,7 +65,7 @@ export interface StudentName {
 
 export const ROSTER_LIMIT = 100;
 export const CLASS_CAP_PER_BEADLE = 10;
-export const PRIVACY_NOTICE_VERSION = "2026-12-02";
+export const PRIVACY_NOTICE_VERSION = "2026-12-12";
 export const PDF_NOTICE_VERSION = "2026-12-02";
 
 export type RecordKind = "synthetic_beta" | "real";

@@ -341,7 +341,7 @@ export function resolveStudentProjection(
   const markedMeetings = present + absent + late;
   const attendanceRate =
     markedMeetings === 0
-      ? "—"
+      ? "N/A"
       : `${Math.round(((present + late) / markedMeetings) * 100)}%`;
 
   const byDate = new Map<string, StudentMeetingEntry[]>();

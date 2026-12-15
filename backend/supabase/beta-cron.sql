@@ -5,10 +5,6 @@ create extension if not exists pg_cron;
 create extension if not exists pg_net with schema extensions;
 create extension if not exists supabase_vault with schema vault;
 
--- 18:00 UTC is 02:00 in Manila.
-select cron.schedule('beadles-beta-progress', '0 18 * * *',
-  'select private.refresh_beta_progress()');
-
 select cron.schedule('beadles-beta-email', '* * * * *', $job$
   select net.http_post(
     url := endpoint.decrypted_secret || '/functions/v1/beta-email',

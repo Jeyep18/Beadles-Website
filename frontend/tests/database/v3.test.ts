@@ -106,7 +106,7 @@ afterAll(async () => {
   await db.close();
 });
 
-const V5_NOTICE = "2026-12-02";
+const V5_NOTICE = "2026-12-12";
 const V5_CLASS_META = {
   term_start_month: "2026-08",
   term_end_month: "2026-12",

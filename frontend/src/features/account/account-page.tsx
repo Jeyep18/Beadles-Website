@@ -1,3 +1,4 @@
+import { SelectionIndicator } from "@/components/ui/selection-indicator";
 import { useContext, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -360,11 +361,12 @@ function ApprovedContactsCard({
                     <div className="flex items-center gap-2.5 pl-0.5">
                       <Switch
                         id={switchId}
+                        aria-label={`Show to students: ${contactKindLabels[row.kind]} contact ${index + 1}`}
                         checked={row.visible}
                         onCheckedChange={(checked) =>
                           handleChangeRow(row.localId, { visible: checked })
                         }
-                        className="relative min-h-0 before:absolute before:-inset-3"
+                        className="relative min-h-0 before:absolute before:-inset-3.5"
                       />
                       <Label
                         htmlFor={switchId}
@@ -543,12 +545,13 @@ export function AccountPage({
                   aria-pressed={active}
                   onClick={() => setThemePreference(option.value)}
                   className={cn(
-                    "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[calc(var(--radius-inner)-3px)] px-3 py-2 text-sm font-medium select-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    "relative isolate inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[calc(var(--radius-inner)-3px)] px-3 py-2 text-sm font-medium select-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     active
-                      ? "bg-card text-foreground shadow-raised"
+                      ? "text-foreground"
                       : "text-muted-foreground can-hover:hover:text-foreground",
                   )}
                 >
+                  {active && <SelectionIndicator group="appearance" />}
                   <Icon aria-hidden="true" className="size-4 shrink-0" />
                   <span>{option.label}</span>
                 </button>

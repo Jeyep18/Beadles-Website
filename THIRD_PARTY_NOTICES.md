@@ -1,6 +1,6 @@
 # Third-party notices
 
-The Button and Alert source in `src/components/ui/` is adapted from [shadcn/ui](https://github.com/shadcn-ui/ui), using its new-york registry components. Other installed packages retain their own licenses in `node_modules`.
+The UI primitives in `frontend/src/components/ui/` are adapted from [shadcn/ui](https://github.com/shadcn-ui/ui) new-york registry components. Other installed packages retain their own licenses in `node_modules`.
 
 MIT License
 

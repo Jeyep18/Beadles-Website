@@ -1,8 +1,7 @@
 import assert from "node:assert/strict";
-import { spawn, spawnSync } from "node:child_process";
+import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { readFile, readdir } from "node:fs/promises";
-import { fileURLToPath } from "node:url";
 
 const container = "supabase_db_Beadle_WebApp";
 const database = `beadle_beta_test_${randomUUID().replaceAll("-", "")}`;
@@ -144,23 +143,13 @@ try {
   const retentionSchedule = await readFile(new URL("../supabase/retention-cron.sql", import.meta.url), "utf8");
   const retentionCron = await psql(retentionSchedule.replace(/commit;\s*$/, `
     select jobname || ' ' || schedule from cron.job
-    where jobname = 'beadles-retention-purge';
+    where jobname in ('beadles-retention-purge', 'beadles-demo-feedback-purge') order by jobname;
     rollback;
   `), "postgres");
   assert.match(retentionCron, /beadles-retention-purge 15 18 \* \* \*/);
+  assert.match(retentionCron, /beadles-demo-feedback-purge 30 18 \* \* \*/);
   assert.equal(await psql("select to_regclass('cron.job') is not null;", "postgres"), jobsBefore);
-  console.log("PASS Cron job registration (beta + V5 retention) in rolled-back transactions");
-
-  const browser = spawnSync(process.execPath, [
-    fileURLToPath(new URL("../../node_modules/@playwright/test/cli.js", import.meta.url)),
-    "test", "--config", "playwright.m2.config.ts", "beta.spec.ts", "--project", "desktop-chromium",
-    "-g", "refreshed native progress snapshot", "--global-timeout", "40000",
-  ], {
-    cwd: fileURLToPath(new URL("../../frontend/", import.meta.url)),
-    env: { ...process.env, BEADLE_BETA_TEST_DATABASE: database },
-    stdio: "inherit",
-  });
-  assert.equal(browser.status, 0, "Browser must display the refreshed native count without a rebuild.");
+  console.log("PASS Cron job registration (beta + V5 retention + demo feedback purge) in rolled-back transactions");
 } finally {
   await docker(["dropdb", "-U", "postgres", database]);
 }

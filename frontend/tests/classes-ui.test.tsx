@@ -77,6 +77,7 @@ function fixture(manager = false) {
     invites: [],
   };
   const gateway: ClassesGateway = {
+    applicationsOpen: async () => true,
     load: vi.fn(async () => data),
     command: vi.fn(async () => ({ id: "synthetic-result" })),
   };

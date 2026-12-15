@@ -132,6 +132,7 @@ export interface CommandResult {
   delete_after?: string;
 }
 export interface ClassesGateway {
+  applicationsOpen(): Promise<boolean>;
   load(userId: string): Promise<WorkspaceData>;
   command(
     action: CommandAction,
@@ -157,6 +158,7 @@ const commandMessages = new Map<string, string>([
     "Enter valid semester start and end months (up to 12 months apart).",
     "Total course hours must be between 1 and 500 hours.",
     "This class has reached its scheduled deletion date.",
+    "Early access applications are currently closed.",
   ].map((message): [string, string] => [message, message]),
   [
     "Pilot write limit reached. Pause changes and contact the operator; use the existing attendance process.",
@@ -165,6 +167,10 @@ const commandMessages = new Map<string, string>([
   [
     "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
     "Write limit reached. Pause changes and contact the operator; use the existing attendance process.",
+  ],
+  [
+    "Beadles++ is temporarily not accepting changes. Keep your page open, use your usual attendance process for now, and contact the operator.",
+    "Beadles++ is temporarily not accepting changes. Keep your page open, use your usual attendance process for now, and contact the operator.",
   ],
   [
     "Pilot invitation limit reached. Contact the operator; use the existing class channel.",
@@ -272,7 +278,7 @@ const commandMessages = new Map<string, string>([
   ],
   [
     "Application already submitted.",
-    "You already have a beadle beta application on file. Review your status below.",
+    "You already have a beadle application on file. Review your status below.",
   ],
   [
     "Your account already has approved beadle access.",
@@ -280,11 +286,18 @@ const commandMessages = new Map<string, string>([
   ],
   [
     "Beadle approvals are currently closed during review.",
-    "Beadle manager access is currently closed during faculty review.",
+    "Beadle manager access is currently paused. Check back later.",
   ],
 ]);
 export function createClassesGateway(client: SupabaseClient): ClassesGateway {
   return {
+    async applicationsOpen() {
+      const { data, error } = await client.rpc("beadle_applications_open");
+      if (error || typeof data !== "boolean") {
+        throw new Error("Application availability could not be checked.");
+      }
+      return data;
+    },
     async load(userId) {
       const { data: activationData, error: activationError } = await client.rpc(
         "activate_pilot_permission",
@@ -420,6 +433,11 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
       if (!data || typeof data !== "object")
         throw new Error(
           "The action returned no confirmation. Refresh before continuing.",
+        );
+      // An owner privacy erasure scrubbed this operation's receipt.
+      if ((data as { erased?: unknown }).erased === true)
+        throw new ClassCommandError(
+          "This change was replaced by a privacy erasure. Refresh to load the current class.",
         );
       return data as CommandResult;
     },

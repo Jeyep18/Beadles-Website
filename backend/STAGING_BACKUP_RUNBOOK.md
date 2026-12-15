@@ -23,6 +23,27 @@ John owns backup custody, export, verification, and recovery decisions for the s
 
 The snapshot covers application data and schema, including attendance, audit events, receipts, and the migration ledger. Hosted Auth accounts and sessions, provider configuration, and project secrets are outside this scope. A local application restore can verify the backup while hosted Auth and provider accounts remain a separate disaster-recovery dependency. If an incident requires recovery, pause app writes, preserve current evidence, and choose the restore target separately. Never overwrite the hosted database during a drill.
 
+## Weekly encrypted backup (current procedure)
+
+Since December 15, 2026, one script does the export, the isolated restore check and the encryption: [backup-hosted.mjs](scripts/backup-hosted.mjs). Requirements: Docker Desktop running with the local Beadle stack (`supabase_db_Beadle_WebApp`), the `supabase` CLI logged in, and a text file that contains only the backup passphrase.
+
+```powershell
+node backend/scripts/backup-hosted.mjs --passphrase-file <path-to-passphrase-file>
+```
+
+The script runs these steps:
+
+1. It counts the rows read-only.
+2. It dumps `public`, `private` and `supabase_migrations` (schema and data), plus `auth.users` and `auth.identities`. Sessions and refresh tokens are left out.
+3. It counts the rows again and stops if anything changed during the export.
+4. It restores the dump into a new throwaway database in the local container. There it compares every table count and checks every foreign key for orphan rows, then drops the database.
+5. It encrypts the files with GPG AES-256 and checks that the archive decrypts.
+6. It deletes the plaintext files.
+
+The script writes the result to `%LOCALAPPDATA%\BeadleRecovery\backup-<UTC>\` as `beadles-backup-<UTC>.tar.gpg`, together with a `.sha256` file and `manifest.json`. Upload the `.tar.gpg` and `.sha256` files to John's Google Drive folder `Beadles++ Backups`, and keep the latest three. To decrypt, run `gpg --decrypt beadles-backup-<UTC>.tar.gpg > backup.tar`. The passphrase is kept only in John's password manager.
+
+First run, December 15, 2026: 36 tables compared with 0 mismatches, 46 foreign keys checked with 0 orphan rows, and the archive decryption check passed.
+
 ## Local Docker verification commands
 
 Run native PostgreSQL, pgTAP, and isolated restore checks sequentially from the repository root against the authorized local Beadle Docker stack on API port `55421` and PostgreSQL port `55422` in container `supabase_db_Beadle_WebApp`. These suites refuse nonempty class or synthetic Auth state and never touch hosted Supabase data. Do not reset an existing shared database to make them pass.
@@ -74,13 +95,13 @@ Beadles++ operates as an independent, optional attendance tool for ADNU beadles 
 
 - Keep only the latest three verified encrypted off-PC snapshots in John's portable backup location.
 - Discard expired snapshots older than the active retention window, and retire or replace snapshots before reusing a backup set past any real class's `delete_after` deadline.
-- Maintain a small encrypted off-DB tombstone ledger alongside the backups recording any `<class-uuid>` deleted early or erased under privacy requests (with deletion date and non-identifying reason code, never student names). If a class is purged early via `private.purge_single_class` or erased, add its UUID to that external ledger immediately so no older snapshot can resurrect it.
+- Maintain a small encrypted off-DB tombstone ledger alongside the backups recording any `<class-uuid>` deleted early or erased under privacy requests (with deletion date and non-identifying reason code, never student names). If a class is purged early via `private.purge_single_class` or erased, add its UUID to that external ledger immediately so no older snapshot can resurrect it. For an individual student erasure, record the `class_id`, `enrollment_id` and `user_ids` that `private.erase_student_enrollment` returns (IDs only, never names) in a separate erasure section of the same ledger.
 
 ### Mandatory post-restore sequence before serving traffic
 
 Never resume application traffic or scheduled jobs directly after restoring a database snapshot. Run these steps in order:
 
-1. **Restore with writes and cron paused.** Restore `schema.sql` and `data.sql` into the target or disposable PostgreSQL database while Cloudflare Pages or application writes are paused and both `pg_cron` schedules (`beadles-retention-purge` and `beadles-beta-email`) are paused or unscheduled.
+1. **Restore with writes and cron paused.** Restore `schema.sql` and `data.sql` into the target or disposable PostgreSQL database while Cloudflare Pages or application writes are paused and every application `pg_cron` schedule (`beadles-retention-purge`, `beadles-demo-feedback-purge`, `beadles-receipt-prune`, `beadles-application-feedback-purge` and `beadles-beta-email`) is paused or unscheduled.
 2. **Verify immediate access-boundary blocking.** Confirm `private.class_is_accessible(id)` immediately returns `false` across RLS, `private.class_summaries()`, `m2_command`, and `m3_workspace` for every `real` class whose `delete_after <= (clock_timestamp() at time zone 'Asia/Manila')::date` or whose UUID exists in `private.deleted_class_tombstones`.
 3. **Reapply external tombstones and purge expired classes.** Pass the operator's maintained off-DB UUID array of early-deleted or privacy-erased classes to:
 
@@ -89,6 +110,13 @@ Never resume application traffic or scheduled jobs directly after restoring a da
    ```
 
    This inserts the external UUIDs into `private.deleted_class_tombstones`, runs `private.purge_single_class(cid, 'tombstone_reapplied')` for each matching class in the restored snapshot, and runs `private.purge_expired_classes(100, null)` for any class whose `delete_after` has passed as of the current `Asia/Manila` date.
+   Then replay recorded individual erasures from the ledger's erasure section:
+
+   ```sql
+   select private.reapply_student_erasures('<erasure_ledger_json_array>'::jsonb);
+   ```
+
+   Each entry is `{"class_id": "...", "enrollment_id": "...", "user_ids": ["..."]}`. Confirm the erased students have no rows left while their classmates' marks remain, and run `select private.purge_expired_demo_feedback();` and `select private.purge_expired_applications_and_feedback();` before the email worker resumes.
 4. **Re-verify zero leaked rows before resuming traffic.** Confirm zero expired (`record_kind = 'real'` and `delete_after <= (clock_timestamp() at time zone 'Asia/Manila')::date`) or tombstoned classes remain in `public.classes`, `public.enrollments`, `public.session_roster`, `public.attendance_records`, `public.attendance_corrections`, `public.attendance_drafts`, `public.class_sessions`, `public.class_attendance_contacts`, `public.class_schedule_patterns`, `public.join_requests`, `public.class_invites`, `public.class_consent_attestations`, `public.class_memberships`, `public.audit_events`, and `public.mutation_receipts`. Check `private.class_retention_log` for any `'purge_failed'` entries before re-enabling cron and traffic.
 
 ### Temporary PDF exports and fallback copies

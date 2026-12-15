@@ -305,16 +305,20 @@ export function computeWizardProgress(params: {
     requireAtLeastOne: true,
   });
 
+  // Only steps the beadle completes count. Prefilled defaults (semester, school
+  // year, months, units) would otherwise show an untouched form as partly done.
   const checks = [
     !detailsErrors.title,
     !detailsErrors.code,
     !detailsErrors.section,
-    !detailsErrors.semester,
-    !detailsErrors.school_year,
-    !detailsErrors.term_months,
-    params.units >= 1 && params.units <= 9,
-    !params.courseHoursError,
-    params.patterns.length > 0 && patternIssues.length === 0,
+    !detailsErrors.semester &&
+      !detailsErrors.school_year &&
+      !detailsErrors.term_months &&
+      params.units >= 1 &&
+      params.units <= 9 &&
+      !params.courseHoursError &&
+      params.patterns.length > 0 &&
+      patternIssues.length === 0,
     rosterAnalysis.validRows.length > 0 &&
       rosterAnalysis.rowErrors.size === 0 &&
       !rosterAnalysis.overLimit,

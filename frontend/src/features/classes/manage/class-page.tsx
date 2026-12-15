@@ -1,3 +1,5 @@
+import { AnimatePresence } from "motion/react";
+import { SelectionIndicator } from "@/components/ui/selection-indicator";
 import { useContext, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -96,6 +98,7 @@ import {
 import { useClassCommand } from "@/features/classes/use-command";
 import { StudentDashboard } from "@/features/student/student-dashboard";
 import { cn } from "@/lib/utils";
+import { usePageTitle } from "@/lib/page-title";
 import { JoinRequestsSection } from "./join-requests-section";
 import { ShareInvitePopover } from "./share-invite-popover";
 import { StudentEditDialog } from "./student-edit-dialog";
@@ -163,13 +166,32 @@ function ManagerAccessClosedNotice() {
       className="grid min-w-0 gap-1 border-primary/25 bg-brand-tint/35"
     >
       <AlertTitle className="mb-0 text-sm font-semibold text-foreground">
-        Live beadle manager access is closed during faculty review
+        Beadle manager access is currently paused
       </AlertTitle>
       <AlertDescription className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-        Class management controls are paused during school and faculty review.
-        Student attendance history remains available.
+        Class management controls are temporarily paused. Student attendance
+        history remains available.
       </AlertDescription>
     </Alert>
+  );
+}
+
+/**
+ * Phones drop the Verified column so Edit stays visible, so the linked check sits
+ * after the name. It stays on the same line as the last word when the name wraps.
+ */
+function RosterNameWithLink({ name }: { name: string }) {
+  // A word joiner (U+2060) keeps the check on the last word's line; the cell's
+  // overflow-wrap: anywhere still lets a very long word break at 320 px.
+  return (
+    <>
+      {name}
+      {"\u2060"}
+      <span className="ml-1 inline-flex align-[-2px] text-present sm:hidden">
+        <CheckCircle2 aria-hidden="true" className="size-3.5" />
+        <span className="sr-only">Account linked</span>
+      </span>
+    </>
   );
 }
 
@@ -184,12 +206,15 @@ export function ClassPage({
 }) {
   const gateway = useContext(ClassesContext);
   const query = useClassesData(userId);
+  usePageTitle(query.data?.classes.find((row) => row.id === classId)?.title ?? null);
 
   if (!gateway) {
     return (
       <Card>
         <CardHeader>
-          <CardTitle>Class service unavailable</CardTitle>
+          <CardTitle>
+            <h1>Class service unavailable</h1>
+          </CardTitle>
           <CardDescription>
             Check your configuration and reload the page.
           </CardDescription>
@@ -263,7 +288,9 @@ export function ClassPage({
     return (
       <Card>
         <CardHeader>
-          <CardTitle className="text-xl">Class not found</CardTitle>
+          <CardTitle className="text-xl">
+            <h1>Class not found</h1>
+          </CardTitle>
           <CardDescription>
             This class does not exist or you do not have access to it.
           </CardDescription>
@@ -473,7 +500,7 @@ function ManagerClassView({
             {cls.delete_after && (
               <p className="min-w-0 text-xs text-muted-foreground tabular-nums [overflow-wrap:anywhere]">
                 Scheduled deletion: {formatCalendarDate(cls.delete_after)}{" "}
-                (Asia/Manila)
+                (Manila time)
               </p>
             )}
           </div>
@@ -553,8 +580,9 @@ function ManagerClassView({
         <TabsList className="grid w-full min-w-0 grid-cols-3 sm:inline-flex sm:w-fit">
           <TabsTrigger
             value="class"
-            className="min-w-0 gap-1 px-1 text-[11px] font-medium min-[360px]:px-1.5 min-[360px]:text-xs sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
+            className="relative isolate data-[state=active]:bg-transparent data-[state=active]:shadow-none min-w-0 gap-1 px-1 text-xs font-medium min-[360px]:px-1.5 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
           >
+            {view === "class" && <SelectionIndicator group="class-view" />}
             <Users
               aria-hidden="true"
               className="hidden size-4 shrink-0 sm:inline"
@@ -562,9 +590,10 @@ function ManagerClassView({
             <span className="truncate sm:overflow-visible sm:text-clip">
               Class
             </span>
-            <span className="text-[11px] text-muted-foreground tabular-nums sm:text-xs">
+            <span aria-hidden="true" className="text-xs text-muted-foreground tabular-nums">
               {students.length}
             </span>
+            <span className="sr-only">({students.length} students)</span>
             {pendingRequests.length > 0 && (
               <>
                 <span
@@ -579,8 +608,9 @@ function ManagerClassView({
           </TabsTrigger>
           <TabsTrigger
             value="meetings"
-            className="min-w-0 gap-1 px-1 text-[11px] font-medium min-[360px]:px-1.5 min-[360px]:text-xs sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
+            className="relative isolate data-[state=active]:bg-transparent data-[state=active]:shadow-none min-w-0 gap-1 px-1 text-xs font-medium min-[360px]:px-1.5 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
           >
+            {view === "meetings" && <SelectionIndicator group="class-view" />}
             <ClipboardList
               aria-hidden="true"
               className="hidden size-4 shrink-0 sm:inline"
@@ -589,21 +619,27 @@ function ManagerClassView({
               Meetings
             </span>
             {attendanceQuery.data && (
-              <span className="text-[11px] text-muted-foreground tabular-nums sm:text-xs">
-                {sortedSessions.length}
-              </span>
+              <>
+                <span aria-hidden="true" className="text-xs text-muted-foreground tabular-nums">
+                  {sortedSessions.length}
+                </span>
+                <span className="sr-only">({sortedSessions.length} meetings)</span>
+              </>
             )}
           </TabsTrigger>
           <TabsTrigger
             value="my-attendance"
-            className="min-w-0 gap-1 px-1 text-[11px] font-medium min-[360px]:px-1.5 min-[360px]:text-xs sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
+            className="relative isolate data-[state=active]:bg-transparent data-[state=active]:shadow-none min-w-0 gap-1 px-1 text-xs font-medium min-[360px]:px-1.5 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
           >
+            {view === "my-attendance" && <SelectionIndicator group="class-view" />}
             <CheckCircle2
               aria-hidden="true"
               className="hidden size-4 shrink-0 sm:inline"
             />
+            {/* The visible text is the accessible name, so voice control can say what it sees. */}
             <span className="truncate sm:overflow-visible sm:text-clip">
-              My attendance
+              <span className="min-[360px]:hidden">Mine</span>
+              <span className="hidden min-[360px]:inline">My attendance</span>
             </span>
           </TabsTrigger>
         </TabsList>
@@ -662,8 +698,8 @@ function ManagerClassView({
                 <div className="-mx-4 min-w-0 sm:-mx-6">
                   <Table>
                     <TableHeader>
-                      <TableRow className="border-border-subtle hover:bg-transparent">
-                        <TableHead className="min-w-[7.5rem] pl-3.5 text-xs font-medium text-muted-foreground sm:pl-6">
+                      <TableRow className="border-border-subtle can-hover:hover:bg-transparent">
+                        <TableHead className="min-w-[6rem] pl-3.5 text-xs font-medium text-muted-foreground sm:min-w-[7.5rem] sm:pl-6">
                           Student
                         </TableHead>
                         <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-24 sm:px-2">
@@ -672,7 +708,7 @@ function ManagerClassView({
                         <TableHead className="px-1.5 text-right text-xs font-medium text-muted-foreground sm:w-16 sm:px-2">
                           Lates
                         </TableHead>
-                        <TableHead className="px-1.5 text-center text-xs font-medium text-muted-foreground sm:w-16 sm:px-2">
+                        <TableHead className="hidden px-1.5 text-center text-xs font-medium text-muted-foreground sm:table-cell sm:w-16 sm:px-2">
                           Verified
                         </TableHead>
                         {!archived && (
@@ -695,8 +731,12 @@ function ManagerClassView({
                             key={student.id}
                             className="border-border-subtle can-hover:hover:bg-secondary/45"
                           >
-                            <TableCell className="min-w-[7.5rem] max-w-[11rem] pl-3.5 font-medium whitespace-normal text-foreground [overflow-wrap:anywhere] sm:max-w-none sm:pl-6">
-                              {student.roster_name}
+                            <TableCell className="min-w-[6rem] max-w-[11rem] pl-3.5 font-medium whitespace-normal [overflow-wrap:anywhere] text-foreground sm:min-w-[7.5rem] sm:max-w-none sm:pl-6">
+                              {student.linked_user_id ? (
+                                <RosterNameWithLink name={student.roster_name} />
+                              ) : (
+                                student.roster_name
+                              )}
                             </TableCell>
                             <TableCell className="px-1.5 text-right tabular-nums sm:px-2">
                               {loadedAttendance ? (
@@ -705,7 +745,7 @@ function ManagerClassView({
                                     {af?.exceeded && (
                                       <Badge
                                         variant="destructive"
-                                        className="px-1.5 py-0 text-[10px]"
+                                        className="px-1.5 py-0 text-xs"
                                       >
                                         AF
                                       </Badge>
@@ -722,7 +762,7 @@ function ManagerClassView({
                                     </span>
                                   </div>
                                   {af?.exceeded && af.excusedAbsenceCount > 0 && (
-                                    <span className="text-[10px] text-muted-foreground tabular-nums">
+                                    <span className="text-xs text-muted-foreground tabular-nums">
                                       ({af.excusedAbsenceCount} excused)
                                     </span>
                                   )}
@@ -747,26 +787,20 @@ function ManagerClassView({
                                 <span className="text-muted-foreground">-</span>
                               )}
                             </TableCell>
-                            <TableCell className="px-1.5 text-center sm:px-2">
+                            <TableCell className="hidden px-1.5 text-center sm:table-cell sm:px-2">
                               {student.linked_user_id ? (
-                                <Tooltip>
-                                  <TooltipTrigger asChild>
-                                    <span
-                                      role="img"
-                                      tabIndex={0}
-                                      aria-label="Account linked"
-                                      className="inline-flex size-8 items-center justify-center rounded-full text-present focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-                                    >
-                                      <CheckCircle2
-                                        aria-hidden="true"
-                                        className="size-4"
-                                      />
-                                    </span>
-                                  </TooltipTrigger>
-                                  <TooltipContent sideOffset={6}>
-                                    Account linked
-                                  </TooltipContent>
-                                </Tooltip>
+                                // Status only: not focusable, so a long roster adds no empty tab stops.
+                                <span
+                                  role="img"
+                                  aria-label="Account linked"
+                                  title="Account linked"
+                                  className="inline-flex size-8 items-center justify-center rounded-full text-present"
+                                >
+                                  <CheckCircle2
+                                    aria-hidden="true"
+                                    className="size-4"
+                                  />
+                                </span>
                               ) : (
                                 <>
                                   <span
@@ -984,31 +1018,34 @@ function ManagerClassView({
         onOpenChange={setTakeSheetOpen}
       />
 
-      {attendanceQuery.data && reportOpen && (
-        <AttendanceReportDialog
-          open={reportOpen}
-          onOpenChange={setReportOpen}
-          userId={userId}
-          cls={cls}
-          patterns={patterns}
-          attendance={attendanceQuery.data}
-        />
-      )}
+      <AnimatePresence>
+        {attendanceQuery.data && reportOpen && (
+          <AttendanceReportDialog
+            key="report"
+            open={reportOpen}
+            onOpenChange={setReportOpen}
+            userId={userId}
+            cls={cls}
+            patterns={patterns}
+            attendance={attendanceQuery.data}
+          />
+        )}
 
-      {activeEditingStudent && (
-        <StudentEditDialog
-          key={activeEditingStudent.id}
-          gateway={gateway}
-          userId={userId}
-          classId={cls.id}
-          student={activeEditingStudent}
-          rosterRevision={cls.roster_revision}
-          open={Boolean(activeEditingStudent)}
-          onOpenChange={(nextOpen) => {
-            if (!nextOpen) setEditingStudent(null);
-          }}
-        />
-      )}
+        {activeEditingStudent && (
+          <StudentEditDialog
+            key={activeEditingStudent.id}
+            gateway={gateway}
+            userId={userId}
+            classId={cls.id}
+            student={activeEditingStudent}
+            rosterRevision={cls.roster_revision}
+            open={Boolean(activeEditingStudent)}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen) setEditingStudent(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       <AlertDialog open={archiveOpen} onOpenChange={setArchiveOpen}>
         <AlertDialogContent>
