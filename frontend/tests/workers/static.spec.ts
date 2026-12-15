@@ -14,6 +14,7 @@ for (const path of [
   "/account",
   "/privacy",
   "/feedback",
+  "/operator",
   "/guide",
   "/about",
   "/auth/callback?code=SYNTHETIC_ONLY",
