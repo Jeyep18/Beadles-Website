@@ -38,6 +38,10 @@ How each setting behaves:
 - **Authorization stays in the database.** Intake and manager access are enforced server-side. `app_hold` only controls whether the web app shows the workspace or the "temporarily unavailable" screen to non-operators.
 - **It fails safe.** If the website can't read the status on first load, it shows the hold screen.
 
+## Operator page
+
+Sign in with the operator account and open `/operator` (account menu → Operator). It lists pending beadle applications with Approve/Decline (each asks for confirmation), recent decisions, failed or needs-review email jobs, the latest signed-in and demo feedback, and the current launch switches. Switches are read-only there; change them with the SQL above. Approval emails are still manual while applicant emails are off.
+
 ## Outage fallback ownership and reconciliation
 
 - **Beadle fallback custody.** Each class's main beadle owns and holds the approved paper attendance sheet or access-restricted spreadsheet whenever Beadles++, university sign-in, network connectivity, write budget, or operator support is unavailable. Restrict fallback sheets to the main beadle and course instructor; never post raw sheets in public or class-wide links.

@@ -5,6 +5,7 @@ import {
   BookOpen,
   FlaskConical,
   Info,
+  Inbox,
   LayoutGrid,
   LogOut,
   Menu,
@@ -278,7 +279,7 @@ function SidebarNav({
   );
 }
 
-const SIGNED_IN_PATHS = ["/classes", "/join", "/account", "/feedback"];
+const SIGNED_IN_PATHS = ["/classes", "/join", "/account", "/feedback", "/operator"];
 
 function pageTitleForPath(pathname: string, signedIn = true): string {
   // Signed-out visitors to a signed-in page see the sign-in screen, so say so.
@@ -298,6 +299,7 @@ function pageTitleForPath(pathname: string, signedIn = true): string {
   if (pathname === "/join") return "Join a class | Beadles++";
   if (pathname === "/account") return "Account | Beadles++";
   if (pathname === "/feedback") return "Send feedback | Beadles++";
+  if (pathname === "/operator") return "Operator | Beadles++";
   if (pathname === "/auth/callback") return "Signing in | Beadles++";
   if (pathname.startsWith("/classes/") && pathname.endsWith("/edit")) return "Edit class | Beadles++";
   if (pathname.startsWith("/classes/")) return "Class workspace | Beadles++";
@@ -755,6 +757,15 @@ export function AppShell() {
                   </DropdownMenuItem>
 
                   <DropdownMenuSeparator />
+
+                  {isLaunchHoldOperator(state.email) ? (
+                    <DropdownMenuItem asChild>
+                      <Link to="/operator">
+                        <Inbox aria-hidden="true" className="size-4" />
+                        <span>Operator</span>
+                      </Link>
+                    </DropdownMenuItem>
+                  ) : null}
 
                   <DropdownMenuItem asChild>
                     <Link to="/feedback">
