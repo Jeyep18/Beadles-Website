@@ -5,6 +5,7 @@ import {
   hasApplyIntent,
 } from "@/features/apply/apply-intent";
 import { useAuth } from "@/features/auth/context";
+import { GoogleSignIn } from "@/features/auth/google-sign-in";
 import { hasSeenOnboarding } from "@/features/auth/onboarding";
 import { readInviteIntent } from "@/features/classes/invite-intent";
 import { readReviewIntent } from "@/features/beta/review-intent";
@@ -36,6 +37,16 @@ export function CallbackPage() {
   const applicationId = readReviewIntent();
   if (applicationId) {
     return <Navigate to="/beta-review/$applicationId" params={{ applicationId }} replace />;
+  }
+  if (state.status === "error" && state.timedOut) {
+    return (
+      <Card className="mx-auto my-auto w-full max-w-md py-5">
+        <CardContent className="grid gap-4">
+          <p role="alert">{state.message}</p>
+          <GoogleSignIn />
+        </CardContent>
+      </Card>
+    );
   }
   if (state.status === "pending-access") {
     if (readInviteIntent()) return <Navigate to="/join" replace />;

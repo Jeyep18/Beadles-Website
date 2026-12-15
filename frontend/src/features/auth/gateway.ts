@@ -10,8 +10,9 @@ export interface AuthGateway {
   onChange(callback: (userId?: string | null) => void): () => void;
   getUser(): Promise<User | null>;
   eligibleProfile(userId: string): Promise<boolean>;
-  beginSignIn(): Promise<void>;
+  beginSignIn(): Promise<string | void>;
   exchangeCode(code: string): Promise<void>;
+  cancelExchange?(): void;
   signOut(): Promise<void>;
 }
 export class AuthConnectionError extends Error {}
@@ -26,12 +27,20 @@ function isTemporaryAuthError(error: {
   );
 }
 
-export function createAuthGateway(config: PublicConfig): AuthGateway {
-  return supabaseGateway(createBackendClient(config), config.origin);
-}
-
-export function createBackendClient(config: PublicConfig): SupabaseClient {
+export function createBackend(config: PublicConfig) {
+  // Each callback gets a fresh page. Supabase saves the session before
+  // exchangeCodeForSession resolves, so cancel the actual PKCE fetch too.
+  const exchange = new AbortController();
   const client = createClient(config.url, config.key, {
+    global: {
+      fetch(input, init) {
+        const url = new URL(input instanceof Request ? input.url : input.toString());
+        if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "pkce") {
+          return fetch(input, { ...init, signal: exchange.signal });
+        }
+        return fetch(input, init);
+      },
+    },
     auth: {
       flowType: "pkce",
       detectSessionInUrl: false,
@@ -40,7 +49,9 @@ export function createBackendClient(config: PublicConfig): SupabaseClient {
       storageKey: "beadle.auth",
     },
   });
-  return client;
+  const auth = supabaseGateway(client, config.origin);
+  auth.cancelExchange = () => exchange.abort();
+  return { client, auth };
 }
 
 export function supabaseGateway(
@@ -112,18 +123,20 @@ export function supabaseGateway(
       return true;
     },
     async beginSignIn() {
-      const { error } = await client.auth.signInWithOAuth({
+      const { data, error } = await client.auth.signInWithOAuth({
         provider: "google",
         options: {
           redirectTo: `${origin}/auth/callback`,
+          skipBrowserRedirect: true,
           scopes: "openid email profile",
           queryParams: { hd: UNIVERSITY_DOMAIN, prompt: "select_account" },
         },
       });
-      if (error)
+      if (error || !data.url)
         throw new Error(
           "Google sign-in could not start. Check your connection and try again.",
         );
+      return data.url;
     },
     async exchangeCode(code) {
       const { error } = await client.auth.exchangeCodeForSession(code);

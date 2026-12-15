@@ -111,6 +111,8 @@ Attendance errors distinguish `conflict`, `rejected`, `connection`. The adapter 
 | Conflict | Freeze stale writes, compare/reload/reconcile current meeting/draft/roster; no silent overwrite |
 | Connection error / unconfirmed action | Explain whether confirmation is unknown; same-operation retry when pending |
 | Disconnected | Keep unsaved edits only in the open page; publication blocked; closure may lose changes |
+| Recognized in-app browser | Direct the visitor to open the original link in Chrome or Safari before Google sign-in. Detection uses explicit browser markers and cannot identify every embedded browser. |
+| Foreground sign-in stalls for 30 seconds | Offer **Try again** to start a fresh Google sign-in. Cancel any pending PKCE token request, ignore stale results and never replay a callback code. This timeout excludes same-account background checks and sign-out. |
 | Temporary same-account verification failure | Retain mounted draft, lock controls/debounce/commands, offer Recheck session |
 | Definitive auth rejection, logout or account change | Clear private workspace/cache; no retained editable attendance or late-result revival |
 

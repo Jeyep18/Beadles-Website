@@ -167,6 +167,7 @@ export function LaunchHoldScreen() {
               <span>Read privacy notice</span>
             </Link>
 
+            {state.status === "error" && <p role="alert" className="text-sm">{state.message}</p>}
             {canTryOperatorSignIn && (
               <Button
                 type="button"
@@ -179,7 +180,7 @@ export function LaunchHoldScreen() {
               >
                 <KeyRound aria-hidden="true" className="size-4" />
                 <span>
-                  {signingIn ? "Opening sign-in…" : "Operator preview sign-in"}
+                  {signingIn ? "Opening sign-in…" : state.status === "error" && state.timedOut ? "Try again" : "Operator preview sign-in"}
                 </span>
               </Button>
             )}
