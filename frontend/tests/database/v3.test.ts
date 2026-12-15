@@ -5,6 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
 import { beforeAll, afterAll, describe, it, expect } from "vitest";
 import type { AttendanceData, Draft, Meeting } from "../../src/features/attendance/model";
+import { PRIVACY_NOTICE_VERSION as V5_NOTICE } from "../../src/features/classes/model";
 import type { ClassSummary } from "../../src/features/classes/gateway";
 
 interface M3RpcResult {
@@ -106,7 +107,6 @@ afterAll(async () => {
   await db.close();
 });
 
-const V5_NOTICE = "2026-12-12";
 const V5_CLASS_META = {
   term_start_month: "2026-08",
   term_end_month: "2026-12",

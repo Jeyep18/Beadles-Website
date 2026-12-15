@@ -5,8 +5,8 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { PRIVACY_NOTICE_VERSION as NOTICE } from "../../src/features/classes/model";
 
-const NOTICE = "2026-12-12";
 
 interface Metrics {
   responses: number;
@@ -78,6 +78,9 @@ describe("public demo feedback (real embedded PostgreSQL)", () => {
   afterAll(async () => db.close());
 
   it("reports zero responses and no average before any submission", async () => {
+    const settings = await db.query("select email_notice_version from private.beta_settings where id");
+    expect(settings.rows).toEqual([{ email_notice_version: null }]);
+    await expect(submit(fresh({ rating: 4, notice_version: "2026-12-12" }))).rejects.toThrow("latest privacy notice");
     expect(await metrics()).toEqual({ responses: 0 });
     expect(await metrics("authenticated")).toEqual({ responses: 0 });
   });

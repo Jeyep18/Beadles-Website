@@ -235,15 +235,19 @@ test("signed-out direct visit to /feedback requires sign-in", async ({ page }) =
 
 test("public landing and application intake reflect early access", async ({ page }) => {
   let intakeOpen = false;
+  let held = true;
   await page.route(`${project}/rest/v1/rpc/beadle_applications_open`, (route) =>
     route.fulfill({ json: intakeOpen }),
   );
   await page.route(`${project}/rest/v1/rpc/launch_status`, (route) =>
-    route.fulfill({ json: { applications_open: intakeOpen, app_hold: true } }),
+    route.fulfill({ json: { applications_open: intakeOpen, app_hold: held } }),
   );
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Take attendance. Check your mark." })).toBeVisible();
+  await expect(page.getByText(/Workspace access is currently paused/)).toBeVisible();
   await expect(page.getByRole("link", { name: "Try the demo" })).toHaveAttribute("href", "/demo");
+  await page.goto("/about");
+  await expect(page.getByRole("link", { name: "Beadle applications & status" })).toHaveAttribute("href", "/apply");
   await page.getByRole("link", { name: "Apply", exact: true }).click();
   await expect(page.getByText("Early access applications are currently closed")).toBeVisible();
   await expect(page.getByText("Step 1. Verify your @adnu.edu.ph account")).toHaveCount(0);
@@ -251,9 +255,13 @@ test("public landing and application intake reflect early access", async ({ page
   intakeOpen = true;
   await page.reload();
   await expect(page.getByText("Step 1. Verify your @adnu.edu.ph account")).toBeVisible();
+  await page.goto("/about");
+  await expect(page.getByRole("link", { name: "Apply for early access" })).toHaveAttribute("href", "/apply");
 
   // The landing hero follows the same server switch without a rebuild.
+  held = false;
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Apply for early access" })).toHaveAttribute("href", "/apply");
+  await expect(page.getByText("Use your verified @adnu.edu.ph Google account.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Try the demo" })).toHaveAttribute("href", "/demo");
 });

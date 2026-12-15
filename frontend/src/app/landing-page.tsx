@@ -479,7 +479,9 @@ export function LandingPage() {
                 Sign in to Beadles++
               </h2>
               <CardDescription className="text-xs sm:text-sm lg:max-w-md lg:text-base">
-                Use your verified @adnu.edu.ph Google account.
+                {launch.data?.appHold
+                  ? "Workspace access is currently paused. You can still try the demo without signing in or check your beadle application status."
+                  : "Use your verified @adnu.edu.ph Google account."}
               </CardDescription>
             </div>
 

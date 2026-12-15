@@ -34,11 +34,11 @@ const rejectionMessages = new Map<string, string>([
   ],
   [
     "Daily feedback limit reached. Please try again tomorrow.",
-    "You reached today's feedback limit. Please try again tomorrow.",
+    "This network has reached its daily feedback limit. Please try again tomorrow.",
   ],
   [
     "Demo feedback is paused for today. Please try again tomorrow.",
-    "Demo feedback is paused for today. Please try again tomorrow.",
+    "Beadles++ has reached its feedback limit for the past 24 hours. Please try again later.",
   ],
 ]);
 

@@ -141,8 +141,7 @@ function StudentAfIndicatorCard({ af }: { af: AfIndicator }) {
       </div>
 
       <p className="min-w-0 text-xs font-medium text-foreground tabular-nums [overflow-wrap:anywhere] sm:text-sm">
-        {absenceSummary} · {af.maxAllowableAbsences} allowable absences
-        (including excused)
+        {absenceSummary}
       </p>
 
       <p className="text-xs leading-relaxed text-muted-foreground">

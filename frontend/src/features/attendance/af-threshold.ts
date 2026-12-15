@@ -20,7 +20,7 @@ export interface AfEnrollment {
 }
 
 export const AF_REVIEW_DISCLAIMER =
-  "AF indicator for review only (more than 3 absences, including excused absences). The final verdict remains between the student and the course professor.";
+  "Beadles++ flags a student for AF review after 4 published absences in a class, including excused absences. Late marks do not count. Your professor determines the final attendance outcome.";
 
 export function isEnrollmentEligibleOnDate(
   enrollment: Pick<AfEnrollment, "eligible_from" | "eligible_until">,

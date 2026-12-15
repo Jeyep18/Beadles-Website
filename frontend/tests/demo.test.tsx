@@ -16,6 +16,7 @@ import {
 import { useDemoFeedback } from "@/features/demo/use-demo-feedback";
 import {
   DemoFeedbackRejected,
+  createDemoFeedbackSender,
   demoFeedbackPayload,
   type DemoFeedbackSender,
 } from "@/features/feedback/demo-feedback-api";
@@ -142,6 +143,16 @@ describe("demo workspace isolation", () => {
 });
 
 describe("demo feedback retries", () => {
+  it.each([
+    ["Daily feedback limit reached. Please try again tomorrow.", "This network has reached its daily feedback limit. Please try again tomorrow."],
+    ["Demo feedback is paused for today. Please try again tomorrow.", "Beadles++ has reached its feedback limit for the past 24 hours. Please try again later."],
+  ])("explains the correct limit for %s", async (message, explanation) => {
+    const rpc = vi.fn().mockResolvedValue({ error: { message } });
+    const sender = createDemoFeedbackSender({ rpc } as unknown as SupabaseClient);
+    await expect(sender.submit({ rating: 4, comment: "" }, crypto.randomUUID()))
+      .rejects.toThrow(explanation);
+  });
+
   it("retries an unconfirmed submission with the same ID and allows rating-only input", async () => {
     const ids: string[] = [];
     const submit = vi
@@ -252,6 +263,12 @@ describe("demo UI", () => {
     expect(await screen.findAllByText(/Software Engineering/)).not.toHaveLength(0);
     expect(screen.queryByRole("link", { name: "Join class" })).not.toBeInTheDocument();
     expect(writes.filter((key) => key !== "beadle-theme")).toEqual([]);
+  });
+
+  it("links from demo About to application status without promising open intake", async () => {
+    render(<DemoApp runtime={newRuntime("/demo/about")} />);
+    expect(await screen.findByRole("link", { name: "Beadle applications & status" }))
+      .toHaveAttribute("href", "/apply");
   });
 
   it("works when feedback storage is unavailable", async () => {
