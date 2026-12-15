@@ -296,6 +296,49 @@ const commandMessages = new Map<string, string>([
     "Beadle manager access is currently paused. Check back later.",
   ],
 ]);
+export const READ_PAGE_SIZE = 1000;
+const MAX_READ_PAGES = 50;
+
+/**
+ * Fetches every row from a PostgREST table in bounded pages so reads are not
+ * silently truncated at the 1,000-row API cap. Uses `id` as a deterministic
+ * tiebreaker for rows inserted in the same transaction.
+ */
+async function selectAllRows<T extends { id: string }>(
+  client: SupabaseClient,
+  table: string,
+  columns: string,
+  orderBy: string,
+): Promise<{ data: T[] | null; error: unknown }> {
+  const rows: T[] = [];
+  const seen = new Set<string>();
+  for (let page = 0; page < MAX_READ_PAGES; page += 1) {
+    const from = page * READ_PAGE_SIZE;
+    const to = from + READ_PAGE_SIZE - 1;
+    const { data, error } = await client
+      .from(table)
+      .select(columns)
+      .order(orderBy)
+      .order("id")
+      .range(from, to);
+    if (error) return { data: null, error };
+    const batch = (Array.isArray(data) ? data : []) as unknown as T[];
+    for (const row of batch) {
+      if (!seen.has(row.id)) {
+        seen.add(row.id);
+        rows.push(row);
+      }
+    }
+    if (batch.length < READ_PAGE_SIZE) {
+      return { data: rows, error: null };
+    }
+  }
+  return {
+    data: null,
+    error: new Error(`Read page limit reached for ${table}.`),
+  };
+}
+
 export function createClassesGateway(client: SupabaseClient): ClassesGateway {
   return {
     async applicationsOpen() {
@@ -351,33 +394,37 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
           )
           .eq("user_id", userId)
           .limit(1),
-        client
-          .from("classes")
-          .select(
-            "id,main_beadle_id,title,code,section,term,semester,school_year,units,timezone,archived_at,revision,roster_revision,record_kind,term_start_month,term_end_month,delete_after,total_course_minutes",
-          )
-          .order("created_at"),
-        client
-          .from("enrollments")
-          .select(
-            "id,class_id,roster_name,linked_user_id,eligible_from,eligible_until,removed_at",
-          )
-          .order("created_at"),
-        client
-          .from("join_requests")
-          .select(
-            "id,class_id,user_id,roster_name,state,revision,enrollment_id",
-          )
-          .order("created_at"),
+        selectAllRows<ClassRecord>(
+          client,
+          "classes",
+          "id,main_beadle_id,title,code,section,term,semester,school_year,units,timezone,archived_at,revision,roster_revision,record_kind,term_start_month,term_end_month,delete_after,total_course_minutes",
+          "created_at",
+        ),
+        selectAllRows<Enrollment>(
+          client,
+          "enrollments",
+          "id,class_id,roster_name,linked_user_id,eligible_from,eligible_until,removed_at",
+          "created_at",
+        ),
+        selectAllRows<JoinRequest>(
+          client,
+          "join_requests",
+          "id,class_id,user_id,roster_name,state,revision,enrollment_id",
+          "created_at",
+        ),
         // Deliberately enumerate safe columns. Invitation hashes never reach the browser.
-        client
-          .from("class_invites")
-          .select("id,class_id,expires_at,revoked_at")
-          .order("created_at"),
-        client
-          .from("class_schedule_patterns")
-          .select("id,class_id,weekdays,start_time,end_time,position")
-          .order("position"),
+        selectAllRows<Invite>(
+          client,
+          "class_invites",
+          "id,class_id,expires_at,revoked_at",
+          "created_at",
+        ),
+        selectAllRows<SchedulePattern>(
+          client,
+          "class_schedule_patterns",
+          "id,class_id,weekdays,start_time,end_time,position",
+          "position",
+        ),
         client.rpc("class_summaries"),
         client
           .from("beadle_contacts")
