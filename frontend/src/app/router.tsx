@@ -275,6 +275,7 @@ export function makeRouter() {
       legacyHelp,
     ]),
     defaultPreload: "intent",
+    scrollRestorationBehavior: "instant",
   });
 }
 export type AppRouter = ReturnType<typeof makeRouter>;

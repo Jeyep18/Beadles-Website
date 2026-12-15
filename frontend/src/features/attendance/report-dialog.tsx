@@ -1,3 +1,5 @@
+import { ActionIcon } from "@/components/ui/action-icon";
+import { useActionFeedback } from "@/lib/use-action-feedback";
 import { useId, useMemo, useState } from "react";
 import {
   ArrowLeft,
@@ -67,6 +69,7 @@ export function AttendanceReportDialog({
   const noticeDismissed = () =>
     demo ? demo.pdfNotice.dismissed() : hasDismissedPdfNotice(effectiveUserId);
   const dismissCheckId = useId();
+  const [downloadStarted, setDownloadStarted] = useActionFeedback();
 
   const publishedSessions = useMemo(
     () =>
@@ -123,6 +126,7 @@ export function AttendanceReportDialog({
         ? report.sessions[0].local_date
         : localToday();
     downloadAttendancePdf(report, `${safeCode}-attendance-${suffix}`);
+    setDownloadStarted(true);
   }
 
   function handleDownloadClick() {
@@ -177,7 +181,7 @@ export function AttendanceReportDialog({
               ? "Choose which published meetings to include in the PDF sheet."
               : step === "notice"
                 ? "Review these sharing and copy rules before downloading the PDF."
-                : "Review the attendance sheet below before downloading the PDF."}
+                : "Check the attendance sheet before downloading the PDF."}
           </DialogDescription>
         </DialogHeader>
 
@@ -570,10 +574,13 @@ export function AttendanceReportDialog({
                   type="button"
                   className="order-1 col-span-2 w-full sm:order-3 sm:w-auto"
                   disabled={report.sessions.length === 0}
+                  aria-label="Download PDF"
                   onClick={handleDownloadClick}
                 >
-                  <Download aria-hidden="true" className="size-4" />
-                  Download PDF
+                  <ActionIcon icon={Download} active={downloadStarted} className="size-4" />
+                  <span className="min-w-[9em]" role="status">
+                    {downloadStarted ? "Download started" : "Download PDF"}
+                  </span>
                 </Button>
               )}
             </>

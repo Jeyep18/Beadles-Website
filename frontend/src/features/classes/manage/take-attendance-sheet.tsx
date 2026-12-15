@@ -1,3 +1,4 @@
+import { SelectionIndicator } from "@/components/ui/selection-indicator";
 import { useContext, useId, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
@@ -62,7 +63,7 @@ export function TakeAttendanceSheet({
 
   return (
     <Sheet open={open} onOpenChange={onOpenChange}>
-      <SheetContent side="responsive">
+      <SheetContent side="responsive-dialog">
         <TakeAttendanceForm
           key={open ? "open" : "closed"}
           gateway={gateway}
@@ -219,12 +220,13 @@ function TakeAttendanceForm({
                   aria-pressed={selected}
                   onClick={() => setModality(option)}
                   className={cn(
-                    "inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[calc(var(--radius-inner)-3px)] px-2 py-1.5 text-center text-xs font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:text-sm",
+                    "relative isolate inline-flex min-h-11 cursor-pointer items-center justify-center rounded-[calc(var(--radius-inner)-3px)] px-2 py-1.5 text-center text-xs font-medium transition-[background-color,color,box-shadow] duration-150 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:text-sm",
                     selected
-                      ? "bg-card text-foreground shadow-xs"
+                      ? "text-foreground"
                       : "text-muted-foreground can-hover:hover:text-foreground",
                   )}
                 >
+                  {selected && <SelectionIndicator group="meeting-mode" />}
                   {modalityLabels[option]}
                 </button>
               );

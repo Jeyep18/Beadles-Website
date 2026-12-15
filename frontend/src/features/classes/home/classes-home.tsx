@@ -1,3 +1,4 @@
+import { SelectionIndicator } from "@/components/ui/selection-indicator";
 import { useContext, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -397,7 +398,7 @@ function ClassesHomeBody({
           <div
             role="group"
             aria-label="Filter by role"
-            className="inline-flex h-11 min-w-0 items-center gap-0.5 rounded-full border border-border-subtle bg-secondary/80 p-0 sm:h-10 sm:w-auto sm:flex-none sm:p-[3px]"
+            className="inline-flex h-11 min-w-0 items-center gap-0.5 rounded-full bg-secondary/80 p-0 sm:h-10 sm:w-auto sm:flex-none sm:p-[3px]"
           >
             {ROLE_OPTIONS.map((option) => {
               const selected = roleFilter === option.value;
@@ -408,12 +409,13 @@ function ClassesHomeBody({
                   aria-pressed={selected}
                   onClick={() => setRoleFilter(option.value)}
                   className={cn(
-                    "relative inline-flex h-full min-h-0 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    "relative isolate inline-flex h-full min-h-0 min-w-11 shrink-0 cursor-pointer items-center justify-center rounded-full px-3 text-xs font-medium whitespace-nowrap transition-colors before:absolute before:inset-x-0 before:-inset-y-1.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     selected
-                      ? "bg-card text-foreground shadow-2xs"
+                      ? "text-foreground"
                       : "text-muted-foreground can-hover:hover:text-foreground",
                   )}
                 >
+                  {selected && <SelectionIndicator group="role-filter" />}
                   <span>{option.label}</span>
                 </button>
               );
@@ -446,7 +448,7 @@ function ClassesHomeBody({
 
       {/* Managing section pinned on top */}
       {managing.length > 0 && (
-        <section className="grid min-w-0 gap-3" aria-label="Managing">
+        <section className="beadle-page-enter grid min-w-0 gap-3" aria-label="Managing">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold tracking-tight text-foreground">
               Managing
@@ -465,7 +467,7 @@ function ClassesHomeBody({
 
       {/* Enrolled section below */}
       {enrolled.length > 0 && (
-        <section className="grid min-w-0 gap-3" aria-label="Enrolled">
+        <section className="beadle-page-enter grid min-w-0 gap-3" aria-label="Enrolled">
           <div className="flex items-center gap-2">
             <h2 className="text-sm font-semibold tracking-tight text-foreground">
               Enrolled
@@ -611,7 +613,7 @@ function ManagingClassCard({
     <Link
       to="/classes/$classId"
       params={{ classId: row.id }}
-      className="group flex min-w-0 flex-col justify-between gap-3.5 rounded-[var(--radius-outer)] bg-surface-raised p-4 text-foreground shadow-raised motion-safe:transition-[background-color,box-shadow,transform] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-surface-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-5"
+      className="group flex min-w-0 flex-col justify-between gap-3.5 rounded-[var(--radius-outer)] bg-surface-raised p-4 text-foreground shadow-raised motion-safe:transition-[background-color,box-shadow,scale,translate] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-surface-overlay motion-safe:can-hover:hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-5"
     >
       <div className="grid min-w-0 gap-2">
         <div className="flex min-w-0 items-start justify-between gap-2.5">
@@ -692,7 +694,7 @@ function EnrolledClassCard({
     <Link
       to="/classes/$classId"
       params={{ classId: row.id }}
-      className="group flex min-w-0 flex-col justify-between gap-3.5 rounded-[var(--radius-outer)] bg-surface-raised p-4 text-foreground shadow-raised motion-safe:transition-[background-color,box-shadow,transform] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-surface-overlay focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-5"
+      className="group flex min-w-0 flex-col justify-between gap-3.5 rounded-[var(--radius-outer)] bg-surface-raised p-4 text-foreground shadow-raised motion-safe:transition-[background-color,box-shadow,scale,translate] motion-safe:duration-150 motion-safe:active:scale-[0.99] can-hover:hover:bg-surface-overlay motion-safe:can-hover:hover:-translate-y-0.5 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:p-5"
     >
       <div className="grid min-w-0 gap-2">
         <div className="flex min-w-0 items-start justify-between gap-2.5">

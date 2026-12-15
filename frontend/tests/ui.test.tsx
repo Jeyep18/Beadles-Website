@@ -68,7 +68,7 @@ describe("local UI", () => {
       new AuthController(null, new QueryClient(), "Sign-in is not configured."),
     );
     expect(
-      await screen.findByRole("heading", { name: "Class attendance, in one place" }),
+      await screen.findByRole("heading", { name: "Take attendance. Check your mark." }),
     ).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "Sign-in unavailable" }),
@@ -84,6 +84,14 @@ describe("local UI", () => {
       screen.queryByText("Signed in. Class access is pending."),
     ).not.toBeInTheDocument();
   });
+  it("shows only Amihan's mark in the landing page student preview", async () => {
+    show(new AuthController(null, new QueryClient()));
+    const mark = await screen.findByRole("status", { name: /Amihan/ });
+    expect(mark).toHaveTextContent("Present");
+    await userEvent.click(screen.getByRole("radio", { name: "Late for Cruz, Amihan" }));
+    await userEvent.click(screen.getByRole("radio", { name: "Present for Reyes, Marco" }));
+    expect(mark).toHaveTextContent("Late");
+  });
   it("protects the pending-access route when signed out", async () => {
     show(new AuthController(null, new QueryClient()), "/access");
     expect(
@@ -95,7 +103,7 @@ describe("local UI", () => {
     );
     expect(screen.getByText("No sign-in needed")).toBeInTheDocument();
     expect(
-      screen.getByRole("link", { name: "Beadle early access" }),
+      screen.getByRole("link", { name: "Apply" }),
     ).toHaveAttribute("href", "/apply");
     expect(
       screen.getByRole("button", { name: "Already using Beadles++? Sign in" }),
@@ -398,6 +406,8 @@ describe("local UI", () => {
     expect(fiveStar).toHaveAttribute("aria-checked", "false");
     await userEvent.click(fiveStar);
     expect(fiveStar).toHaveAttribute("aria-checked", "true");
+    await userEvent.hover(screen.getByRole("radio", { name: /2 stars/i }));
+    expect(fiveStar.querySelector("svg")).toHaveClass("fill-current");
     expect(screen.getByText(/5 \/ 5 · Excellent/)).toBeInTheDocument();
   });
 });

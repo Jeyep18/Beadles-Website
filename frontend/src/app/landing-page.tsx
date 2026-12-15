@@ -1,9 +1,7 @@
-import { useContext, useState, type KeyboardEvent } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useCallback, useRef, useState, type CSSProperties, type KeyboardEvent } from "react";
 import { Link, Navigate, useSearch, useNavigate } from "@tanstack/react-router";
 import {
   ArrowRight,
-  Check,
   CheckCircle2,
   Eye,
   FileText,
@@ -22,7 +20,7 @@ import {
   CardTitle,
 } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import { APPLY_PATH, clearApplyIntent } from "@/features/apply/apply-intent";
+import { clearApplyIntent } from "@/features/apply/apply-intent";
 import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useAuth } from "@/features/auth/context";
 import { GoogleSignIn } from "@/features/auth/google-sign-in";
@@ -31,24 +29,22 @@ import {
   hasSeenOnboarding,
   markOnboardingSeen,
 } from "@/features/auth/onboarding";
-import { ClassesContext } from "@/features/classes/context";
 import { readInviteIntent } from "@/features/classes/invite-intent";
 import { DEMO_BASE_PATH } from "@/features/demo/demo-context";
 import { DemoFeedbackMetrics } from "@/features/feedback/demo-metrics";
 import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
 
+import { KikoRive } from "./kiko-rive";
 import { AttendanceTour } from "./lazy-pages";
 type RegisterMark = "P" | "A" | "L";
 
+const PREVIEW_STUDENT = "Cruz, Amihan";
 const REGISTER_ROWS: ReadonlyArray<{
   name: string;
   initialMark: RegisterMark;
 }> = [
-  { name: "Alvarez, Sofia", initialMark: "P" },
-  { name: "Bautista, Miguel", initialMark: "P" },
-  { name: "Cruz, Amihan", initialMark: "P" },
-  { name: "Peña, Tomas", initialMark: "P" },
+  { name: PREVIEW_STUDENT, initialMark: "P" },
   { name: "Santos, Laya", initialMark: "L" },
   { name: "Reyes, Marco", initialMark: "A" },
 ];
@@ -76,74 +72,39 @@ function AttendanceRegisterPreview() {
     ),
   );
 
-  const counts = REGISTER_ROWS.reduce(
-    (acc, row) => {
-      const current = marks[row.name] ?? row.initialMark;
-      acc[current] += 1;
-      return acc;
-    },
-    { P: 0, L: 0, A: 0 },
+  const studentMark = REGISTER_MARK_OPTIONS.find(
+    (option) => option.code === marks[PREVIEW_STUDENT],
+  );
+  const cardRef = useRef<HTMLDivElement>(null);
+  const kikoPressLate = useCallback(
+    () => setMarks((prev) => ({ ...prev, [PREVIEW_STUDENT]: "L" })),
+    [],
   );
 
   return (
-    <aside
-      aria-label="Attendance register preview"
-      className="min-w-0 lg:flex lg:h-full lg:flex-col"
-    >
-      <Card className="min-w-0 gap-4 py-5 lg:flex lg:h-full lg:flex-1 lg:flex-col lg:gap-5 lg:py-6">
-        <CardHeader className="gap-3 border-b border-border-subtle pb-4 lg:pb-5">
+    <aside aria-label="Attendance register preview" className="min-w-0">
+      {/* Positioned wrapper so Kiko can peek from behind the card's right edge. */}
+      <div ref={cardRef} className="relative">
+      <KikoRive containerRef={cardRef} targetSelector="[data-kiko-target]" onPress={kikoPressLate} />
+      <Card className="gap-0 py-0">
+        <CardHeader className="gap-2 p-4 sm:p-6">
           <div className="flex flex-wrap items-center justify-between gap-2">
-            <Badge variant="brand" className="lg:px-3 lg:py-1 lg:text-[0.8125rem]">
-              CSMC 101 · Section A
-            </Badge>
-            <span
-              data-mark="P"
-              className="inline-flex items-center gap-1.5 rounded-[var(--radius-pill)] bg-[var(--mark-fill)] px-2.5 py-1 text-xs leading-none font-semibold text-[var(--mark-ink)] lg:px-3 lg:py-1.5 lg:text-[0.8125rem]"
-            >
-              <Check aria-hidden="true" className="size-3 stroke-[2.5] lg:size-3.5" />
-              <span>Published</span>
-            </span>
+            <Badge variant="brand">Sample register</Badge>
+            <span className="text-xs font-medium text-muted-foreground">CSMC 101 · Section A</span>
           </div>
-          <div className="grid min-w-0 gap-0.5 lg:gap-1">
-            <h2 className="text-base leading-snug font-semibold tracking-tight lg:text-xl">
-              Discrete Structures
-            </h2>
-            <CardDescription className="tabular-nums lg:text-sm">
+          <div>
+            <h2 className="text-xl font-semibold tracking-tight">Discrete Structures</h2>
+            <CardDescription className="tabular-nums">
               Mon, Nov 23 · 9:00 AM · Face to face
             </CardDescription>
           </div>
         </CardHeader>
-
-        <CardContent className="grid min-w-0 gap-3 lg:flex lg:flex-1 lg:flex-col lg:gap-4">
-          <dl
-            className="hidden grid-cols-3 gap-2.5 tabular-nums lg:grid"
-            aria-label="Preview attendance totals"
-          >
-            <div
-              data-mark="P"
-              className="grid gap-0.5 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-3.5 py-2.5 text-[var(--mark-ink)]"
-            >
-              <dt className="text-xs font-semibold">Present</dt>
-              <dd className="text-2xl leading-tight font-bold">{counts.P}</dd>
-            </div>
-            <div
-              data-mark="A"
-              className="grid gap-0.5 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-3.5 py-2.5 text-[var(--mark-ink)]"
-            >
-              <dt className="text-xs font-semibold">Absent</dt>
-              <dd className="text-2xl leading-tight font-bold">{counts.A}</dd>
-            </div>
-            <div
-              data-mark="L"
-              className="grid gap-0.5 rounded-[var(--radius-inner)] bg-[var(--mark-fill)] px-3.5 py-2.5 text-[var(--mark-ink)]"
-            >
-              <dt className="text-xs font-semibold">Late</dt>
-              <dd className="text-2xl leading-tight font-bold">{counts.L}</dd>
-            </div>
-          </dl>
-
+        <CardContent className="min-w-0 px-4 sm:px-6">
+          <p className="pb-2 text-xs font-medium text-muted-foreground">
+            P for present, A for absent, L for late
+          </p>
           <ul
-            className="grid gap-2 lg:flex lg:flex-1 lg:flex-col lg:justify-between lg:gap-2.5"
+            className="grid"
             aria-label="Example attendance marks"
           >
             {REGISTER_ROWS.map((entry) => {
@@ -151,7 +112,7 @@ function AttendanceRegisterPreview() {
               return (
                 <li
                   key={entry.name}
-                  className="flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-[var(--radius-inner)] border border-border-subtle bg-background/80 px-3 py-1.5 lg:px-4 lg:py-2.5"
+                  className="flex min-w-0 flex-wrap items-center justify-between gap-1 py-2 sm:py-3"
                 >
                   <span className="min-w-0 truncate text-sm font-medium text-foreground lg:text-[0.9375rem]">
                     {entry.name}
@@ -187,6 +148,7 @@ function AttendanceRegisterPreview() {
                           type="button"
                           role="radio"
                           data-mark={option.code}
+                          data-kiko-target={entry.name === PREVIEW_STUDENT && option.code === "L" ? "" : undefined}
                           aria-checked={active}
                           tabIndex={active ? 0 : -1}
                           aria-label={`${option.label} for ${entry.name}`}
@@ -196,7 +158,7 @@ function AttendanceRegisterPreview() {
                             "inline-flex min-h-11 min-w-11 cursor-pointer items-center justify-center rounded-full text-xs font-semibold select-none transition-colors motion-safe:active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:text-[0.8125rem]",
                             active
                               ? "bg-[var(--mark-ink)] text-[var(--mark-solid-ink)]"
-                              : "border border-border bg-card text-muted-foreground can-hover:hover:bg-secondary can-hover:hover:text-foreground",
+                              : "bg-secondary text-muted-foreground can-hover:hover:bg-border can-hover:hover:text-foreground",
                           )}
                         >
                           {option.code}
@@ -209,17 +171,35 @@ function AttendanceRegisterPreview() {
             })}
           </ul>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3 lg:mt-auto lg:pt-4">
-            <p className="text-xs font-semibold text-foreground tabular-nums lg:text-sm">
-              {counts.P} Present · {counts.L} Late · {counts.A} Absent
-            </p>
-            <span className="text-xs text-muted-foreground lg:text-[0.8125rem]">
-              Tap P, A, or L
-            </span>
-          </div>
         </CardContent>
+        <div className="m-2 mt-1 flex flex-wrap items-center justify-between gap-2 rounded-[var(--radius-inner)] bg-secondary/60 px-3 py-3 sm:px-4">
+          <div className="grid gap-0.5">
+            <p className="text-sm font-semibold">What Amihan would see</p>
+            <p className="text-xs text-muted-foreground">Nov 23 · After publication</p>
+          </div>
+          <span
+            role="status"
+            aria-label="Amihan’s sample mark"
+            aria-live="polite"
+            data-mark={studentMark?.code}
+            className="rounded-full bg-[var(--mark-fill)] px-3 py-1 text-sm font-semibold text-[var(--mark-ink)]"
+          >
+            {studentMark?.label}
+          </span>
+        </div>
       </Card>
+      </div>
     </aside>
+  );
+}
+
+/** Decorative grid behind the landing page, with a static glow behind the register. */
+function GridBackdrop() {
+  return (
+    <div aria-hidden="true" className="landing-backdrop">
+      <div className="landing-backdrop-glow" />
+      <div className="landing-backdrop-grid" />
+    </div>
   );
 }
 
@@ -234,149 +214,140 @@ function WorkflowShowcase() {
           id="workflow-heading"
           className="text-xl leading-snug font-semibold tracking-tight sm:text-2xl lg:text-3xl"
         >
-          Class workflow
+          Sample class
         </h2>
-        <p className="text-xs text-muted-foreground sm:text-sm lg:text-base">
-          Fictional sample records for interactive preview.
-        </p>
       </div>
 
-      <div className="grid min-w-0 gap-4 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-stretch lg:gap-6">
-        <div className="mx-auto w-full max-w-xl min-w-0 lg:mx-0 lg:flex lg:h-full lg:max-w-none lg:flex-col">
-          <AttendanceRegisterPreview />
-        </div>
+      <div className="grid min-w-0 gap-4 lg:grid-cols-3">
+        <Card className="min-w-0 gap-3 py-4 lg:py-5">
+          <CardHeader className="gap-0.5 lg:gap-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-brand-text lg:text-[0.8125rem]">
+              <Users aria-hidden="true" className="size-3.5 shrink-0 lg:size-4" />
+              <span>Rosters &amp; join codes</span>
+            </div>
+            <CardTitle className="text-sm font-semibold lg:text-base">
+              Link students to the roster
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid min-w-0 gap-2 text-xs lg:text-[0.8125rem]">
+            <div className="flex items-center justify-between gap-2 rounded-[var(--radius-inner)] bg-secondary/65 px-3 py-1.5 lg:px-3.5 lg:py-2">
+              <span className="text-muted-foreground">Code</span>
+              <span className="font-mono font-semibold tracking-wider text-foreground tabular-nums">
+                K7P-3QX
+              </span>
+            </div>
+            <ul className="grid gap-1.5" aria-label="Fictional class roster">
+              {FICTIONAL_ROSTER_EXAMPLE.map((student) => (
+                <li
+                  key={student.name}
+                  className="flex min-w-0 items-center justify-between gap-2 rounded-[var(--radius-inner)] bg-background/80 px-3 py-1.5 lg:px-3.5 lg:py-2"
+                >
+                  <span className="min-w-0 truncate font-medium text-foreground">
+                    {student.name}
+                  </span>
+                  {student.linked ? (
+                    <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-present">
+                      <CheckCircle2 aria-hidden="true" className="size-3 lg:size-3.5" />
+                      <span>Linked</span>
+                    </span>
+                  ) : (
+                    <span className="shrink-0 text-xs text-muted-foreground">
+                      Roster
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          </CardContent>
+        </Card>
 
-        <div className="grid min-w-0 gap-4">
-          <Card className="min-w-0 gap-3 py-4 lg:py-5">
-            <CardHeader className="gap-0.5 lg:gap-1">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-brand-text lg:text-[0.8125rem]">
-                <Users aria-hidden="true" className="size-3.5 shrink-0 lg:size-4" />
-                <span>Rosters &amp; join codes</span>
-              </div>
-              <CardTitle className="text-sm font-semibold lg:text-base">
-                Optional student linking
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid min-w-0 gap-2 text-xs lg:text-[0.8125rem]">
-              <div className="flex items-center justify-between gap-2 rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/45 px-3 py-1.5 lg:px-3.5 lg:py-2">
-                <span className="text-muted-foreground">Code</span>
-                <span className="font-mono font-semibold tracking-wider text-foreground tabular-nums">
-                  K7P-3QX
+        <Card className="min-w-0 gap-3 py-4 lg:py-5">
+          <CardHeader className="gap-0.5 lg:gap-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-brand-text lg:text-[0.8125rem]">
+              <Eye aria-hidden="true" className="size-3.5 shrink-0 lg:size-4" />
+              <span>Student history</span>
+            </div>
+            <CardTitle className="text-sm font-semibold lg:text-base">
+              Students see only their published marks
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid min-w-0 gap-2.5 text-xs lg:text-[0.8125rem]">
+            <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums lg:gap-2">
+              <div className="rounded-[var(--radius-inner)] bg-background/80 p-2 lg:p-2.5">
+                <span className="block text-xs text-muted-foreground">
+                  Rate
+                </span>
+                <span className="text-base font-bold text-foreground lg:text-lg">
+                  92%
                 </span>
               </div>
-              <ul className="grid gap-1.5" aria-label="Fictional class roster">
-                {FICTIONAL_ROSTER_EXAMPLE.map((student) => (
-                  <li
-                    key={student.name}
-                    className="flex min-w-0 items-center justify-between gap-2 rounded-[var(--radius-inner)] border border-border-subtle bg-background/80 px-3 py-1.5 lg:px-3.5 lg:py-2"
-                  >
-                    <span className="min-w-0 truncate font-medium text-foreground">
-                      {student.name}
-                    </span>
-                    {student.linked ? (
-                      <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-present">
-                        <CheckCircle2 aria-hidden="true" className="size-3 lg:size-3.5" />
-                        <span>Linked</span>
-                      </span>
-                    ) : (
-                      <span className="shrink-0 text-xs text-muted-foreground">
-                        Roster
-                      </span>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            </CardContent>
-          </Card>
-
-          <Card className="min-w-0 gap-3 py-4 lg:py-5">
-            <CardHeader className="gap-0.5 lg:gap-1">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-brand-text lg:text-[0.8125rem]">
-                <Eye aria-hidden="true" className="size-3.5 shrink-0 lg:size-4" />
-                <span>Student history</span>
+              <div className="rounded-[var(--radius-inner)] bg-absent-surface p-2 text-absent lg:p-2.5">
+                <span className="block text-xs">Absences</span>
+                <span className="text-base font-bold lg:text-lg">1</span>
               </div>
-              <CardTitle className="text-sm font-semibold lg:text-base">
-                Own published marks only
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid min-w-0 gap-2.5 text-xs lg:text-[0.8125rem]">
-              <div className="grid grid-cols-3 gap-1.5 text-center tabular-nums lg:gap-2">
-                <div className="rounded-[var(--radius-inner)] border border-border-subtle bg-background/80 p-2 lg:p-2.5">
-                  <span className="block text-xs text-muted-foreground">
-                    Rate
-                  </span>
-                  <span className="text-base font-bold text-foreground lg:text-lg">
-                    92%
-                  </span>
-                </div>
-                <div className="rounded-[var(--radius-inner)] border border-absent/25 bg-absent-surface p-2 text-absent lg:p-2.5">
-                  <span className="block text-xs">Absences</span>
-                  <span className="text-base font-bold lg:text-lg">1</span>
-                </div>
-                <div className="rounded-[var(--radius-inner)] border border-late/30 bg-late-surface p-2 text-late lg:p-2.5">
-                  <span className="block text-xs">Lates</span>
-                  <span className="text-base font-bold lg:text-lg">1</span>
-                </div>
+              <div className="rounded-[var(--radius-inner)] bg-late-surface p-2 text-late lg:p-2.5">
+                <span className="block text-xs">Lates</span>
+                <span className="text-base font-bold lg:text-lg">1</span>
               </div>
+            </div>
 
-              <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-[var(--radius-inner)] border border-border-subtle bg-background/80 p-2.5 lg:px-3.5 lg:py-2.5">
-                <span className="font-medium text-foreground tabular-nums">
-                  Nov 18 · 9:00 AM
+            <div className="flex flex-wrap items-center justify-between gap-1.5 rounded-[var(--radius-inner)] bg-background/80 p-2.5 lg:px-3.5 lg:py-2.5">
+              <span className="font-medium text-foreground tabular-nums">
+                Nov 18 · 9:00 AM
+              </span>
+              <div className="flex flex-wrap items-center gap-1">
+                <Badge variant="destructive" className="text-xs">
+                  Absent
+                </Badge>
+                <Badge variant="brand" className="text-xs">
+                  Excused
+                </Badge>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card className="min-w-0 gap-3 py-4 lg:py-5">
+          <CardHeader className="gap-0.5 lg:gap-1">
+            <div className="flex items-center gap-1.5 text-xs font-medium text-brand-text lg:text-[0.8125rem]">
+              <FileText aria-hidden="true" className="size-3.5 shrink-0 lg:size-4" />
+              <span>PDF reports</span>
+            </div>
+            <CardTitle className="text-sm font-semibold lg:text-base">
+              Attendance report for the professor
+            </CardTitle>
+          </CardHeader>
+          <CardContent className="grid min-w-0 gap-2 text-xs lg:text-[0.8125rem]">
+            <div className="grid gap-2 rounded-[var(--radius-inner)] bg-background/80 p-2.5 lg:p-3.5">
+              <div className="flex items-center justify-between gap-1 border-b border-border-subtle pb-1.5">
+                <span className="font-semibold text-foreground">
+                  CSMC 101 · Sec A
                 </span>
-                <div className="flex flex-wrap items-center gap-1">
-                  <Badge variant="destructive" className="text-xs">
-                    Absent
-                  </Badge>
-                  <Badge variant="brand" className="text-xs">
-                    Excused
-                  </Badge>
-                </div>
+                <span className="text-xs text-muted-foreground tabular-nums">
+                  6 meetings
+                </span>
               </div>
-            </CardContent>
-          </Card>
-
-          <Card className="min-w-0 gap-3 py-4 lg:py-5">
-            <CardHeader className="gap-0.5 lg:gap-1">
-              <div className="flex items-center gap-1.5 text-xs font-medium text-brand-text lg:text-[0.8125rem]">
-                <FileText aria-hidden="true" className="size-3.5 shrink-0 lg:size-4" />
-                <span>PDF reports</span>
-              </div>
-              <CardTitle className="text-sm font-semibold lg:text-base">
-                Clean instructor sheets
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="grid min-w-0 gap-2 text-xs lg:text-[0.8125rem]">
-              <div className="grid gap-2 rounded-[var(--radius-inner)] border border-border-subtle bg-background/80 p-2.5 lg:p-3.5">
-                <div className="flex items-center justify-between gap-1 border-b border-border-subtle pb-1.5">
-                  <span className="font-semibold text-foreground">
-                    CSMC 101 · Sec A
+              <div className="grid gap-1.5 tabular-nums">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate text-foreground">
+                    Cruz, Amihan
                   </span>
-                  <span className="text-xs text-muted-foreground tabular-nums">
-                    6 meetings
+                  <span className="shrink-0 font-medium text-present">
+                    P 6 · A 0 · L 0
                   </span>
                 </div>
-                <div className="grid gap-1.5 tabular-nums">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate text-foreground">
-                      Cruz, Amihan
-                    </span>
-                    <span className="shrink-0 font-medium text-present">
-                      P 6 · A 0 · L 0
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="min-w-0 truncate text-foreground">
-                      Reyes, Marco
-                    </span>
-                    <span className="shrink-0 font-medium text-absent">
-                      P 5 · A 1 (Exc)
-                    </span>
-                  </div>
+                <div className="flex items-center justify-between gap-2">
+                  <span className="min-w-0 truncate text-foreground">
+                    Reyes, Marco
+                  </span>
+                  <span className="shrink-0 font-medium text-absent">
+                    P 5 · A 1 (Exc)
+                  </span>
                 </div>
               </div>
-            </CardContent>
-          </Card>
-        </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
     </section>
   );
@@ -388,20 +359,6 @@ export function LandingPage() {
   const online = useOnline();
   const search = useSearch({ strict: false });
   const forceGuide = Boolean(search.guide);
-  const gateway = useContext(ClassesContext);
-  // Same query as /apply, so availability copy matches the launch gate there.
-  const intake = useQuery({
-    queryKey: ["beadle-application-intake"],
-    queryFn: () => gateway!.applicationsOpen(),
-    enabled: gateway !== null && state.status !== "pending-access",
-    retry: false,
-  });
-  const applyLabel = intake.isSuccess
-    ? intake.data
-      ? "Apply for beadle access"
-      : "Beadle applications open soon"
-    : "Beadle early access";
-
   if (state.status === "pending-access") {
     if (readInviteIntent()) return <Navigate to="/join" replace />;
     if (!forceGuide && hasSeenOnboarding(state.userId)) {
@@ -424,80 +381,81 @@ export function LandingPage() {
 
   return (
     <div className="grid min-w-0 gap-14 pb-6 lg:gap-20 lg:pb-12">
+      <GridBackdrop />
       <section
         aria-labelledby="landing-heading"
-        className="hero-ambient mx-auto flex min-h-[min(78dvh,36rem)] w-full max-w-xl min-w-0 flex-col items-center justify-center px-2 py-10 text-center sm:py-16 lg:min-h-[min(80dvh,42rem)] lg:max-w-3xl lg:py-20"
+        className="relative z-[1] mx-auto grid w-full max-w-xl min-w-0 items-center gap-6 pt-4 sm:pt-8 lg:max-w-none lg:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] lg:gap-12 lg:py-10"
       >
-        <div className="grid justify-items-center gap-3.5 lg:gap-5">
-          <Badge
-            variant="brand"
-            className="lg:px-3.5 lg:py-1 lg:text-[0.8125rem]"
+        <div className="grid min-w-0 justify-items-start gap-4 lg:gap-5">
+          <div className="grid gap-4 lg:gap-5">
+            <h1
+              id="landing-heading"
+              className="text-[clamp(2rem,9vw,3rem)] leading-[1.06] font-semibold tracking-[-0.035em] lg:text-[clamp(2.75rem,4.3vw,3.5rem)]"
+            >
+              <span className="landing-reveal landing-reveal-lead block">Take attendance.</span>{" "}
+              <span
+                className="landing-reveal landing-reveal-lead block text-brand-text"
+                style={{ "--delay": "160ms" } as CSSProperties}
+              >
+                Check your mark.
+              </span>
+            </h1>
+            <p
+              className="landing-reveal max-w-[42ch] text-base leading-relaxed text-muted-foreground lg:text-lg"
+              style={{ "--delay": "420ms" } as CSSProperties}
+            >
+              Beadles record attendance and export reports. Students check their own records.
+            </p>
+          </div>
+
+          <div
+            className="landing-reveal flex w-full flex-wrap items-center gap-3 lg:mt-2"
+            style={{ "--delay": "540ms" } as CSSProperties}
           >
-            Beadles++ Early Access
-          </Badge>
-          <h1
-            id="landing-heading"
-            className="max-w-[13ch] text-center text-[2.375rem] leading-[1.06] font-semibold tracking-tight sm:max-w-[16ch] sm:text-5xl lg:max-w-[14ch] lg:text-6xl lg:leading-[1.04] lg:tracking-[-0.035em] xl:text-[4.25rem]"
-          >
-            Class attendance, in one place
-          </h1>
-          <p className="max-w-[34ch] text-center text-sm leading-relaxed text-muted-foreground sm:max-w-lg lg:max-w-2xl lg:text-lg lg:leading-relaxed">
-            Take attendance on your phone, correct marks, and export a PDF for
-            your professor. Students can check their own published attendance.
-            Beadles++ is an independent, optional tool for ADNU classes.
-          </p>
+            <Button asChild size="lg" className="group grow sm:grow-0">
+              {/* A full page load keeps the demo runtime isolated. */}
+              <a href={DEMO_BASE_PATH} aria-describedby="demo-cta-note">
+                Try the demo
+                <ArrowRight
+                  aria-hidden="true"
+                  className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:can-hover:group-hover:translate-x-0.5"
+                />
+              </a>
+            </Button>
+            <span id="demo-cta-note" className="sr-only">No sign-in needed</span>
+            <Button
+              size="lg"
+              variant="secondary"
+              aria-label="Already using Beadles++? Sign in"
+              disabled={signInDisabled}
+              onClick={() => {
+                clearApplyIntent();
+                void controller.signIn();
+              }}
+            >
+              Sign in
+            </Button>
+          </div>
         </div>
-
-        <div className="mt-7 flex w-full max-w-xs flex-col items-center gap-2 lg:mt-9 lg:max-w-sm lg:gap-2.5">
-          <Button
-            asChild
-            size="lg"
-            className="group w-full max-w-[17rem] pr-5 pl-6 shadow-raised lg:min-h-[3.375rem] lg:max-w-[20rem] lg:pr-6 lg:pl-7 lg:text-base"
-          >
-            {/* A full page load: /demo runs its own isolated runtime. */}
-            <a href={DEMO_BASE_PATH} aria-describedby="demo-cta-note">
-              <span>Try the demo</span>
-              <ArrowRight
-                aria-hidden="true"
-                className="size-4 shrink-0 motion-safe:transition-transform motion-safe:duration-150 motion-safe:can-hover:group-hover:translate-x-0.5 lg:size-[1.125rem]"
-              />
-            </a>
-          </Button>
-          <span
-            id="demo-cta-note"
-            className="text-xs text-muted-foreground lg:text-sm"
-          >
-            No sign-in needed
-          </span>
-
-          <Link
-            to={APPLY_PATH}
-            className="mt-2 inline-flex min-h-11 items-center rounded-full px-3 text-sm font-medium text-brand-text underline decoration-brand-text/40 underline-offset-4 transition-colors can-hover:hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring lg:text-[0.9375rem]"
-          >
-            {applyLabel}
-          </Link>
-
-          <button
-            type="button"
-            disabled={signInDisabled}
-            onClick={() => {
-              clearApplyIntent();
-              void controller.signIn();
-            }}
-            className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-full px-3 text-xs font-medium text-muted-foreground underline decoration-border underline-offset-4 transition-colors can-hover:hover:text-foreground can-hover:hover:decoration-current focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50 lg:px-4 lg:text-sm"
-          >
-            Already using Beadles++? Sign in
-          </button>
+        <div
+          className="landing-reveal min-w-0"
+          style={{ "--delay": "680ms", "--rise": "24px" } as CSSProperties}
+        >
+          <AttendanceRegisterPreview />
         </div>
       </section>
 
-      <WorkflowShowcase />
-      <DemoFeedbackMetrics />
+      <div className="landing-scroll-reveal relative z-[1] min-w-0">
+        <WorkflowShowcase />
+      </div>
+      <div className="landing-scroll-reveal relative z-[1] min-w-0">
+        <DemoFeedbackMetrics />
+      </div>
 
       <section
         id="student-sign-in"
         aria-labelledby="signin-heading"
-        className="mx-auto w-full max-w-md min-w-0 scroll-mt-20 pt-2 lg:max-w-none"
+        className="landing-scroll-reveal relative z-[1] mx-auto w-full max-w-md min-w-0 scroll-mt-20 pt-2 lg:max-w-none"
       >
         <Card className="min-w-0 gap-3.5 py-5 lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:items-center lg:gap-x-10 lg:gap-y-5 lg:p-10">
           <div className="grid min-w-0 gap-3.5 px-5 sm:px-6 lg:col-start-1 lg:row-start-1 lg:gap-5 lg:px-0">
@@ -513,15 +471,14 @@ export function LandingPage() {
               </CardDescription>
             </div>
 
-            <ul className="hidden gap-3 border-t border-border-subtle pt-5 text-sm text-muted-foreground lg:grid">
+            <ul className="hidden gap-3 pt-1 text-sm text-muted-foreground lg:grid">
               <li className="flex items-start gap-2.5">
                 <ShieldCheck
                   aria-hidden="true"
                   className="mt-0.5 size-4 shrink-0 text-brand-text"
                 />
                 <span>
-                  Class lists and private drafts stay restricted to the class
-                  beadle.
+                  Only class beadles can see the roster and drafts.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
@@ -530,7 +487,7 @@ export function LandingPage() {
                   className="mt-0.5 size-4 shrink-0 text-brand-text"
                 />
                 <span>
-                  Linked students see only their own published attendance marks.
+                  Linked students see only their own published marks.
                 </span>
               </li>
               <li className="flex items-start gap-2.5">
@@ -539,14 +496,13 @@ export function LandingPage() {
                   className="mt-0.5 size-4 shrink-0 text-brand-text"
                 />
                 <span>
-                  Existing class attendance sheets remain available for
-                  classmates who choose not to register.
+                  Students without accounts can use the existing attendance sheet.
                 </span>
               </li>
             </ul>
           </div>
 
-          <div className="grid min-w-0 gap-3.5 px-5 sm:px-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:rounded-[var(--radius-inner)] lg:border lg:border-border-subtle lg:bg-background/65 lg:p-6">
+          <div className="grid min-w-0 gap-3.5 px-5 sm:px-6 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:rounded-[var(--radius-inner)] lg:bg-background/65 lg:p-6">
             {state.status === "unconfigured" && (
               <Alert className="py-3">
                 <AlertTitle className="text-sm">Sign-in unavailable</AlertTitle>
@@ -590,16 +546,15 @@ export function LandingPage() {
               )}
             </div>
 
-            <p className="hidden text-center text-xs leading-relaxed text-muted-foreground lg:block">
-              Sign in with your verified university Google account to open your
-              classes.
-            </p>
           </div>
 
-          <div className="grid min-w-0 gap-3.5 px-5 sm:px-6 lg:col-start-1 lg:row-start-2 lg:gap-2 lg:border-t lg:border-border-subtle lg:px-0 lg:pt-4">
+          <div className="grid min-w-0 gap-3.5 px-5 sm:px-6 lg:col-start-1 lg:row-start-2 lg:gap-2 lg:px-0 lg:pt-1">
             <Separator className="lg:hidden" />
 
             <div className="grid min-w-0 justify-items-center gap-2 text-center lg:justify-items-start lg:text-left">
+              <p className="text-xs text-muted-foreground">
+                Beadles++ is an independent, optional tool for ADNU classes.
+              </p>
               <p className="text-xs text-muted-foreground">
                 Student sign-in is optional. Declining does not count as an
                 absence.

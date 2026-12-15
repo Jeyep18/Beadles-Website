@@ -1,4 +1,5 @@
 import * as DialogPrimitive from "@radix-ui/react-dialog";
+import { useIsPresent, usePresence } from "motion/react";
 import { X } from "lucide-react";
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
@@ -6,7 +7,8 @@ import { cn } from "@/lib/utils";
 export function Dialog({
   ...props
 }: ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+  const present = useIsPresent();
+  return <DialogPrimitive.Root data-slot="dialog" {...props} {...(!present && { open: false })} />;
 }
 
 export function DialogTrigger({
@@ -46,15 +48,23 @@ export function DialogOverlay({
 export function DialogContent({
   className,
   children,
+  onCloseAutoFocus,
   showCloseButton = true,
   ...props
 }: ComponentProps<typeof DialogPrimitive.Content> & {
   showCloseButton?: boolean | undefined;
 }) {
+  // Conditional dialogs stay mounted until Radix finishes its exit and
+  // restores focus. Always-mounted dialogs have no presence callback.
+  const [, safeToRemove] = usePresence();
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
+        onCloseAutoFocus={(event) => {
+          onCloseAutoFocus?.(event);
+          safeToRemove?.();
+        }}
         data-slot="dialog-content"
         className={cn(
           "beadle-dialog-content fixed top-1/2 left-1/2 z-50 grid max-h-[90dvh] w-[min(460px,calc(100vw-2rem))] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto overscroll-contain rounded-[var(--radius-outer)] bg-surface-overlay p-5 text-foreground shadow-modal outline-none sm:p-6",

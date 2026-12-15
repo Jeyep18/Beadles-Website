@@ -1,3 +1,4 @@
+import { SelectionIndicator } from "@/components/ui/selection-indicator";
 import { useContext, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
@@ -544,12 +545,13 @@ export function AccountPage({
                   aria-pressed={active}
                   onClick={() => setThemePreference(option.value)}
                   className={cn(
-                    "inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[calc(var(--radius-inner)-3px)] px-3 py-2 text-sm font-medium select-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                    "relative isolate inline-flex min-h-11 cursor-pointer items-center justify-center gap-2 rounded-[calc(var(--radius-inner)-3px)] px-3 py-2 text-sm font-medium select-none transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                     active
-                      ? "bg-card text-foreground shadow-raised"
+                      ? "text-foreground"
                       : "text-muted-foreground can-hover:hover:text-foreground",
                   )}
                 >
+                  {active && <SelectionIndicator group="appearance" />}
                   <Icon aria-hidden="true" className="size-4 shrink-0" />
                   <span>{option.label}</span>
                 </button>

@@ -16,7 +16,7 @@ import { useAuth } from "@/features/auth/context";
 import { useDemo, type DemoSession } from "./demo-context";
 
 export const DEMO_ACKNOWLEDGMENT =
-  "All names and attendance records here are fictional. Please use made-up details. Your class edits reset when you refresh or leave the demo. If you choose to send feedback, we save your response.";
+  "All names and attendance records here are fictional. Use made-up details. Edits reset when you refresh or leave. We save any feedback you send.";
 
 /**
  * The existing onboarding tour, then an unchecked acknowledgment gate. At /demo it
@@ -59,15 +59,14 @@ export function DemoEntry({ inline = false }: { inline?: boolean }) {
             data-slot="card-title"
             className="text-xl leading-snug font-semibold tracking-tight outline-none"
           >
-            Before you open the demo classes
+            Your demo classes
           </h1>
           <CardDescription className="text-sm leading-relaxed">
-            You&apos;ll be the beadle of CSMC 313 · Automata 1 and a student in
-            CSMC 321 · Software Engineering.
+            Take attendance as the beadle in Automata 1. Check your own marks as a student in Software Engineering.
           </CardDescription>
         </CardHeader>
         <CardContent className="grid gap-4">
-          <div className="flex items-start gap-3 rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/45 p-3.5">
+          <div className="flex items-start gap-3 rounded-[var(--radius-inner)] bg-secondary/60 p-3.5">
             <Checkbox
               id={checkId}
               checked={checked}
@@ -78,11 +77,7 @@ export function DemoEntry({ inline = false }: { inline?: boolean }) {
               {DEMO_ACKNOWLEDGMENT}
             </Label>
           </div>
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <Button type="button" variant="outline" onClick={() => setStep("tour")}>
-              <ArrowLeft aria-hidden="true" className="size-4" />
-              <span>Back to the tour</span>
-            </Button>
+          <div className="grid gap-2">
             <Button
               type="button"
               disabled={!checked}
@@ -93,6 +88,10 @@ export function DemoEntry({ inline = false }: { inline?: boolean }) {
             >
               <span>Open the demo classes</span>
               <ArrowRight aria-hidden="true" className="size-4" />
+            </Button>
+            <Button type="button" variant="ghost" onClick={() => setStep("tour")}>
+              <ArrowLeft aria-hidden="true" className="size-4" />
+              <span>Back to the tour</span>
             </Button>
           </div>
         </CardContent>

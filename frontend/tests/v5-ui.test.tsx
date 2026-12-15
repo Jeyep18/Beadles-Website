@@ -447,6 +447,7 @@ describe("V5 public launch UI workflows", () => {
     // First click on Download PDF opens the sharing notice step instead of downloading immediately
     await user.click(screen.getByRole("button", { name: "Download PDF" }));
     expect(downloadSpy).not.toHaveBeenCalled();
+    expect(screen.queryByText("Download started")).not.toBeInTheDocument();
     expect(screen.getByText(/Sharing and temporary copies/i)).toBeInTheDocument();
 
     // Check "don't show again" and confirm download
@@ -457,6 +458,7 @@ describe("V5 public launch UI workflows", () => {
     );
     await user.click(screen.getByRole("button", { name: "Confirm and download PDF" }));
     expect(downloadSpy).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole("button", { name: "Download PDF" })).toHaveTextContent("Download started");
 
     // Next click on Download PDF downloads directly without showing notice again
     await user.click(screen.getByRole("button", { name: "Download PDF" }));

@@ -1,3 +1,4 @@
+import { AnimatePresence } from "motion/react";
 import { useContext, useId, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
@@ -414,28 +415,32 @@ function MeetingContent({
         </Card>
       )}
 
-      {reportOpen && (
-        <AttendanceReportDialog
-          open={reportOpen}
-          onOpenChange={setReportOpen}
-          userId={userId}
-          cls={cls}
-          patterns={patterns}
-          attendance={attendance}
-          singleSessionId={session.id}
-        />
-      )}
-
-      <CancelMeetingDialog
-        key={`cancel-${session.id}-${session.revision}-${cancelOpen ? "open" : "closed"}`}
-        gateway={gateway}
-        userId={userId}
-        classId={classId}
-        session={session}
-        open={cancelOpen}
-        onOpenChange={setCancelOpen}
-        onCancelled={() => setOpenedDraft(null)}
-      />
+      <AnimatePresence>
+        {reportOpen && (
+          <AttendanceReportDialog
+            key="report"
+            open={reportOpen}
+            onOpenChange={setReportOpen}
+            userId={userId}
+            cls={cls}
+            patterns={patterns}
+            attendance={attendance}
+            singleSessionId={session.id}
+          />
+        )}
+        {cancelOpen && (
+          <CancelMeetingDialog
+            key={`cancel-${session.id}-${session.revision}`}
+            gateway={gateway}
+            userId={userId}
+            classId={classId}
+            session={session}
+            open={cancelOpen}
+            onOpenChange={setCancelOpen}
+            onCancelled={() => setOpenedDraft(null)}
+          />
+        )}
+      </AnimatePresence>
     </section>
   );
 }
@@ -615,7 +620,7 @@ function PublishedMeetingSection({
 
         {snapshots.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No published student rows recorded for this meeting.
+            This meeting has no published marks.
           </p>
         ) : filteredSnapshots.length === 0 ? (
           <p className="text-sm text-muted-foreground [overflow-wrap:anywhere]">
@@ -748,7 +753,7 @@ function PublishedMeetingSection({
 
         {corrections.length === 0 ? (
           <p className="text-sm text-muted-foreground">
-            No corrections have been recorded for this meeting.
+            No corrections yet.
           </p>
         ) : (
           <ol
@@ -805,36 +810,38 @@ function PublishedMeetingSection({
         )}
       </section>
 
-      {correcting && (
-        <CorrectionDialog
-          key={`${correcting.enrollment_id}-${session.revision}`}
-          gateway={gateway}
-          userId={userId}
-          classId={classId}
-          session={session}
-          student={correcting}
-          allowLate={allowLate}
-          open={Boolean(correcting)}
-          onOpenChange={(open) => {
-            if (!open) setCorrecting(null);
-          }}
-        />
-      )}
+      <AnimatePresence>
+        {correcting && (
+          <CorrectionDialog
+            key={`${correcting.enrollment_id}-${session.revision}`}
+            gateway={gateway}
+            userId={userId}
+            classId={classId}
+            session={session}
+            student={correcting}
+            allowLate={allowLate}
+            open={Boolean(correcting)}
+            onOpenChange={(open) => {
+              if (!open) setCorrecting(null);
+            }}
+          />
+        )}
 
-      {excusing && (
-        <ExcuseAbsenceDialog
-          key={`excuse-${excusing.enrollment_id}-${session.revision}`}
-          gateway={gateway}
-          userId={userId}
-          classId={classId}
-          session={session}
-          student={excusing}
-          open={Boolean(excusing)}
-          onOpenChange={(open) => {
-            if (!open) setExcusing(null);
-          }}
-        />
-      )}
+        {excusing && (
+          <ExcuseAbsenceDialog
+            key={`excuse-${excusing.enrollment_id}-${session.revision}`}
+            gateway={gateway}
+            userId={userId}
+            classId={classId}
+            session={session}
+            student={excusing}
+            open={Boolean(excusing)}
+            onOpenChange={(open) => {
+              if (!open) setExcusing(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
     </div>
   );
 }

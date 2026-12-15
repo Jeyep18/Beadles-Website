@@ -125,9 +125,11 @@ export function StudentMonthCalendar({
         </Button>
       </div>
 
-      <div role="table" aria-label={monthLabel} className="grid gap-1">
+      {/* Keep the card aligned with its neighbors. Tighten only the date
+          grid when seven 44px days and six 4px gaps no longer fit. */}
+      <div role="table" aria-label={monthLabel} className="grid gap-1 @max-[364px]/calendar:-mx-2.5">
         <div role="rowgroup">
-        <div role="row" className="grid grid-cols-7 gap-1">
+        <div role="row" className="grid grid-cols-7 gap-1 @max-[344px]/calendar:gap-x-0 sm:gap-1.5">
           {WEEKDAY_HEADERS.map((day) => (
             <div
               key={day}
@@ -146,7 +148,7 @@ export function StudentMonthCalendar({
             <div
               key={week[0]?.dateKey ?? weekIdx}
               role="row"
-              className="grid grid-cols-7 gap-1 sm:gap-1.5"
+              className="grid grid-cols-7 gap-1 @max-[344px]/calendar:gap-x-0 sm:gap-1.5"
             >
               {week.map((cell) => {
                 const dayEntries = byDate.get(cell.dateKey);

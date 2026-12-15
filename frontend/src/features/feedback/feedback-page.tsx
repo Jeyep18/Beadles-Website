@@ -220,8 +220,7 @@ export function FeedbackPage({
         </div>
         <h1 id="feedback-heading">Send feedback</h1>
         <p className="text-sm leading-relaxed text-muted-foreground">
-          Share bugs, rough edges, or suggestions directly with John Francis
-          Espiritu. Both students and beadles can use this form.
+          Students and beadles can report bugs or suggest changes to John Francis Espiritu.
         </p>
       </header>
 
@@ -256,8 +255,7 @@ export function FeedbackPage({
           <CardHeader className="gap-1">
             <CardTitle className="text-lg">Tell John what happened</CardTitle>
             <CardDescription>
-              Short, specific notes help most. For attendance mark disputes,
-              contact your class beadle from your class page instead.
+              For a mark correction, contact your beadle on the class page.
             </CardDescription>
           </CardHeader>
 
@@ -266,7 +264,7 @@ export function FeedbackPage({
               <Alert>
                 <AlertTitle>Feedback unavailable</AlertTitle>
                 <AlertDescription>
-                  Feedback submission is unavailable in this environment.
+                  Feedback is unavailable here.
                 </AlertDescription>
               </Alert>
             )}

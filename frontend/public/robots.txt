@@ -6,6 +6,7 @@ Allow: /guide
 Allow: /assets/
 Allow: /mascot/
 Allow: /og-preview.png
+Allow: /apple-touch-icon.png$
 Allow: /googledc82c14faaea6062.html
 Disallow: /
 

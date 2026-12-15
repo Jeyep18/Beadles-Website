@@ -21,19 +21,19 @@ const WHATS_NEW_ITEMS = [
     icon: Sparkles,
     title: "Interactive 6-step Kiko tour",
     detail:
-      "A quick animated walkthrough of consent-backed rosters, private drafts, publishing, and instructor-only PDF reports.",
+      "See how beadles collect consent, save drafts, publish marks and export PDFs for professors.",
   },
   {
     icon: BookOpen,
     title: "Updated Feature guide",
     detail:
-      "Replay any tour step or check rules for pre-entry consent, 3-month post-semester retention, the AF indicator (4+ absences), and PDF sharing anytime.",
+      "Replay the tour or review consent, retention, AF and PDF sharing rules.",
   },
   {
     icon: Star,
     title: "Optional 5-star feedback",
     detail:
-      "Optionally rate your experience and send suggestions straight to John from Send feedback.",
+      "Use Send feedback to rate the app or suggest changes to John.",
   },
 ] as const;
 

@@ -27,7 +27,7 @@ export function RatingInput({
 }) {
   const [hoverRating, setHoverRating] = useState<number | null>(null);
   const buttons = useRef<(HTMLButtonElement | null)[]>([]);
-  const shown = hoverRating ?? value;
+  const shown = value ?? hoverRating;
   const tabStop = value ?? 1;
 
   function onKeyDown(event: KeyboardEvent<HTMLButtonElement>, star: number) {
@@ -69,7 +69,7 @@ export function RatingInput({
         className="grid w-full grid-cols-5 gap-1 min-[360px]:gap-2"
       >
         {[1, 2, 3, 4, 5].map((star) => {
-          const active = (hoverRating ?? value ?? 0) >= star;
+          const active = (shown ?? 0) >= star;
           const selected = value === star;
           return (
             <button
@@ -92,19 +92,21 @@ export function RatingInput({
                 onChange(value === star ? null : star);
               }}
               className={cn(
-                "inline-flex min-h-12 w-full min-w-11 cursor-pointer items-center justify-center rounded-[var(--radius-inner)] border transition-colors select-none motion-safe:active:scale-[0.95] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
+                "inline-flex min-h-12 w-full min-w-11 cursor-pointer items-center justify-center rounded-[var(--radius-inner)] border transition-colors select-none motion-safe:active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring",
                 selected
                   ? "border-late/60 bg-late-surface/75 text-late"
                   : active
                     ? "border-late/35 bg-late-surface/40 text-late"
-                    : "border-border bg-card text-muted-foreground can-hover:hover:border-late/35 can-hover:hover:bg-late-surface/30 can-hover:hover:text-late",
+                    : "border-transparent bg-secondary/70 text-muted-foreground can-hover:hover:border-late/35 can-hover:hover:bg-late-surface/30 can-hover:hover:text-late",
               )}
             >
               <Star
                 aria-hidden="true"
                 className={cn(
-                  "size-5 transition-transform duration-150 sm:size-6",
+                  "size-5 motion-safe:transition-[scale,rotate] motion-safe:duration-200 motion-safe:ease-[cubic-bezier(0.2,0,0,1)] sm:size-6",
+                  hoverRating === star && !selected && "motion-safe:scale-110",
                   active && "fill-current",
+                  selected && active && "scale-125 motion-safe:rotate-[10deg]",
                 )}
               />
             </button>

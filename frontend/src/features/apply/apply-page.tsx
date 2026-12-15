@@ -129,9 +129,8 @@ function FacultyReviewBanner() {
         New beadle access approvals are currently paused
       </AlertTitle>
       <AlertDescription className="text-sm text-muted-foreground">
-        Manual beadle access approvals are temporarily paused while intake
-        capacity and verification checks are reviewed. Student class access and
-        the existing university attendance process remain available.
+        We are reviewing capacity and verification checks. Students can still
+        access their classes and use the existing university attendance process.
       </AlertDescription>
     </Alert>
   );
@@ -161,7 +160,7 @@ function ApplicationIntakeNotice({
         {!checking && (
           <CardDescription>
             {retry
-              ? "We couldn’t confirm whether applications are open. Please try again."
+              ? "We couldn't check whether applications are open. Try again."
               : "Check back when the next group of beadles is invited to apply."}
           </CardDescription>
         )}
@@ -531,7 +530,7 @@ function SignedInApplyView({
             Signed in as{" "}
             <span className="font-medium text-foreground">{email}</span>.
             {intakeOpen && !data.canCreate && !data.application &&
-              " Submit your name below to request manual beadle approval."}
+              " Submit your name for manual review."}
           </p>
         </div>
       </header>
@@ -858,9 +857,8 @@ function ApplicationFormCard({
       <CardHeader className="gap-1.5">
         <CardTitle className="text-xl">Submit your beadle request</CardTitle>
         <CardDescription>
-          Tell John Francis Espiritu who is requesting manual beadle approval
-          for an @adnu.edu.ph class. Students joining an existing class do not
-          need this form.
+          John Francis Espiritu reviews requests for @adnu.edu.ph classes.
+          Students joining a class can skip this form.
         </CardDescription>
       </CardHeader>
 

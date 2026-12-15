@@ -1,3 +1,5 @@
+import { ActionIcon } from "@/components/ui/action-icon";
+import { useActionFeedback } from "@/lib/use-action-feedback";
 import { useContext, useId, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
@@ -8,7 +10,6 @@ import {
   CheckCircle2,
   ChevronDown,
   Clock,
-  Copy,
   KeyRound,
   Link2,
   Plus,
@@ -439,7 +440,7 @@ function Workspace({
                       </Badge>
                     ) : row.state === "denied" ? (
                       <Badge variant="destructive">
-                        Denied or closed — contact your main beadle
+                        Denied or closed. Contact your main beadle.
                       </Badge>
                     ) : (
                       <Badge
@@ -1087,6 +1088,7 @@ function InvitePanel({
   const action = useClassCommand(gateway, userId);
   const [hours, setHours] = useState("24");
   const [link, setLink] = useState("");
+  const [copied, setCopied] = useActionFeedback();
   const [copyMessage, setCopyMessage] = useState("");
   const pendingToken = useRef<string | null>(null);
   const hoursId = useId();
@@ -1146,7 +1148,7 @@ function InvitePanel({
           <div className="flex flex-col gap-3 rounded-[var(--radius-inner)] border border-primary/25 bg-brand-tint/60 p-4">
             <div className="grid gap-1.5">
               <Label htmlFor={linkId}>
-                New private link — copy before leaving
+                Copy this private link before leaving
               </Label>
               <Textarea
                 id={linkId}
@@ -1160,6 +1162,7 @@ function InvitePanel({
               <Button
                 variant="outline"
                 onClick={() => {
+                  setCopied(false);
                   if (!navigator.clipboard) {
                     setCopyMessage(
                       "Copy unavailable. Select and copy the link above.",
@@ -1168,6 +1171,7 @@ function InvitePanel({
                   }
                   void navigator.clipboard.writeText(link).then(
                     () => {
+                      setCopied(true);
                       setCopyMessage("Copied private invitation.");
                       toast.success("Private invitation copied.");
                     },
@@ -1178,12 +1182,13 @@ function InvitePanel({
                   );
                 }}
               >
-                <Copy className="size-4" aria-hidden="true" />
+                <ActionIcon active={copied} className="size-4" />
                 Copy private link
               </Button>
               <Button
                 variant="outline"
                 onClick={() => {
+                  setCopied(false);
                   setLink("");
                   setCopyMessage("");
                 }}

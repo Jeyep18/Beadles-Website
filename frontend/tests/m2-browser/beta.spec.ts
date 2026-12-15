@@ -179,9 +179,9 @@ test("public landing and application intake reflect early access", async ({ page
     route.fulfill({ json: intakeOpen }),
   );
   await page.goto("/");
-  await expect(page.getByText("Beadles++ Early Access")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Take attendance. Check your mark." })).toBeVisible();
   await expect(page.getByRole("link", { name: "Try the demo" })).toHaveAttribute("href", "/demo");
-  await page.getByRole("link", { name: "Beadle applications open soon" }).click();
+  await page.getByRole("link", { name: "Apply", exact: true }).click();
   await expect(page.getByText("Early access applications are currently closed")).toBeVisible();
   await expect(page.getByText("Step 1. Verify your @adnu.edu.ph account")).toHaveCount(0);
 

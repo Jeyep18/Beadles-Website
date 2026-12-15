@@ -1,3 +1,5 @@
+import { AnimatePresence } from "motion/react";
+import { SelectionIndicator } from "@/components/ui/selection-indicator";
 import { useContext, useMemo, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
@@ -578,8 +580,9 @@ function ManagerClassView({
         <TabsList className="grid w-full min-w-0 grid-cols-3 sm:inline-flex sm:w-fit">
           <TabsTrigger
             value="class"
-            className="min-w-0 gap-1 px-1 text-xs font-medium min-[360px]:px-1.5 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
+            className="relative isolate data-[state=active]:bg-transparent data-[state=active]:shadow-none min-w-0 gap-1 px-1 text-xs font-medium min-[360px]:px-1.5 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
           >
+            {view === "class" && <SelectionIndicator group="class-view" />}
             <Users
               aria-hidden="true"
               className="hidden size-4 shrink-0 sm:inline"
@@ -605,8 +608,9 @@ function ManagerClassView({
           </TabsTrigger>
           <TabsTrigger
             value="meetings"
-            className="min-w-0 gap-1 px-1 text-xs font-medium min-[360px]:px-1.5 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
+            className="relative isolate data-[state=active]:bg-transparent data-[state=active]:shadow-none min-w-0 gap-1 px-1 text-xs font-medium min-[360px]:px-1.5 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
           >
+            {view === "meetings" && <SelectionIndicator group="class-view" />}
             <ClipboardList
               aria-hidden="true"
               className="hidden size-4 shrink-0 sm:inline"
@@ -625,8 +629,9 @@ function ManagerClassView({
           </TabsTrigger>
           <TabsTrigger
             value="my-attendance"
-            className="min-w-0 gap-1 px-1 text-xs font-medium min-[360px]:px-1.5 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
+            className="relative isolate data-[state=active]:bg-transparent data-[state=active]:shadow-none min-w-0 gap-1 px-1 text-xs font-medium min-[360px]:px-1.5 sm:flex-none sm:gap-2 sm:px-4 sm:text-sm"
           >
+            {view === "my-attendance" && <SelectionIndicator group="class-view" />}
             <CheckCircle2
               aria-hidden="true"
               className="hidden size-4 shrink-0 sm:inline"
@@ -1013,31 +1018,34 @@ function ManagerClassView({
         onOpenChange={setTakeSheetOpen}
       />
 
-      {attendanceQuery.data && reportOpen && (
-        <AttendanceReportDialog
-          open={reportOpen}
-          onOpenChange={setReportOpen}
-          userId={userId}
-          cls={cls}
-          patterns={patterns}
-          attendance={attendanceQuery.data}
-        />
-      )}
+      <AnimatePresence>
+        {attendanceQuery.data && reportOpen && (
+          <AttendanceReportDialog
+            key="report"
+            open={reportOpen}
+            onOpenChange={setReportOpen}
+            userId={userId}
+            cls={cls}
+            patterns={patterns}
+            attendance={attendanceQuery.data}
+          />
+        )}
 
-      {activeEditingStudent && (
-        <StudentEditDialog
-          key={activeEditingStudent.id}
-          gateway={gateway}
-          userId={userId}
-          classId={cls.id}
-          student={activeEditingStudent}
-          rosterRevision={cls.roster_revision}
-          open={Boolean(activeEditingStudent)}
-          onOpenChange={(nextOpen) => {
-            if (!nextOpen) setEditingStudent(null);
-          }}
-        />
-      )}
+        {activeEditingStudent && (
+          <StudentEditDialog
+            key={activeEditingStudent.id}
+            gateway={gateway}
+            userId={userId}
+            classId={cls.id}
+            student={activeEditingStudent}
+            rosterRevision={cls.roster_revision}
+            open={Boolean(activeEditingStudent)}
+            onOpenChange={(nextOpen) => {
+              if (!nextOpen) setEditingStudent(null);
+            }}
+          />
+        )}
+      </AnimatePresence>
 
       <AlertDialog open={archiveOpen} onOpenChange={setArchiveOpen}>
         <AlertDialogContent>

@@ -7,6 +7,7 @@ import {
   Info,
   LayoutGrid,
   LogOut,
+  Menu,
   MessageSquare,
   Moon,
   PanelLeft,
@@ -325,32 +326,131 @@ function BrandMark() {
   );
 }
 
+/**
+ * Demo identity, reset notice and feedback, folded into the header pill so the
+ * roster keeps its vertical space. The full notice shows where there is room;
+ * narrower screens keep it in the badge's accessible name.
+ */
 function DemoAnnouncement({ demo }: { demo: DemoSession }) {
   return (
     <div
       role="region"
       aria-label="Feedback announcement"
-      className="border-t border-border-subtle bg-brand-tint/45"
+      className="flex min-w-0 items-center gap-1"
     >
-      <div className="mx-auto flex w-full max-w-[68rem] items-center justify-between gap-3 px-4 py-1.5 sm:px-6 lg:px-8">
-        <p className="min-w-0 text-xs leading-snug text-foreground sm:text-sm">
-          Have feedback on Beadles++?{" "}
-          <span className="hidden text-muted-foreground sm:inline">
-            Rate the app or tell us what we could improve.
-          </span>
-        </p>
+      <span
+        title="Demo edits reset on refresh."
+        className="inline-flex h-8 items-center gap-1.5 rounded-full bg-brand-tint px-2 text-xs font-semibold whitespace-nowrap text-brand-text min-[360px]:px-2.5"
+      >
+        <FlaskConical aria-hidden="true" className="size-3.5 shrink-0" />
+        <span className="max-[359px]:sr-only">Demo</span>
+        <span className="sr-only xl:not-sr-only xl:font-normal xl:text-brand-text/80">
+          <span aria-hidden="true" className="hidden xl:inline">· </span>
+          Demo edits reset on refresh.
+        </span>
+      </span>
+      <Button
+        type="button"
+        size="sm"
+        variant="ghost"
+        className="shrink-0 max-[639px]:size-11 max-[639px]:px-0"
+        onClick={demo.openFeedback}
+        aria-label="Leave feedback"
+        title="Leave feedback"
+      >
+        <MessageSquare aria-hidden="true" className="size-4" />
+        <span className="max-[639px]:sr-only" aria-hidden="true">
+          Feedback
+        </span>
+      </Button>
+    </div>
+  );
+}
+
+/**
+ * Phones get one menu button instead of four header controls. The menu also
+ * shows the reset notice in full, which the narrow pill had no room for.
+ */
+function DemoMobileMenu({
+  demo,
+  resolvedTheme,
+  onToggleTheme,
+}: {
+  demo: DemoSession;
+  resolvedTheme: "light" | "dark";
+  onToggleTheme: () => void;
+}) {
+  // Open feedback only after the menu has returned focus to its trigger, so
+  // closing the dialog lands focus back on the menu button.
+  const feedbackPending = useRef(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
         <Button
+          ref={triggerRef}
           type="button"
-          size="sm"
-          variant="secondary"
-          className="shrink-0"
-          onClick={demo.openFeedback}
+          variant="ghost"
+          size="icon"
+          aria-label="Open demo menu"
+        >
+          <Menu aria-hidden="true" className="size-5" />
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent
+        align="end"
+        className="w-64"
+        onCloseAutoFocus={(event) => {
+          if (!feedbackPending.current) return;
+          feedbackPending.current = false;
+          // openFeedback records the focused element as the dialog's return target.
+          event.preventDefault();
+          triggerRef.current?.focus();
+          demo.openFeedback();
+        }}
+      >
+        <div className="grid gap-0.5 px-2.5 py-2">
+          <p className="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-text">
+            <FlaskConical aria-hidden="true" className="size-3.5" />
+            Demo
+          </p>
+          <p className="text-xs text-muted-foreground">Demo edits reset on refresh.</p>
+        </div>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          onSelect={() => {
+            feedbackPending.current = true;
+          }}
         >
           <MessageSquare aria-hidden="true" className="size-4" />
           <span>Leave feedback</span>
-        </Button>
-      </div>
-    </div>
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          onSelect={(event) => {
+            event.preventDefault();
+            onToggleTheme();
+          }}
+          className="justify-between"
+        >
+          <span className="inline-flex items-center gap-2">
+            {resolvedTheme === "dark" ? (
+              <Moon aria-hidden="true" className="size-4" />
+            ) : (
+              <Sun aria-hidden="true" className="size-4" />
+            )}
+            <span>Appearance</span>
+          </span>
+          <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-medium text-muted-foreground">
+            {resolvedTheme === "dark" ? "Dark" : "Light"}
+          </span>
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={demo.exit}>
+          <LogOut aria-hidden="true" className="size-4" />
+          <span>Exit demo</span>
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 
@@ -456,13 +556,15 @@ export function AppShell() {
         Skip to content
       </a>
 
-      <header ref={headerRef} className="sticky top-0 z-30 border-b border-border-subtle bg-card/85 pt-[env(safe-area-inset-top,0px)] backdrop-blur-md">
+      {/* Floating pill: the header strip itself is transparent and click-through. */}
+      <header
+        ref={headerRef}
+        className="pointer-events-none sticky top-0 z-30 px-2 pt-[calc(env(safe-area-inset-top,0px)+0.5rem)] pb-2 sm:px-4 sm:pt-[calc(env(safe-area-inset-top,0px)+0.75rem)]"
+      >
         <div
           className={cn(
-            "flex items-center justify-between gap-3 py-1.5",
-            isSignedIn
-              ? "min-h-14 w-full px-3 sm:px-5"
-              : "mx-auto w-full max-w-[68rem] px-4 sm:px-6 lg:min-h-16 lg:px-8",
+            "app-header-pill pointer-events-auto mx-auto flex min-h-14 w-full items-center justify-between gap-2 rounded-full py-1.5 pr-1.5 pl-1.5 sm:gap-3 sm:pr-2 sm:pl-2",
+            !isSignedIn && "max-w-[68rem] lg:pr-3 lg:pl-4",
           )}
         >
           <div className="flex min-w-0 items-center gap-1.5">
@@ -493,9 +595,7 @@ export function AppShell() {
               {/* Public and demo headers carry extra controls; keep the logo only on the narrowest phones. */}
               <span
                 className={
-                  demo && showSidebar
-                    ? "max-[399px]:sr-only"
-                    : demo || !isSignedIn || isHoldBlocked
+                  demo || !isSignedIn || isHoldBlocked
                       ? "max-[359px]:sr-only"
                       : undefined
                 }
@@ -505,48 +605,52 @@ export function AppShell() {
             </Link>
           </div>
 
-          <div className="flex items-center gap-1">
+          <div className="flex min-w-0 items-center gap-1">
             {demo ? (
               <>
-                <span className="inline-flex items-center gap-1 rounded-full bg-brand-tint px-2.5 py-1 text-xs font-semibold text-brand-text">
-                  <FlaskConical aria-hidden="true" className="size-3.5" />
-                  <span>Demo</span>
-                </span>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="icon"
-                  onClick={toggle}
-                  aria-label={
-                    resolvedTheme === "dark"
-                      ? "Switch to light mode"
-                      : "Switch to dark mode"
-                  }
-                >
-                  {resolvedTheme === "dark" ? (
-                    <Sun aria-hidden="true" className="size-4" />
-                  ) : (
-                    <Moon aria-hidden="true" className="size-4" />
-                  )}
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  className="shrink-0 whitespace-nowrap"
-                  onClick={demo.exit}
-                >
-                  <LogOut aria-hidden="true" className="size-4" />
-                  <span
-                    className={
-                      showSidebar
-                        ? "sr-only min-[460px]:not-sr-only"
-                        : "sr-only min-[400px]:not-sr-only"
+                <div className="hidden min-w-0 items-center gap-1 sm:flex">
+                  <DemoAnnouncement demo={demo} />
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon"
+                    onClick={toggle}
+                    aria-label={
+                      resolvedTheme === "dark"
+                        ? "Switch to light mode"
+                        : "Switch to dark mode"
                     }
                   >
-                    Exit demo
+                    {resolvedTheme === "dark" ? (
+                      <Sun aria-hidden="true" className="size-4" />
+                    ) : (
+                      <Moon aria-hidden="true" className="size-4" />
+                    )}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    size="sm"
+                    className="shrink-0 rounded-full whitespace-nowrap max-[459px]:size-11 max-[459px]:px-0"
+                    onClick={demo.exit}
+                  >
+                    <LogOut aria-hidden="true" className="size-4" />
+                    <span className="sr-only min-[460px]:not-sr-only">
+                      Exit demo
+                    </span>
+                  </Button>
+                </div>
+                <div className="flex items-center gap-1 sm:hidden">
+                  <span className="inline-flex h-7 items-center gap-1 rounded-full bg-brand-tint px-2.5 text-xs font-semibold text-brand-text">
+                    <FlaskConical aria-hidden="true" className="size-3.5" />
+                    <span>Demo</span>
                   </span>
-                </Button>
+                  <DemoMobileMenu
+                    demo={demo}
+                    resolvedTheme={resolvedTheme}
+                    onToggleTheme={toggle}
+                  />
+                </div>
               </>
             ) : !isSignedIn || isHoldBlocked ? (
               <>
@@ -702,7 +806,6 @@ export function AppShell() {
             )}
           </div>
         </div>
-        {demo && <DemoAnnouncement demo={demo} />}
       </header>
 
       {showSidebar && !isDesktop && (
@@ -714,7 +817,7 @@ export function AppShell() {
             side="left"
             className="w-72 max-w-[85vw] gap-4 p-4 sm:p-5"
           >
-            <SheetHeader className="border-b border-border-subtle pb-3">
+            <SheetHeader className="pb-1">
               <SheetTitle className="flex items-center gap-2 text-base">
                 <BrandMark />
                 <span>Beadles++</span>
@@ -735,11 +838,15 @@ export function AppShell() {
       )}
 
       <div className="flex w-full min-w-0 flex-1">
-        {showSidebar && isDesktop && desktopOpen && (
+        {showSidebar && isDesktop && (
           <aside
+            inert={!desktopOpen}
+            aria-hidden={!desktopOpen}
             className={cn(
-              "beadle-scroll sticky flex w-64 shrink-0 flex-col overflow-y-auto border-r border-border-subtle bg-card/50 p-3.5",
-              "top-[var(--app-header-h,3.5rem)] h-[calc(100dvh-var(--app-header-h,3.5rem))]",
+              "beadle-scroll sticky flex w-64 shrink-0 flex-col self-start overflow-y-auto rounded-[var(--radius-outer)] bg-card/70 p-3.5 motion-safe:transition-[margin-left,opacity] motion-safe:duration-300 motion-safe:ease-[cubic-bezier(0.22,1,0.36,1)]",
+              // Floats beside the content like the header pill; collapsing slides it fully off-canvas.
+              desktopOpen ? "ml-4" : "-ml-64 opacity-0",
+              "top-[var(--app-header-h,3.5rem)] h-[calc(100dvh-var(--app-header-h,3.5rem)-1rem)]",
             )}
           >
             <SidebarNav

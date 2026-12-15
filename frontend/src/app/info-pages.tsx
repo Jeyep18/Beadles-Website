@@ -1,3 +1,5 @@
+import { ActionIcon } from "@/components/ui/action-icon";
+import { useActionFeedback } from "@/lib/use-action-feedback";
 import { useContext, useEffect, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { sceneTitles } from "./tour-scenes";
@@ -7,9 +9,7 @@ import {
   ArrowLeft,
   ArrowRight,
   BookOpen,
-  Check,
   Code2,
-  Copy,
   ExternalLink,
   Globe,
   Info,
@@ -89,19 +89,13 @@ function InfoPageFooter({
 }
 
 function PreEntryConsentBox() {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useActionFeedback();
   const [manualFallback, setManualFallback] = useState(false);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const timerRef = useRef<number | undefined>(undefined);
-
-  useEffect(() => {
-    return () => {
-      window.clearTimeout(timerRef.current);
-    };
-  }, []);
 
   async function handleCopy() {
     if (!navigator.clipboard?.writeText) {
+      setCopied(false);
       setManualFallback(true);
       window.setTimeout(() => textareaRef.current?.select(), 0);
       return;
@@ -110,9 +104,8 @@ function PreEntryConsentBox() {
       await navigator.clipboard.writeText(PRE_ENTRY_CONSENT_MESSAGE);
       setManualFallback(false);
       setCopied(true);
-      window.clearTimeout(timerRef.current);
-      timerRef.current = window.setTimeout(() => setCopied(false), 2000);
     } catch {
+      setCopied(false);
       setManualFallback(true);
       window.setTimeout(() => textareaRef.current?.select(), 0);
     }
@@ -130,11 +123,7 @@ function PreEntryConsentBox() {
           size="sm"
           onClick={() => void handleCopy()}
         >
-          {copied ? (
-            <Check aria-hidden="true" className="size-3.5 text-present" />
-          ) : (
-            <Copy aria-hidden="true" className="size-3.5" />
-          )}
+          <ActionIcon active={copied} className={copied ? "text-present" : undefined} />
           <span>{copied ? "Copied" : "Copy message"}</span>
         </Button>
       </div>
@@ -971,31 +960,26 @@ export function AboutPage() {
           <div className="grid gap-3 border-t border-border-subtle pt-4">
             <div className="grid gap-1.5">
               <h2 className="text-base font-semibold tracking-tight text-foreground">
-                Issues, questions, and contact
+                Contact John
               </h2>
               <p>
-                Found a bug, have a suggestion, or have questions about
-                Beadles++?{" "}
                 {isSignedIn ? (
                   <>
                     Use <strong className="font-medium text-foreground">Send feedback</strong>{" "}
-                    inside the app to message John directly, and your note goes
-                    straight to his inbox so he can reply to your @adnu.edu.ph
-                    email.
+                    to report a bug or ask a question. John can reply to your
+                    @adnu.edu.ph email.
                   </>
                 ) : (
                   <>
-                    Signed-in users can reach John directly via{" "}
+                    Sign in and choose{" "}
                     <strong className="font-medium text-foreground">Send feedback</strong>{" "}
-                    in the account menu, or contact him anytime through his web
-                    portfolio or GitHub profile above.
+                    in the account menu, or use the portfolio or GitHub links above.
                   </>
                 )}
               </p>
               <p className="text-xs text-muted-foreground">
-                For attendance mark corrections or excuse verification, contact
-                your class beadle directly through the channel listed on your
-                class page.
+                For mark corrections or excuse verification, use the beadle
+                contact details on your class page.
               </p>
             </div>
 

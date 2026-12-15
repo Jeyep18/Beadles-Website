@@ -47,7 +47,7 @@ const sideClasses: Record<SheetSide, string> = {
   responsive:
     "inset-x-0 bottom-0 max-h-[90dvh] w-full rounded-t-[var(--radius-outer)] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:inset-y-0 sm:right-0 sm:bottom-auto sm:left-auto sm:h-dvh sm:max-h-dvh sm:max-w-md sm:rounded-none sm:rounded-l-[var(--radius-outer)] sm:pb-6",
   "responsive-dialog":
-    "inset-x-0 bottom-0 max-h-[90dvh] w-full rounded-t-[var(--radius-outer)] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[90dvh] sm:w-[min(480px,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--radius-outer)] sm:border sm:border-border-subtle sm:pb-6",
+    "inset-x-0 bottom-0 max-h-[90dvh] w-full rounded-t-[var(--radius-outer)] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))] sm:inset-auto sm:top-1/2 sm:left-1/2 sm:max-h-[90dvh] sm:w-[min(480px,calc(100vw-2rem))] sm:-translate-x-1/2 sm:-translate-y-1/2 sm:rounded-[var(--radius-outer)] sm:pb-6",
   bottom:
     "inset-x-0 bottom-0 mx-auto max-h-[90dvh] w-full max-w-lg rounded-t-[var(--radius-outer)] pb-[calc(1.25rem+env(safe-area-inset-bottom,0px))]",
   right:

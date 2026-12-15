@@ -1,7 +1,8 @@
-import { useContext, useEffect, useState } from "react";
+import { ActionIcon } from "@/components/ui/action-icon";
+import { useActionFeedback } from "@/lib/use-action-feedback";
+import { useContext, useEffect } from "react";
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { Link } from "@tanstack/react-router";
-import { Check, Copy } from "lucide-react";
 import { Alert } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader } from "@/components/ui/card";
@@ -69,7 +70,7 @@ export function BetaReviewPage({ applicationId }: { applicationId: string }) {
 
 function ReviewApplication({ applicationId, userId }: { applicationId: string; userId: string }) {
   const client = useContext(BackendClientContext);
-  const [copiedEmail, setCopiedEmail] = useState(false);
+  const [copiedEmail, setCopiedEmail] = useActionFeedback();
   useEffect(() => {
     clearReviewIntent();
     clearApplyIntent();
@@ -123,7 +124,6 @@ function ReviewApplication({ applicationId, userId }: { applicationId: string; u
     try {
       await navigator.clipboard.writeText(applicant_email);
       setCopiedEmail(true);
-      window.setTimeout(() => setCopiedEmail(false), 2000);
     } catch {
       setCopiedEmail(false);
     }
@@ -147,17 +147,8 @@ function ReviewApplication({ applicationId, userId }: { applicationId: string; u
               className="min-h-11 px-3 text-xs sm:h-8 sm:min-h-0 sm:px-2.5"
               onClick={() => void handleCopyEmail()}
             >
-              {copiedEmail ? (
-                <>
-                  <Check aria-hidden="true" className="size-3.5" />
-                  <span>Copied</span>
-                </>
-              ) : (
-                <>
-                  <Copy aria-hidden="true" className="size-3.5" />
-                  <span>Copy email</span>
-                </>
-              )}
+              <ActionIcon active={copiedEmail} />
+              <span>{copiedEmail ? "Copied" : "Copy email"}</span>
             </Button>
           </dd>
         </div>

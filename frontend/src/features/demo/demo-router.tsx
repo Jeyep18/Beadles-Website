@@ -108,5 +108,6 @@ export function makeDemoRouter() {
     ]),
     basepath: DEMO_BASE_PATH,
     defaultPreload: "intent",
+    scrollRestorationBehavior: "instant",
   });
 }

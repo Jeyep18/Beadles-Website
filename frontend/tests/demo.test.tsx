@@ -208,7 +208,7 @@ describe("demo UI", () => {
     render(<DemoApp runtime={newRuntime("/demo", { submit })} />);
 
     const banner = await screen.findByRole("region", { name: "Feedback announcement" });
-    expect(within(banner).getByText(/Have feedback on Beadles\+\+\?/)).toBeInTheDocument();
+    expect(within(banner).getByText("Demo edits reset on refresh.")).toBeInTheDocument();
     await user.click(await screen.findByRole("button", { name: "Next" }));
     const progress = screen.getByRole("progressbar", { name: "Tour progress" });
     expect(progress).toHaveAttribute("aria-valuenow", "2");
@@ -287,7 +287,7 @@ describe("landing demo feedback figures", () => {
     const client = showMetrics(async () => ({ data: { responses: 0 }, error: null }));
     expect(await screen.findByText("Demo responses")).toBeInTheDocument();
     expect(screen.getByText("0")).toBeInTheDocument();
-    expect(screen.getByText("From public demo responses")).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Demo feedback" })).toBeInTheDocument();
     expect(client.rpc).toHaveBeenCalledWith("demo_feedback_metrics");
   });
 
@@ -299,7 +299,7 @@ describe("landing demo feedback figures", () => {
 
   it("shows an unavailable state rather than a false zero", async () => {
     showMetrics(async () => ({ data: null, error: { message: "down" } }));
-    expect(await screen.findByText("Demo feedback figures are unavailable right now.")).toBeInTheDocument();
+    expect(await screen.findByText("Demo response count unavailable.")).toBeInTheDocument();
     expect(screen.queryByText("Demo responses")).not.toBeInTheDocument();
   });
 });

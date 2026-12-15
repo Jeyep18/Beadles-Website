@@ -1,11 +1,12 @@
+import { ActionIcon } from "@/components/ui/action-icon";
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible";
+import { useActionFeedback } from "@/lib/use-action-feedback";
 import { useEffect, useId, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertCircle,
   AlertTriangle,
-  Check,
   ChevronDown,
-  Copy,
   Plus,
   Trash2,
   X, ExternalLink } from "lucide-react";
@@ -1145,22 +1146,16 @@ export function PreEntryConsentBox({
 }: {
   compact?: boolean | undefined;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useActionFeedback();
   const [showText, setShowText] = useState(false);
   const [copyFailed, setCopyFailed] = useState(false);
-  const copyTimerRef = useRef<number | undefined>(undefined);
   const messageBoxRef = useRef<HTMLTextAreaElement>(null);
   const messageFieldId = useId();
   const headingId = useId();
 
-  useEffect(() => {
-    return () => {
-      window.clearTimeout(copyTimerRef.current);
-    };
-  }, []);
-
   async function handleCopyMessage() {
     if (!navigator.clipboard) {
+      setCopied(false);
       setCopyFailed(true);
       setShowText(true);
       window.setTimeout(() => messageBoxRef.current?.select(), 0);
@@ -1170,9 +1165,8 @@ export function PreEntryConsentBox({
       await navigator.clipboard.writeText(PRE_ENTRY_CONSENT_MESSAGE);
       setCopyFailed(false);
       setCopied(true);
-      window.clearTimeout(copyTimerRef.current);
-      copyTimerRef.current = window.setTimeout(() => setCopied(false), 2000);
     } catch {
+      setCopied(false);
       setCopyFailed(true);
       setShowText(true);
       window.setTimeout(() => messageBoxRef.current?.select(), 0);
@@ -1219,11 +1213,7 @@ export function PreEntryConsentBox({
           size="sm"
           onClick={() => void handleCopyMessage()}
         >
-          {copied ? (
-            <Check className="size-3.5" aria-hidden="true" />
-          ) : (
-            <Copy className="size-3.5" aria-hidden="true" />
-          )}
+          <ActionIcon active={copied} className={copied ? "text-present" : undefined} />
           <span>{copied ? "Copied message" : "Copy consent message"}</span>
         </Button>
 
@@ -1246,8 +1236,8 @@ export function PreEntryConsentBox({
         </Button>
       </div>
 
-      {showText && (
-        <div className="grid gap-1.5">
+      <Collapsible open={showText} className="contents">
+        <CollapsibleContent className="grid gap-1.5">
           <Label htmlFor={messageFieldId} className="text-xs">
             {copyFailed
               ? "Clipboard is unavailable. Select and copy the message below:"
@@ -1262,8 +1252,8 @@ export function PreEntryConsentBox({
             onFocus={(event) => event.currentTarget.select()}
             className="text-base leading-relaxed [@media(pointer:fine)]:text-sm"
           />
-        </div>
-      )}
+        </CollapsibleContent>
+      </Collapsible>
     </section>
   );
 }

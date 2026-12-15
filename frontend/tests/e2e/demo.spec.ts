@@ -13,6 +13,18 @@ async function enterDemo(page: Page) {
   await page.getByRole("button", { name: "Open the demo classes" }).click();
 }
 
+// Below 640px the demo header folds feedback, theme and exit into one menu.
+const isPhone = (page: Page) => (page.viewportSize()?.width ?? 1280) < 640;
+
+async function demoAction(page: Page, name: "Leave feedback" | "Exit demo") {
+  if (isPhone(page)) {
+    await page.getByRole("button", { name: "Open demo menu" }).click();
+    await page.getByRole("menuitem", { name }).click();
+  } else {
+    await page.getByRole("button", { name: name === "Exit demo" ? /Exit demo/ : name }).click();
+  }
+}
+
 test("direct /demo shows onboarding with the feedback banner and no horizontal scroll", async ({ page }) => {
   const external: string[] = [];
   page.on("request", (r) => {
@@ -20,21 +32,34 @@ test("direct /demo shows onboarding with the feedback banner and no horizontal s
   });
   await page.goto("/demo");
   const banner = page.getByRole("region", { name: "Feedback announcement" });
-  await expect(banner.getByRole("button", { name: "Leave feedback" })).toBeVisible();
+  const menuTrigger = page.getByRole("button", { name: "Open demo menu" });
+  if (isPhone(page)) {
+    await expect(menuTrigger).toBeVisible();
+    await expect(banner).toBeHidden();
+  } else {
+    await expect(banner.getByRole("button", { name: "Leave feedback" })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Exit demo/ })).toBeVisible();
+  }
   await expect(page.getByRole("progressbar", { name: "Tour progress" })).toBeVisible();
-  await expect(page.getByRole("button", { name: /Exit demo/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 
   // Keyboard: open and dismiss feedback without losing the tour position.
   await page.getByRole("button", { name: "Next" }).click();
-  await banner.getByRole("button", { name: "Leave feedback" }).focus();
+  const returnFocus = isPhone(page) ? menuTrigger : banner.getByRole("button", { name: "Leave feedback" });
+  await returnFocus.focus();
   await page.keyboard.press("Enter");
+  if (isPhone(page)) {
+    const menu = page.getByRole("menu");
+    await expect(menu).toContainText("Demo edits reset on refresh.");
+    await menu.getByRole("menuitem", { name: "Leave feedback" }).focus();
+    await page.keyboard.press("Enter");
+  }
   const dialog = page.getByRole("dialog", { name: "Feedback on Beadles++" });
   await expect(dialog).toBeVisible();
   await expect(dialog.getByText(/can't be sent right now/)).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(dialog).toBeHidden();
-  await expect(banner.getByRole("button", { name: "Leave feedback" })).toBeFocused();
+  await expect(returnFocus).toBeFocused();
   await expect(page.getByRole("progressbar", { name: "Tour progress" })).toHaveAttribute("aria-valuenow", "2");
   expect(external).toEqual([]);
   expect(await page.evaluate(() => ({ local: localStorage.length, session: sessionStorage.length }))).toEqual({
@@ -55,7 +80,7 @@ test("beadle workflow publishes, corrects, excuses and downloads a demo PDF", as
   await gio.getByRole("button", { name: "Absent" }).click();
 
   // Opening feedback mid-draft keeps the unsaved mark.
-  await page.getByRole("button", { name: "Leave feedback" }).click();
+  await demoAction(page, "Leave feedback");
   await page.getByRole("button", { name: "Not now" }).click();
   await expect(gio.getByRole("button", { name: "Absent" })).toHaveAttribute("aria-pressed", "true");
 
@@ -97,7 +122,7 @@ test("beadle workflow publishes, corrects, excuses and downloads a demo PDF", as
     page.getByRole("group", { name: "Attendance for Fernandez, Gio" }).getByRole("button", { name: "Absent" }),
   ).toHaveAttribute("aria-pressed", "false");
 
-  await page.getByRole("button", { name: /Exit demo/ }).click();
+  await demoAction(page, "Exit demo");
   await expect(page).toHaveURL(/127\.0\.0\.1:4173\/$/);
   await expect(page.getByRole("link", { name: "Try the demo" })).toBeVisible();
 });
@@ -131,10 +156,10 @@ test("student view shows only the visitor's own published attendance", async ({ 
 test("landing offers the demo first with an honest metrics state", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByRole("link", { name: "Try the demo" })).toHaveAttribute("href", "/demo");
-  await expect(page.getByText("No sign-in needed")).toBeVisible();
+  await expect(page.getByRole("link", { name: "Try the demo" })).toHaveAccessibleDescription("No sign-in needed");
   await expect(page.getByRole("region", { name: "Feedback announcement" })).toHaveCount(0);
   await expect(page.getByRole("heading", { name: "Demo feedback" })).toBeVisible();
-  await expect(page.getByText("Demo feedback figures are unavailable right now.")).toBeVisible();
+  await expect(page.getByText("Demo response count unavailable.")).toBeVisible();
   await page.getByRole("link", { name: "Try the demo" }).click();
   await expect(page).toHaveURL(/\/demo$/);
   await expect(page.getByRole("progressbar", { name: "Tour progress" })).toBeVisible();
@@ -147,7 +172,7 @@ test("an existing saved session is neither read nor changed by the demo", async 
   await page.goto("/demo/classes");
   await enterDemo(page);
   await expect(page.getByText("CSMC 313").first()).toBeVisible();
-  await page.getByRole("button", { name: /Exit demo/ }).click();
+  await demoAction(page, "Exit demo");
   await expect(page).toHaveURL(/127\.0\.0\.1:4173\/$/);
   expect(await page.evaluate(() => localStorage.getItem("beadle.auth"))).toBe(sentinel);
   expect(await page.evaluate(() => Object.keys(localStorage).filter((k) => k !== "beadle.auth"))).toEqual([]);

@@ -47,8 +47,7 @@ export function DemoFeedbackDialog({
         <DialogHeader>
           <DialogTitle>Feedback on Beadles++</DialogTitle>
           <DialogDescription>
-            Rate the app, tell us what we could improve, or both. Your demo
-            edits stay as they are.
+            Leave a rating, a comment or both. Your demo edits stay intact.
           </DialogDescription>
         </DialogHeader>
 
@@ -57,7 +56,7 @@ export function DemoFeedbackDialog({
             <Alert role="status">
               <CheckCircle2 aria-hidden="true" className="size-4" />
               <AlertDescription>
-                Thanks. Your feedback was saved.
+                Your feedback was saved.
               </AlertDescription>
             </Alert>
             <div className="flex flex-wrap justify-end gap-2">
@@ -108,7 +107,7 @@ export function DemoFeedbackDialog({
 
             <div
               id={noteId}
-              className="grid gap-1.5 rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/45 p-3 text-sm"
+              className="grid gap-1.5 rounded-[var(--radius-inner)] bg-secondary/60 p-3 text-sm"
             >
               <span className="inline-flex items-center gap-1.5 font-semibold text-foreground">
                 <Shield aria-hidden="true" className="size-4 shrink-0 text-brand-text" />
@@ -155,7 +154,7 @@ export function DemoFeedbackDialog({
               </Alert>
             )}
 
-            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-3">
+            <div className="flex flex-wrap items-center justify-end gap-2 pt-1">
               <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
                 Not now
               </Button>

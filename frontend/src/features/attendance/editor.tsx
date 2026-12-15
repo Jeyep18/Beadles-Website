@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
@@ -39,6 +39,33 @@ import {
   type Meeting,
 } from "./model";
 
+/**
+ * True once the element has scrolled up behind the sticky app header. Without
+ * IntersectionObserver (old browsers, jsdom) it stays false and the full card
+ * is the only toolbar.
+ */
+function useScrolledPast(ref: RefObject<HTMLElement | null>) {
+  const [past, setPast] = useState(false);
+  useEffect(() => {
+    const element = ref.current;
+    if (!element || typeof IntersectionObserver === "undefined") return;
+    const headerHeight =
+      parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--app-header-h")) ||
+      56;
+    const observer = new IntersectionObserver(
+      ([entry]) => {
+        if (!entry) return;
+        const top = entry.rootBounds?.top ?? headerHeight;
+        setPast(!entry.isIntersecting && entry.boundingClientRect.bottom <= top);
+      },
+      { rootMargin: `-${Math.round(headerHeight)}px 0px 0px 0px` },
+    );
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, [ref]);
+  return past;
+}
+
 export function AttendanceEditor({
   gateway,
   userId,
@@ -60,6 +87,8 @@ export function AttendanceEditor({
   const command = useAttendanceCommand(gateway);
   const pending = command.pending;
   const cache = useQueryClient();
+  const toolbarRef = useRef<HTMLElement>(null);
+  const toolbarHidden = useScrolledPast(toolbarRef);
   const [search, setSearch] = useState("");
   const [review, setReview] = useState(false);
   const [checked, setChecked] = useState(false);
@@ -288,7 +317,14 @@ export function AttendanceEditor({
               ? "Checking server revisions"
               : dirty
                 ? "Unsaved changes"
-                : `Draft saved at ${localClock(state.confirmed.saved_at)} (Manila time)`;
+                : (
+                    <>
+                      Draft saved at{" "}
+                      <span className="inline-block max-w-full tabular-nums">
+                        {localClock(state.confirmed.saved_at)} (Manila time)
+                      </span>
+                    </>
+                  );
   const canEdit =
     !command.busy &&
     !command.uncertain &&
@@ -325,8 +361,63 @@ export function AttendanceEditor({
       className="flex min-w-0 flex-col gap-3.5"
       aria-label="Attendance editor"
     >
-      <header className="attendance-toolbar sticky top-[calc(var(--app-header-h,3.5rem)+0.75rem)] z-20 grid gap-2 rounded-[var(--radius-outer)] bg-surface-raised px-3.5 py-3 shadow-sticky sm:px-5 sm:py-3.5">
-        <div className="flex min-w-0 items-center justify-between gap-2">
+      {/* Compact pill that docks under the navbar once the full card scrolls away. */}
+      <div className="sticky top-[calc(var(--app-header-h,3.5rem)+0.375rem)] z-20 -mb-3.5 h-0">
+        {toolbarHidden && (
+          <div className="attendance-pill app-header-pill flex min-h-14 items-center gap-2 rounded-full py-1.5 pr-1.5 pl-4">
+            <span
+              aria-hidden="true"
+              className={cn("size-2 shrink-0 rounded-full", statusDotClass)}
+            />
+            <span
+              aria-hidden="true"
+              className="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground"
+            >
+              {status}
+            </span>
+            <span
+              aria-hidden="true"
+              className="flex shrink-0 items-center gap-1 text-xs font-semibold tabular-nums"
+            >
+              <span data-mark="P" className="rounded-full bg-[var(--mark-fill)] px-2 py-0.5 text-[var(--mark-ink)]">
+                P {counts.P}
+              </span>
+              <span data-mark="A" className="rounded-full bg-[var(--mark-fill)] px-2 py-0.5 text-[var(--mark-ink)]">
+                A {counts.A}
+              </span>
+              {allowLate && (
+                <span data-mark="L" className="rounded-full bg-[var(--mark-fill)] px-2 py-0.5 text-[var(--mark-ink)]">
+                  L {counts.L}
+                </span>
+              )}
+            </span>
+            {state.undo.length > 0 ? (
+              <Button
+                type="button"
+                variant="ghost"
+                size="icon"
+                aria-label="Undo"
+                title="Undo"
+                className="size-11 shrink-0 rounded-full"
+                disabled={!canEdit}
+                onClick={() => {
+                  setChecked(false);
+                  dispatch({ type: "undo" });
+                }}
+              >
+                <Undo2 aria-hidden="true" className="size-4" />
+              </Button>
+            ) : (
+              <span aria-hidden="true" className="w-1" />
+            )}
+          </div>
+        )}
+      </div>
+      <header
+        ref={toolbarRef}
+        className="attendance-toolbar grid gap-2 rounded-[var(--radius-outer)] bg-surface-raised px-3.5 py-3 shadow-raised sm:px-5 sm:py-3.5"
+      >
+        <div className="grid min-w-0 grid-cols-[minmax(0,1fr)_2.75rem] items-center gap-2">
           <div className="grid min-w-0 gap-0.5">
             <h2
               id="attendance-editor"
@@ -335,20 +426,20 @@ export function AttendanceEditor({
             >
               Mark attendance
             </h2>
-            <div className="flex min-w-0 items-center gap-1.5">
+            <div className="flex min-w-0 items-start gap-1.5">
               <span
                 aria-hidden="true"
-                className={cn("size-2 shrink-0 rounded-full", statusDotClass)}
+                className={cn("mt-1 size-2 shrink-0 rounded-full", statusDotClass)}
               />
               <p
-                className="min-w-0 truncate text-xs font-medium text-muted-foreground"
+                className="min-w-0 text-xs font-medium text-muted-foreground [overflow-wrap:anywhere] max-[360px]:min-h-[2lh]"
                 role="status"
               >
                 {status}
               </p>
             </div>
           </div>
-          {state.undo.length > 0 && (
+          {state.undo.length > 0 && !toolbarHidden && (
             <Button
               type="button"
               variant="outline"
@@ -752,82 +843,88 @@ export function AttendanceEditor({
       </div>
 
       <div className="flex flex-col gap-1.5">
-        {filteredRoster.map((row) => {
-          const current = state.marks[row.id] ?? "P";
-          const isAbsent = current === "A";
-          const isLate = current === "L";
-          return (
-            <div
-              key={row.id}
-              data-mark={current}
-              className={cn(
-                "attendance-row flex min-w-0 flex-wrap items-center justify-between gap-2 rounded-[var(--radius-outer)] border px-3.5 py-2.5 transition-colors sm:flex-nowrap sm:px-4",
-                isAbsent
-                  ? "border-absent/30 bg-absent-surface/55"
-                  : isLate
-                    ? "border-late/30 bg-late-surface/55"
-                    : "border-border-subtle bg-surface-raised",
-              )}
-            >
-              <div className="grid min-w-0 flex-1 gap-0.5">
-                <span className="min-w-0 text-sm leading-snug font-medium text-foreground [overflow-wrap:anywhere] sm:text-[15px]">
-                  {row.name}
-                </span>
-                <span
+        {/* One continuous register: flat rows with dividers inside a single surface. */}
+        {filteredRoster.length > 0 && (
+          <div className="divide-y divide-border-subtle overflow-hidden rounded-[var(--radius-outer)] bg-surface-raised shadow-raised">
+            {filteredRoster.map((row) => {
+              const current = state.marks[row.id] ?? "P";
+              const isAbsent = current === "A";
+              const isLate = current === "L";
+              return (
+                <div
+                  key={row.id}
+                  data-mark={current}
                   className={cn(
-                    "text-xs font-medium",
+                    "attendance-row flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-1.5 px-3.5 py-2 motion-safe:transition-colors motion-safe:duration-150 sm:flex-nowrap sm:px-4",
                     isAbsent
-                      ? "text-absent"
+                      ? "bg-absent-surface/45"
                       : isLate
-                        ? "text-late"
-                        : "text-muted-foreground",
+                        ? "bg-late-surface/45"
+                        : undefined,
                   )}
                 >
-                  {labels[current]}
-                </span>
-              </div>
+                  {/* An 8rem floor keeps names readable; below it the controls wrap under the name. */}
+                  <div className="grid min-w-0 flex-1 basis-32 gap-0.5">
+                    <span className="min-w-0 text-sm leading-snug font-medium text-foreground [overflow-wrap:anywhere] sm:text-[15px]">
+                      {row.name}
+                    </span>
+                    <span
+                      className={cn(
+                        "text-xs font-medium",
+                        isAbsent
+                          ? "text-absent"
+                          : isLate
+                            ? "text-late"
+                            : "text-muted-foreground",
+                      )}
+                    >
+                      {labels[current]}
+                    </span>
+                  </div>
 
-              <fieldset
-                aria-label={`Attendance for ${row.name}`}
-                className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5"
-                disabled={!canEdit}
-              >
-                <button
-                  type="button"
-                  data-mark="A"
-                  aria-pressed={isAbsent}
-                  onClick={() => toggleStudentMark(row.id, "A")}
-                  className={cn(
-                    "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-full border px-3 text-xs font-semibold transition-[background-color,border-color,color,transform] duration-150 select-none motion-safe:active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50",
-                    isAbsent
-                      ? "border-[var(--mark-ink)] bg-[var(--mark-ink)] text-[var(--mark-solid-ink)]"
-                      : "border-border bg-card text-muted-foreground can-hover:hover:border-absent/40 can-hover:hover:text-absent",
-                  )}
-                >
-                  <X aria-hidden="true" className="size-3.5 stroke-[2.5]" />
-                  <span>{labels.A}</span>
-                </button>
-                {allowLate && (
-                  <button
-                    type="button"
-                    data-mark="L"
-                    aria-pressed={isLate}
-                    onClick={() => toggleStudentMark(row.id, "L")}
-                    className={cn(
-                      "inline-flex min-h-11 cursor-pointer items-center justify-center gap-1 rounded-full border px-3 text-xs font-semibold transition-[background-color,border-color,color,transform] duration-150 select-none motion-safe:active:scale-[0.96] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50",
-                      isLate
-                        ? "border-[var(--mark-ink)] bg-[var(--mark-ink)] text-[var(--mark-solid-ink)]"
-                        : "border-border bg-card text-muted-foreground can-hover:hover:border-late/40 can-hover:hover:text-late",
-                    )}
+                  <fieldset
+                    aria-label={`Attendance for ${row.name}`}
+                    className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1.5"
+                    disabled={!canEdit}
                   >
-                    <Clock aria-hidden="true" className="size-3.5 stroke-[2.25]" />
-                    <span>{labels.L}</span>
-                  </button>
-                )}
-              </fieldset>
-            </div>
-          );
-        })}
+                    <button
+                      type="button"
+                      data-mark="A"
+                      aria-pressed={isAbsent}
+                      onClick={() => toggleStudentMark(row.id, "A")}
+                      className={cn(
+                        "inline-flex min-h-11 w-[5.75rem] cursor-pointer items-center justify-center gap-1 rounded-full border px-3 text-xs font-semibold motion-safe:transition-[background-color,border-color,color] motion-safe:duration-100 select-none motion-safe:active:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50",
+                        isAbsent
+                          ? "border-[var(--mark-ink)] bg-[var(--mark-ink)] text-[var(--mark-solid-ink)]"
+                          : "border-border bg-card text-muted-foreground can-hover:hover:border-absent/40 can-hover:hover:text-absent",
+                      )}
+                    >
+                      <X aria-hidden="true" className="size-3.5 stroke-[2.5]" />
+                      <span>{labels.A}</span>
+                    </button>
+                    {allowLate && (
+                      <button
+                        type="button"
+                        data-mark="L"
+                        aria-pressed={isLate}
+                        onClick={() => toggleStudentMark(row.id, "L")}
+                        className={cn(
+                          "inline-flex min-h-11 w-[5.25rem] cursor-pointer items-center justify-center gap-1 rounded-full border px-3 text-xs font-semibold motion-safe:transition-[background-color,border-color,color] motion-safe:duration-100 select-none motion-safe:active:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50",
+                          isLate
+                            ? "border-[var(--mark-ink)] bg-[var(--mark-ink)] text-[var(--mark-solid-ink)]"
+                            : "border-border bg-card text-muted-foreground can-hover:hover:border-late/40 can-hover:hover:text-late",
+                        )}
+                      >
+                        <Clock aria-hidden="true" className="size-3.5 stroke-[2.25]" />
+                        <span>{labels.L}</span>
+                      </button>
+                    )}
+                  </fieldset>
+                </div>
+              );
+            })}
+          </div>
+        )}
         {state.confirmed.roster.length > 0 && filteredRoster.length === 0 && (
           <p className="min-w-0 rounded-[var(--radius-outer)] bg-surface-raised p-4 text-sm text-muted-foreground shadow-raised [overflow-wrap:anywhere]">
             No roster members match &quot;{search}&quot;.
@@ -839,23 +936,11 @@ export function AttendanceEditor({
         <div className="flex items-start gap-2 rounded-[var(--radius-inner)] border border-border-subtle bg-surface-raised/70 px-3 py-2 text-xs leading-relaxed text-muted-foreground">
           <Info aria-hidden="true" className="mt-0.5 size-3.5 shrink-0" />
           <p>
+            {allowLate && "Mark Late for arrivals more than 15 minutes after the start. "}
             Reopening restores the last saved draft. Offline edits stay only in
             this tab and may disappear on closure.
           </p>
         </div>
-        <details className="beadle-disclosure">
-          <summary className="px-3 py-2 text-xs font-medium text-muted-foreground">
-            Draft guidance
-          </summary>
-          <p className="px-3 pb-2.5 text-xs leading-relaxed text-muted-foreground">
-            Drafts are private and start Present. Tap Absent
-            {allowLate ? " or Late" : ""} to mark, and tap again to reset to
-            Present.
-            {allowLate
-              ? " Record Late for arrivals after 15 minutes."
-              : " Async meetings record Present and Absent only."}
-          </p>
-        </details>
       </div>
 
       <div className="flex justify-end pt-1">

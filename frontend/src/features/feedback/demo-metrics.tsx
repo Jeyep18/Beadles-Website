@@ -78,7 +78,6 @@ export function DemoFeedbackMetrics() {
         <h2 id="demo-feedback-heading" className="text-lg font-semibold tracking-tight lg:text-2xl">
           Demo feedback
         </h2>
-        <p className="text-xs text-muted-foreground">From public demo responses</p>
       </div>
       {data ? (
         <dl className="grid">
@@ -92,7 +91,7 @@ export function DemoFeedbackMetrics() {
       ) : (
         <p role="status" className="text-sm text-muted-foreground">
           {unavailable
-            ? "Demo feedback figures are unavailable right now."
+            ? "Demo response count unavailable."
             : "Loading demo feedback…"}
         </p>
       )}

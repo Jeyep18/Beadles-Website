@@ -1,7 +1,7 @@
+import { ActionIcon } from "@/components/ui/action-icon";
+import { useActionFeedback } from "@/lib/use-action-feedback";
 import { useState, type ReactNode } from "react";
 import {
-  Check,
-  Copy,
   ExternalLink,
   Globe,
   History,
@@ -79,7 +79,7 @@ const shortContactKindLabels: Record<ContactKind, string> = {
 };
 
 function ContactRow({ contact }: { contact: StudentContactRow }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useActionFeedback();
   const action = resolveContactAction(contact.kind, contact.value);
   const label = shortContactKindLabels[contact.kind];
 
@@ -126,8 +126,8 @@ function ContactRow({ contact }: { contact: StudentContactRow }) {
           await navigator.clipboard.writeText(contact.value);
           setCopied(true);
           toast.success(`${label} copied`);
-          window.setTimeout(() => setCopied(false), 2000);
         } catch {
+          setCopied(false);
           toast.info(`${label}: ${contact.value}`);
         }
       }}
@@ -145,14 +145,7 @@ function ContactRow({ contact }: { contact: StudentContactRow }) {
           </span>
         </span>
       </span>
-      {copied ? (
-        <Check aria-hidden="true" className="size-3.5 shrink-0 text-present" />
-      ) : (
-        <Copy
-          aria-hidden="true"
-          className="size-3.5 shrink-0 text-muted-foreground"
-        />
-      )}
+      <ActionIcon active={copied} className={copied ? "text-present" : undefined} />
     </button>
   );
 }
@@ -168,7 +161,7 @@ function BeadleContactBox({
   contacts: readonly StudentContactRow[];
   legacyContact: string | null;
 }) {
-  const [copied, setCopied] = useState(false);
+  const [copied, setCopied] = useActionFeedback();
   const [manualCopyOpen, setManualCopyOpen] = useState(false);
   const [statusMessage, setStatusMessage] = useState("");
 
@@ -201,7 +194,7 @@ function BeadleContactBox({
           size="sm"
           aria-label="Copy details"
           title="Copy details"
-          className="h-11 shrink-0 gap-1.5 px-2.5 text-xs"
+          className="h-11 min-w-28 shrink-0 gap-1.5 px-2.5 text-xs"
           onClick={async () => {
             try {
               if (!navigator.clipboard?.writeText) {
@@ -212,8 +205,8 @@ function BeadleContactBox({
               setManualCopyOpen(false);
               setStatusMessage("Details copied.");
               toast.success("Details copied");
-              window.setTimeout(() => setCopied(false), 2000);
             } catch {
+              setCopied(false);
               setManualCopyOpen(true);
               setStatusMessage(
                 "Clipboard unavailable. Select and copy the details below.",
@@ -221,12 +214,8 @@ function BeadleContactBox({
             }
           }}
         >
-          {copied ? (
-            <Check aria-hidden="true" className="size-3.5 text-present" />
-          ) : (
-            <Copy aria-hidden="true" className="size-3.5" />
-          )}
-          <span>Copy details</span>
+          <ActionIcon active={copied} className={copied ? "text-present" : undefined} />
+          <span>{copied ? "Copied" : "Copy details"}</span>
         </Button>
       </div>
 

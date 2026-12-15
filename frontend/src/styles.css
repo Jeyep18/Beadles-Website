@@ -81,14 +81,11 @@
   --input: oklch(0.66 0.014 250);
   --ring: var(--primary);
   --elevation-raised:
-    0 0 0 1px oklch(0 0 0 / 0.05),
-    0 1px 3px oklch(0 0 0 / 0.05),
-    0 6px 14px -4px oklch(0 0 0 / 0.06);
+    0 2px 4px -2px oklch(0.22 0.025 250 / 0.09),
+    0 10px 26px -10px oklch(0.22 0.025 250 / 0.12);
   --elevation-sticky:
-    0 0 0 1px oklch(0 0 0 / 0.06),
     0 6px 18px -6px oklch(0 0 0 / 0.1);
   --elevation-modal:
-    0 0 0 1px oklch(0 0 0 / 0.07),
     0 16px 40px -8px oklch(0 0 0 / 0.18);
   --radius-outer: 18px;
   --radius-inner: 12px;
@@ -135,9 +132,9 @@
   --border-subtle: oklch(0.265 0.01 250);
   --input: oklch(0.51 0.015 250);
   --ring: var(--primary);
-  --elevation-raised: 0 0 0 1px oklch(1 0 0 / 0.09);
-  --elevation-sticky: 0 0 0 1px oklch(1 0 0 / 0.1), 0 10px 24px -6px oklch(0 0 0 / 0.45);
-  --elevation-modal: 0 0 0 1px oklch(1 0 0 / 0.14), 0 22px 48px -8px oklch(0 0 0 / 0.65);
+  --elevation-raised: 0 6px 18px -8px oklch(0 0 0 / 0.38);
+  --elevation-sticky: 0 10px 24px -6px oklch(0 0 0 / 0.45);
+  --elevation-modal: 0 22px 48px -8px oklch(0 0 0 / 0.65);
   color-scheme: dark;
 }
 
@@ -215,50 +212,22 @@
   outline-offset: 2px;
 }
 
+.action-icon {
+  grid-area: 1 / 1;
+  width: 100%;
+  height: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .action-icon {
+    transition: scale 180ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease-out;
+  }
+}
+
 /* Theme switch flash suppression */
 .no-transitions,
 .no-transitions * {
   transition: none !important;
-}
-
-/* Subtle React Bits-inspired minimalist hero atmosphere (inert decorative backdrop) */
-.hero-ambient {
-  position: relative;
-  isolation: isolate;
-}
-.hero-ambient::before {
-  content: "";
-  position: absolute;
-  inset: -2rem -1rem 0;
-  z-index: -1;
-  pointer-events: none;
-  background:
-    radial-gradient(
-      65% 55% at 50% 24%,
-      color-mix(in oklch, var(--primary) 11%, transparent) 0%,
-      transparent 72%
-    ),
-    radial-gradient(
-      circle at 1px 1px,
-      color-mix(in oklch, var(--foreground) 9%, transparent) 1px,
-      transparent 0
-    );
-  background-size: 100% 100%, 24px 24px;
-  mask-image: radial-gradient(75% 70% at 50% 35%, #000 15%, transparent 78%);
-}
-.dark .hero-ambient::before {
-  background:
-    radial-gradient(
-      65% 55% at 50% 24%,
-      color-mix(in oklch, var(--primary) 18%, transparent) 0%,
-      transparent 72%
-    ),
-    radial-gradient(
-      circle at 1px 1px,
-      color-mix(in oklch, var(--foreground) 12%, transparent) 1px,
-      transparent 0
-    );
-  background-size: 100% 100%, 24px 24px;
 }
 
 .mascot-wrap-float {
@@ -313,66 +282,188 @@
   animation: beadle-page-in 200ms var(--ease-out-expo) backwards;
 }
 
+/* A transform on this wrapper would re-anchor the landing's fixed backdrop to the
+   wrapper until the animation ends, so the grid jumps on reload. The landing has
+   its own staggered entrance, so it only fades here. */
+.beadle-page-enter:has(.landing-backdrop) {
+  animation-name: beadle-fade-in;
+}
+
 @media (prefers-reduced-motion: reduce) {
   .beadle-page-enter {
     animation: beadle-fade-in 160ms ease backwards;
   }
 }
 
-/* Themed subtle scrollbars for dialogs, sheets, sidebars, and table scrollers */
-.beadle-scroll,
-[data-slot="dialog-content"],
-[data-slot="dialog-content"] *,
-[data-slot="sheet-content"],
-[data-slot="sheet-content"] * {
+/* Smooth in-page jumps (skip link, anchors). Route changes stay instant via
+   the router's scrollRestorationBehavior. Anchored targets clear the sticky header. */
+html {
+  scroll-padding-top: calc(var(--app-header-h, 3.5rem) + 0.75rem);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+/* Slim, theme-aware scrollbars everywhere: page, sidebar, dialogs, sheets, tables.
+   Standard properties win in Chromium/Firefox; WebKit pseudo-elements cover Safari. */
+:root {
+  --scrollbar-thumb: color-mix(in oklch, var(--muted-foreground) 38%, transparent);
+  --scrollbar-thumb-hover: color-mix(in oklch, var(--muted-foreground) 65%, transparent);
+  /* Chromium paints a "transparent" page track lighter than the canvas. */
+  scrollbar-color: var(--scrollbar-thumb) var(--background);
+}
+
+* {
   scrollbar-width: thin;
-  scrollbar-color: var(--border) transparent;
+  scrollbar-color: var(--scrollbar-thumb) transparent;
 }
 
-.beadle-scroll::-webkit-scrollbar,
-[data-slot="dialog-content"]::-webkit-scrollbar,
-[data-slot="dialog-content"] *::-webkit-scrollbar,
-[data-slot="sheet-content"]::-webkit-scrollbar,
-[data-slot="sheet-content"] *::-webkit-scrollbar {
-  width: 8px;
-  height: 8px;
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
 }
 
-.beadle-scroll::-webkit-scrollbar-track,
-[data-slot="dialog-content"]::-webkit-scrollbar-track,
-[data-slot="dialog-content"] *::-webkit-scrollbar-track,
-[data-slot="sheet-content"]::-webkit-scrollbar-track,
-[data-slot="sheet-content"] *::-webkit-scrollbar-track {
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
   background: transparent;
 }
 
-.beadle-scroll::-webkit-scrollbar-thumb,
-[data-slot="dialog-content"]::-webkit-scrollbar-thumb,
-[data-slot="dialog-content"] *::-webkit-scrollbar-thumb,
-[data-slot="sheet-content"]::-webkit-scrollbar-thumb,
-[data-slot="sheet-content"] *::-webkit-scrollbar-thumb {
-  background: var(--border);
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
   border-radius: 999px;
-  border: 2px solid transparent;
+  background: var(--scrollbar-thumb);
   background-clip: content-box;
 }
 
-.beadle-scroll::-webkit-scrollbar-thumb:hover,
-[data-slot="dialog-content"]::-webkit-scrollbar-thumb:hover,
-[data-slot="dialog-content"] *::-webkit-scrollbar-thumb:hover,
-[data-slot="sheet-content"]::-webkit-scrollbar-thumb:hover,
-[data-slot="sheet-content"] *::-webkit-scrollbar-thumb:hover {
-  background: var(--muted-foreground);
-  border: 2px solid transparent;
+::-webkit-scrollbar-thumb:hover {
+  background: var(--scrollbar-thumb-hover);
   background-clip: content-box;
 }
 
-.beadle-scroll::-webkit-scrollbar-corner,
-[data-slot="dialog-content"]::-webkit-scrollbar-corner,
-[data-slot="dialog-content"] *::-webkit-scrollbar-corner,
-[data-slot="sheet-content"]::-webkit-scrollbar-corner,
-[data-slot="sheet-content"] *::-webkit-scrollbar-corner {
-  background: transparent;
+/* Floating header pill: translucent surface with a hairline highlight so it
+   separates from content scrolling beneath it in both themes. */
+.app-header-pill {
+  background: color-mix(in oklch, var(--card) 78%, transparent);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklch, var(--foreground) 7%, transparent),
+    var(--elevation-sticky);
+  -webkit-backdrop-filter: blur(16px) saturate(1.6);
+  backdrop-filter: blur(16px) saturate(1.6);
+}
+
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  .app-header-pill {
+    background: var(--card);
+  }
+}
+
+/* Landing backdrop: a ruled grid that fades out and a static glow behind the
+   sample register. */
+.landing-backdrop {
+  --grid-size: 56px;
+  --grid-line: color-mix(in oklch, var(--foreground) 7%, transparent);
+  --glow: color-mix(in oklch, var(--primary) 16%, transparent);
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.dark .landing-backdrop {
+  --grid-line: color-mix(in oklch, var(--foreground) 9%, transparent);
+  --glow: color-mix(in oklch, var(--primary) 30%, transparent);
+}
+
+.landing-backdrop-grid {
+  position: absolute;
+  inset: 0;
+  background-image:
+    linear-gradient(var(--grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-line) 1px, transparent 1px);
+  background-size: var(--grid-size) var(--grid-size);
+  background-position: center top;
+  mask-image: radial-gradient(80% 80% at 65% 28%, #000 25%, transparent 85%);
+}
+
+.landing-backdrop-glow {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(40% 45% at 75% 32%, var(--glow), transparent 70%);
+}
+
+@media (max-width: 1023px) {
+  .landing-backdrop-grid {
+    mask-image: radial-gradient(110% 60% at 70% 20%, #000 20%, transparent 85%);
+  }
+
+  .landing-backdrop-glow {
+    background: radial-gradient(70% 35% at 80% 22%, var(--glow), transparent 70%);
+  }
+}
+
+/* Landing entrance: the headline leads, everything else follows it. */
+@keyframes landing-rise {
+  from {
+    opacity: 0;
+    transform: translateY(var(--rise, 12px));
+    filter: blur(var(--blur, 0px));
+  }
+  to {
+    opacity: 1;
+    transform: none;
+    filter: none;
+  }
+}
+
+.landing-reveal {
+  animation: landing-rise var(--dur, 600ms) var(--ease-out-expo) var(--delay, 0ms) backwards;
+}
+
+.landing-reveal-lead {
+  --rise: 18px;
+  --blur: 8px;
+  --dur: 900ms;
+}
+
+/* Sections already on screen at load wait for the headline, so a tall window never
+   shows the page bottom-up. Uses filter so it stacks with the scroll fade's opacity. */
+@keyframes landing-wait {
+  from {
+    filter: opacity(0);
+  }
+  to {
+    filter: opacity(1);
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .landing-scroll-reveal {
+    animation: landing-wait 500ms ease 650ms backwards;
+  }
+}
+
+/* Lower sections rise as they scroll into view where the browser supports
+   scroll-driven animation; elsewhere they simply appear. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .landing-scroll-reveal {
+      animation:
+        landing-rise linear both,
+        landing-wait 500ms ease 650ms backwards;
+      animation-timeline: view(), auto;
+      animation-range: entry 0% entry 45%, normal;
+    }
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .landing-reveal {
+    animation: beadle-fade-in 200ms ease backwards;
+  }
 }
 
 .brand-mark {
@@ -502,19 +593,28 @@
   color: var(--mark-solid-ink);
 }
 
+/* Rows scrolled into view clear the navbar plus the docked attendance pill. */
 .attendance-review,
 .attendance-row {
-  scroll-margin-block-start: 15rem;
+  scroll-margin-block-start: calc(var(--app-header-h, 3.5rem) + 4.5rem);
 }
 
-@media (max-height: 575px) {
-  .attendance-toolbar {
-    position: static;
+@keyframes attendance-pill-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
   }
+}
 
-  .attendance-review,
-  .attendance-row {
-    scroll-margin-block-start: 1rem;
+.attendance-pill {
+  /* Denser than the navbar: roster controls pass right beneath it. */
+  background: color-mix(in oklch, var(--card) 94%, transparent);
+  animation: attendance-pill-in 220ms var(--ease-out-expo);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .attendance-pill {
+    animation: beadle-fade-in 120ms ease;
   }
 }
 
@@ -537,6 +637,45 @@
 /* =========================================================
    SHEET / DIALOG / DROPDOWN KEYFRAMES (ease-out, reduced-motion safe)
    ========================================================= */
+@keyframes beadle-expand {
+  from { height: 0; opacity: 0; }
+  to { height: var(--radix-collapsible-content-height); opacity: 1; }
+}
+
+@keyframes beadle-collapse {
+  from { height: var(--radix-collapsible-content-height); opacity: 1; }
+  to { height: 0; opacity: 0; }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  [data-slot="collapsible-content"][data-state="open"] {
+    animation: beadle-expand 240ms var(--ease-out-expo);
+  }
+  [data-slot="collapsible-content"][data-state="closed"] {
+    animation: beadle-collapse 180ms var(--ease-out-quad);
+  }
+  [data-slot="collapsible-content"] {
+    overflow: clip;
+  }
+  [data-slot="tabs-content"][data-state="active"] {
+    animation: beadle-page-in 180ms var(--ease-out-expo);
+  }
+  @supports (interpolate-size: allow-keywords) {
+    .beadle-disclosure::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      opacity: 0;
+      transition: block-size 220ms var(--ease-out-expo), opacity 150ms ease-out,
+        content-visibility 220ms allow-discrete;
+    }
+    .beadle-disclosure[open]::details-content {
+      block-size: auto;
+      opacity: 1;
+    }
+  }
+}
+
 @keyframes beadle-fade-out {
   from {
     opacity: 1;
@@ -615,7 +754,7 @@
 @keyframes beadle-dialog-in {
   from {
     opacity: 0;
-    transform: scale(0.96);
+    transform: translateY(8px) scale(0.965);
   }
   to {
     opacity: 1;
@@ -630,7 +769,7 @@
   }
   to {
     opacity: 0;
-    transform: scale(0.97);
+    transform: translateY(4px) scale(0.98);
   }
 }
 
@@ -691,10 +830,12 @@
 .beadle-dropdown-content {
   transform-origin: var(--radix-dropdown-menu-content-transform-origin);
 }
-.beadle-dropdown-content[data-state="open"] {
+.beadle-dropdown-content[data-state="open"],
+:is([data-slot="select-content"], [data-slot="popover-content"], [data-slot="tooltip-content"])[data-state="open"] {
   animation: beadle-dialog-in 170ms cubic-bezier(0.23, 1, 0.32, 1);
 }
-.beadle-dropdown-content[data-state="closed"] {
+.beadle-dropdown-content[data-state="closed"],
+:is([data-slot="select-content"], [data-slot="popover-content"], [data-slot="tooltip-content"])[data-state="closed"] {
   animation: beadle-dialog-out 130ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 
