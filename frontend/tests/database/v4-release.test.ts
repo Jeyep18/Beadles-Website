@@ -255,6 +255,7 @@ describe("V4 Beadles++ release database contracts", () => {
       "class_is_accessible",
       "decide_beta_application",
       "get_beta_application",
+      "operator_overview",
       "submit_beta_feedback",
       "activate_pilot_permission",
       "class_summaries",

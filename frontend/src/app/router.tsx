@@ -14,6 +14,7 @@ import {
   AccountPage,
   ApplyPage,
   BetaReviewPage,
+  OperatorPage,
   ClassesHomePage,
   ClassPage,
   CreateClassPage,
@@ -170,6 +171,13 @@ const feedback = createRoute({
     </RequireAuth>
   ),
 });
+const operator = createRoute({
+  getParentRoute: () => root,
+  path: "/operator",
+  component: () => (
+    <RequireAuth>{(auth) => <OperatorPage key={auth.userId} userId={auth.userId} />}</RequireAuth>
+  ),
+});
 const privacy = createRoute({
   getParentRoute: () => root,
   path: "/privacy",
@@ -263,6 +271,7 @@ export function makeRouter() {
       join,
       account,
       feedback,
+      operator,
       privacy,
       guide,
       about,

@@ -44,6 +44,9 @@ export const FeedbackPage = lazy(() =>
 export const BetaReviewPage = lazy(() =>
   import("@/features/beta/review-page").then((m) => ({ default: m.BetaReviewPage })),
 );
+export const OperatorPage = lazy(() =>
+  import("@/features/beta/operator-page").then((m) => ({ default: m.OperatorPage })),
+);
 export const ApplyPage = lazy(() =>
   import("@/features/apply/apply-page").then((m) => ({ default: m.ApplyPage })),
 );

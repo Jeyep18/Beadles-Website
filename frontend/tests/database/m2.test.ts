@@ -66,7 +66,7 @@ beforeAll(async () => {
   `);
   for (const file of (await readdir("../backend/supabase/migrations"))
     // Exercise the capacity migration on the V1 path recorded in staging, without the V5 launch dependency chain.
-    .filter((f) => f.endsWith(".sql") && !f.endsWith("_v2_class_lifecycle.sql") && !f.endsWith("_beta_review_and_progress.sql") && !f.endsWith("_feedback_star_rating.sql") && !f.endsWith("_beadle_application_intake.sql") && !f.endsWith("_public_demo_feedback.sql") && !f.endsWith("_demo_feedback_email.sql") && !f.endsWith("_public_launch_hardening.sql") && !f.endsWith("_runtime_launch_controls.sql"))
+    .filter((f) => f.endsWith(".sql") && !f.endsWith("_v2_class_lifecycle.sql") && !f.endsWith("_beta_review_and_progress.sql") && !f.endsWith("_feedback_star_rating.sql") && !f.endsWith("_beadle_application_intake.sql") && !f.endsWith("_public_demo_feedback.sql") && !f.endsWith("_demo_feedback_email.sql") && !f.endsWith("_public_launch_hardening.sql") && !f.endsWith("_runtime_launch_controls.sql") && !f.endsWith("_operator_dashboard.sql"))
     .sort()) {
     await db.exec(await readFile(`../backend/supabase/migrations/${file}`, "utf8"));
   }
