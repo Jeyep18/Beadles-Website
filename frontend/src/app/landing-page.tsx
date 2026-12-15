@@ -385,7 +385,7 @@ export function LandingPage() {
         aria-labelledby="landing-heading"
         className="relative z-[1] mx-auto grid w-full max-w-xl min-w-0 items-center gap-6 pt-4 sm:pt-8 lg:max-w-none lg:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] lg:gap-12 lg:py-10"
       >
-        <div className="grid min-w-0 justify-items-start gap-4 lg:gap-5">
+        <div className="grid min-w-0 justify-items-center gap-4 text-center lg:justify-items-start lg:gap-5 lg:text-left">
           <div className="grid gap-4 lg:gap-5">
             <h1
               id="landing-heading"
@@ -400,7 +400,7 @@ export function LandingPage() {
               </span>
             </h1>
             <p
-              className="landing-reveal max-w-[42ch] text-base leading-relaxed text-muted-foreground lg:text-lg"
+              className="landing-reveal mx-auto max-w-[42ch] text-base leading-relaxed text-pretty text-muted-foreground lg:mx-0 lg:text-lg"
               style={{ "--delay": "420ms" } as CSSProperties}
             >
               Beadles record attendance and export reports. Students check their own records.
@@ -408,12 +408,12 @@ export function LandingPage() {
           </div>
 
           <div
-            className="landing-reveal flex w-full flex-wrap items-center gap-3 lg:mt-2"
+            className="landing-reveal flex w-full flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center lg:mt-2 lg:justify-start"
             style={{ "--delay": "540ms" } as CSSProperties}
           >
             {applicationsOpen ? (
               <>
-                <Button asChild size="lg" className="group grow sm:grow-0">
+                <Button asChild size="lg" className="group w-full sm:w-auto">
                   <Link to="/apply" onClick={() => clearApplyIntent()}>
                     Apply for early access
                     <ArrowRight
@@ -422,7 +422,7 @@ export function LandingPage() {
                     />
                   </Link>
                 </Button>
-                <Button asChild size="lg" variant="secondary">
+                <Button asChild size="lg" variant="secondary" className="w-full sm:w-auto">
                   {/* A full page load keeps the demo runtime isolated. */}
                   <a href={DEMO_BASE_PATH} aria-describedby="demo-cta-note">
                     Try the demo
@@ -431,7 +431,7 @@ export function LandingPage() {
               </>
             ) : (
               <>
-                <Button asChild size="lg" className="group grow sm:grow-0">
+                <Button asChild size="lg" className="group w-full sm:w-auto">
                   {/* A full page load keeps the demo runtime isolated. */}
                   <a href={DEMO_BASE_PATH} aria-describedby="demo-cta-note">
                     Try the demo
@@ -441,7 +441,7 @@ export function LandingPage() {
                     />
                   </a>
                 </Button>
-                <Button asChild size="lg" variant="secondary">
+                <Button asChild size="lg" variant="secondary" className="w-full sm:w-auto">
                   <Link to="/apply">Beadle applications &amp; status</Link>
                 </Button>
               </>
