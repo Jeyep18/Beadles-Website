@@ -6,6 +6,7 @@ import type { AuthGateway } from "@/features/auth/gateway";
 import { AuthConnectionError } from "@/features/auth/gateway";
 import {
   hasUniversityEmail,
+  isInAppBrowser,
   oauthCallbackMessage,
   safeReturnPath,
 } from "@/features/auth/policy";
@@ -45,6 +46,48 @@ export function fixture() {
     event: () => change(),
   };
 }
+describe("sign-in recovery", () => {
+  it.each(["[FBAN/MessengerForiOS;FBAV/456]", "[FB_IAB/MESSENGER;FBAV/1]", "Instagram 340.0", "Android 14; Pixel 7; wv)", "Line/14.0"])(
+    "detects embedded browser %s", (ua) => expect(isInAppBrowser(ua)).toBe(true),
+  );
+  it.each(["iPhone AppleWebKit/605.1.15 Version/18.0 Mobile Safari/604.1", "Android 14; Pixel 7) Chrome/132 Mobile Safari/537.36", "CriOS/132 Mobile Safari/604.1"])(
+    "leaves standalone browser %s alone", (ua) => expect(isInAppBrowser(ua)).toBe(false),
+  );
+  it.each(["exchangeCode", "getUser", "eligibleProfile", "beginSignIn"] as const)(
+    "expires stalled %s and ignores late results after retry", async (method) => {
+      vi.useFakeTimers();
+      const f = fixture();
+      try {
+        let finish!: () => void;
+        const stalled = new Promise<void>((resolve) => { finish = resolve; });
+        const original = f.gateway[method];
+        if (method === "getUser") vi.mocked(f.gateway.getUser).mockReturnValueOnce(stalled.then(() => f.user));
+        if (method === "eligibleProfile") vi.mocked(f.gateway.eligibleProfile).mockReturnValueOnce(stalled.then(() => true));
+        if (method === "exchangeCode") vi.mocked(f.gateway.exchangeCode).mockReturnValueOnce(stalled);
+        if (method === "beginSignIn") vi.mocked(f.gateway.beginSignIn).mockReturnValueOnce(
+          stalled.then(() => { throw new Error("late failure"); }),
+        );
+        const attempt = method === "beginSignIn"
+          ? f.controller.signIn()
+          : f.controller.start(new URL("https://example.test/auth/callback?code=test"), vi.fn());
+        await vi.advanceTimersByTimeAsync(29_999);
+        expect(original).toHaveBeenCalledOnce();
+        expect(f.controller.getSnapshot().status).toBe("loading");
+        await vi.advanceTimersByTimeAsync(1);
+        expect(f.controller.getSnapshot()).toMatchObject({ status: "error", timedOut: true });
+        f.event();
+        expect(f.controller.getSnapshot().status).toBe("error");
+        await f.controller.signIn();
+        finish();
+        await attempt;
+        expect(f.controller.getSnapshot().status).toBe("loading");
+      } finally {
+        f.controller.dispose();
+        vi.useRealTimers();
+      }
+    },
+  );
+});
 describe("exact domain and navigation", () => {
   it.each([
     "s@gmail.com",

@@ -2,6 +2,7 @@ import { Button } from "@/components/ui/button";
 import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
 import { useAuth } from "./context";
+import { isInAppBrowser, OPEN_IN_BROWSER } from "./policy";
 
 export function GoogleSignIn({
   label = "Sign in with Google",
@@ -17,6 +18,11 @@ export function GoogleSignIn({
   const { state, controller } = useAuth();
   const online = useOnline();
   const isLoading = state.status === "loading";
+  if (state.status !== "unconfigured" && isInAppBrowser(navigator.userAgent)) {
+    return state.status === "error" && state.message === OPEN_IN_BROWSER ? null : (
+      <p role="status" className="text-sm text-foreground">{OPEN_IN_BROWSER}</p>
+    );
+  }
 
   return (
     <Button
@@ -50,7 +56,7 @@ export function GoogleSignIn({
           />
         </svg>
       </span>
-      <span>{isLoading ? loadingLabel : label}</span>
+      <span>{isLoading ? loadingLabel : state.status === "error" && state.timedOut ? "Try again" : label}</span>
     </Button>
   );
 }

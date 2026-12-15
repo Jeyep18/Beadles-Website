@@ -32,6 +32,7 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useAuth, useVerificationPaused } from "@/features/auth/context";
+import { isInAppBrowser, OPEN_IN_BROWSER } from "@/features/auth/policy";
 import { acknowledgeTour, markOnboardingSeen } from "@/features/auth/onboarding";
 import { ClassesContext } from "@/features/classes/context";
 import {
@@ -140,11 +141,13 @@ function ApplicationIntakeNotice({
   checking,
   retry,
   onSignIn,
+  timedOut,
 }: {
   checking: boolean;
   retry: (() => void) | undefined;
   /** Signed-out visitors who already applied can still sign in to see their status. */
   onSignIn?: (() => void) | undefined;
+  timedOut?: boolean | undefined;
 }) {
   return (
     <Card className="py-5">
@@ -168,7 +171,9 @@ function ApplicationIntakeNotice({
       <CardContent className="flex flex-wrap gap-2">
         {retry && <Button onClick={retry}>Check again</Button>}
         {onSignIn && !checking && !retry && (
-          <Button onClick={onSignIn}>Already applied? Sign in to check status</Button>
+          <Button onClick={onSignIn}>
+            {timedOut ? "Try again" : "Already applied? Sign in to check status"}
+          </Button>
         )}
         <Button asChild variant="outline">
           <Link to="/">Back to Beadles++</Link>
@@ -234,6 +239,16 @@ export function ApplyPage() {
     );
   }
 
+  if (state.status !== "unconfigured" && isInAppBrowser(navigator.userAgent)) {
+    return (
+      <section className="mx-auto my-auto grid w-full max-w-xl gap-4 py-6">
+        <h1 className="text-2xl font-semibold">Request beadle access</h1>
+        <Alert><AlertDescription>{OPEN_IN_BROWSER}</AlertDescription></Alert>
+        {!intakeOpen && intakeNotice}
+      </section>
+    );
+  }
+
   // Without backend configuration there is no intake to check; the form below
   // explains that sign-in is unavailable instead of claiming intake is closed.
   if (!intakeOpen && state.status !== "unconfigured") {
@@ -243,8 +258,10 @@ export function ApplyPage() {
           <Badge variant="brand" className="justify-self-start">Beadles++ Early Access</Badge>
           <h1>Request beadle access</h1>
         </header>
+        {state.status === "error" && <p role="alert">{state.message}</p>}
         <ApplicationIntakeNotice
           checking={intake.isLoading}
+          timedOut={state.status === "error" && state.timedOut}
           retry={intake.isError ? () => void intake.refetch() : undefined}
           onSignIn={
             online
@@ -347,7 +364,7 @@ export function ApplyPage() {
               }}
             >
               <span className="truncate">
-                Continue with university Google account
+                {state.status === "error" && state.timedOut ? "Try again" : "Continue with university Google account"}
               </span>
             </Button>
 

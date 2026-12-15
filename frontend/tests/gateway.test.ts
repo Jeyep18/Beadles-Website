@@ -19,7 +19,7 @@ function setup() {
       error: null,
     })),
     getUser: vi.fn(async () => ({ data: { user }, error: null })),
-    signInWithOAuth: vi.fn(async () => ({ error: null })),
+    signInWithOAuth: vi.fn(async () => ({ data: { url: "https://synthetic.test/authorize" }, error: null })),
     exchangeCodeForSession: vi.fn(async () => ({ error: null })),
     signOut: vi.fn(async () => ({ error: null })),
     onAuthStateChange: vi.fn(),
@@ -58,11 +58,12 @@ describe("official-client auth boundary with mocked transport", () => {
   });
   it("requests Google identity scopes and a fixed callback only", async () => {
     const f = setup();
-    await f.gateway.beginSignIn();
+    expect(await f.gateway.beginSignIn()).toBe("https://synthetic.test/authorize");
     expect(f.auth.signInWithOAuth).toHaveBeenCalledWith({
       provider: "google",
       options: {
         redirectTo: "http://127.0.0.1:5173/auth/callback",
+        skipBrowserRedirect: true,
         scopes: "openid email profile",
         queryParams: { hd: "adnu.edu.ph", prompt: "select_account" },
       },

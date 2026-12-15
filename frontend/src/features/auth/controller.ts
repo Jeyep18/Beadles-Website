@@ -1,7 +1,7 @@
 import type { QueryClient } from "@tanstack/react-query";
 import type { AuthGateway } from "./gateway";
 import { isEligibleUser, AuthConnectionError } from "./gateway";
-import { oauthCallbackMessage } from "./policy";
+import { isInAppBrowser, oauthCallbackMessage, OPEN_IN_BROWSER } from "./policy";
 import { clearApplyIntent } from "@/features/apply/apply-intent";
 import { clearReviewIntent } from "@/features/beta/review-intent";
 import { clearInviteIntent } from "@/features/classes/invite-intent";
@@ -11,7 +11,7 @@ export type AuthState =
   | { status: "loading" }
   | { status: "signed-out" }
   | { status: "pending-access"; userId: string; email: string; verificationError?: string }
-  | { status: "error"; message: string };
+  | { status: "error"; message: string; timedOut?: boolean };
 
 export class AuthController {
   private state: AuthState;
@@ -22,6 +22,7 @@ export class AuthController {
   private callbackInProgress = false;
   private locked = false;
   private lastVerifiedUserId: string | undefined;
+  private signInTimer: ReturnType<typeof setTimeout> | undefined;
 
   constructor(
     private gateway: AuthGateway | null,
@@ -43,8 +44,29 @@ export class AuthController {
     };
   };
   private set(state: AuthState) {
+    if (state.status !== "loading") this.stopSignInTimer();
     this.state = state;
     this.listeners.forEach((listener) => listener());
+  }
+  private stopSignInTimer() {
+    clearTimeout(this.signInTimer);
+    this.signInTimer = undefined;
+  }
+  private watchSignIn() {
+    // Initial session events can repeat while the same check is pending.
+    if (this.signInTimer !== undefined) return;
+    this.signInTimer = setTimeout(() => {
+      ++this.generation;
+      this.locked = true;
+      if (this.callbackInProgress) this.gateway?.cancelExchange?.();
+      this.callbackInProgress = false;
+      this.clearPrivateState();
+      this.set({
+        status: "error",
+        timedOut: true,
+        message: "Sign-in took too long. Check your connection and try again.",
+      });
+    }, 30_000);
   }
   private clearPrivateState() {
     // Cancel first; clear immediately, so a delayed request cannot restore another account's data.
@@ -92,9 +114,13 @@ export class AuthController {
         });
         return;
       }
+      const generation = ++this.generation;
+      this.watchSignIn();
       try {
         await this.gateway.exchangeCode(code);
+        if (generation !== this.generation) return;
       } catch (error) {
+        if (generation !== this.generation) return;
         this.callbackInProgress = false;
         this.locked = true;
         this.clearPrivateState();
@@ -118,6 +144,7 @@ export class AuthController {
       this.state.status === "pending-access" &&
       this.state.userId === eventUserId;
     if (!sameAccount) {
+      this.watchSignIn();
       this.clearPrivateState();
       this.set({ status: "loading" });
     }
@@ -135,6 +162,7 @@ export class AuthController {
         return;
       }
       if (sameAccount && user.id !== eventUserId) {
+        this.watchSignIn();
         this.clearPrivateState();
         this.set({ status: "loading" });
       }
@@ -187,15 +215,23 @@ export class AuthController {
   }
   async signIn(beforeSignIn?: () => void) {
     if (!this.gateway) return;
+    if (isInAppBrowser(navigator.userAgent)) {
+      this.set({ status: "error", message: OPEN_IN_BROWSER });
+      return;
+    }
     clearReviewIntent();
     beforeSignIn?.();
-    this.locked = false;
-    ++this.generation;
+    // Only the new callback page can complete this redirect.
+    this.locked = true;
+    const generation = ++this.generation;
+    this.watchSignIn();
     this.clearPrivateState();
     this.set({ status: "loading" });
     try {
-      await this.gateway.beginSignIn();
+      const url = await this.gateway.beginSignIn();
+      if (generation === this.generation && url) window.location.assign(url);
     } catch (error) {
+      if (generation !== this.generation) return;
       this.set({
         status: "error",
         message: error instanceof Error ? error.message : "Sign-in failed.",
@@ -204,6 +240,9 @@ export class AuthController {
   }
   async signOut() {
     if (!this.gateway) return;
+    this.stopSignInTimer();
+    if (this.callbackInProgress) this.gateway.cancelExchange?.();
+    this.callbackInProgress = false;
     clearInviteIntent();
     clearApplyIntent();
     clearReviewIntent();
@@ -228,6 +267,8 @@ export class AuthController {
     }
   }
   dispose() {
+    this.stopSignInTimer();
+    if (this.callbackInProgress) this.gateway?.cancelExchange?.();
     ++this.generation;
     this.unsubscribe?.();
     this.listeners.clear();

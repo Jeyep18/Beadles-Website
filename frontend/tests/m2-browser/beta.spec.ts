@@ -84,6 +84,62 @@ async function mockReview(page: Page, role: "operator" | "ordinary" | "beadle", 
   return { actions, calls };
 }
 
+test("Messenger shows browser instructions without starting OAuth", async ({ page }) => {
+  const { calls } = await mockReview(page, "ordinary", false);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "userAgent", { value: "Mobile [FBAN/MessengerForiOS;FBAV/123]" });
+  });
+  for (const route of ["/", "/apply", path]) {
+    await page.goto(route);
+    await expect(page.getByText(/original link into Chrome or Safari/)).toBeVisible();
+    await expect(page.getByRole("button", { name: /Sign in with Google|Continue with university Google/ })).toHaveCount(0);
+  }
+  expect(calls.some((call) => call.includes("/auth/v1/authorize"))).toBe(false);
+});
+
+test("timeout cancels a stalled code exchange before it can save a session", async ({ page }) => {
+  await mockReview(page, "ordinary", false);
+  await page.clock.install();
+  await page.addInitScript(() => {
+    localStorage.setItem("beadle.auth-code-verifier", JSON.stringify("synthetic-verifier"));
+    const original = window.fetch;
+    window.fetch = (input, init) => {
+      if (!String(input).includes("/token?grant_type=pkce")) return original(input, init);
+      sessionStorage.setItem("exchange", "pending");
+      return new Promise<Response>((_, reject) => {
+        init?.signal?.addEventListener("abort", () => {
+          sessionStorage.setItem("exchange", "aborted");
+          reject(new DOMException("Cancelled", "AbortError"));
+        });
+      });
+    };
+  });
+  await page.goto("/auth/callback?code=SYNTHETIC_ONLY");
+  const exchange = () => page.evaluate(() => sessionStorage.getItem("exchange"));
+  await expect.poll(exchange).toBe("pending");
+  await expect(page).toHaveURL(/\/auth\/callback$/);
+  await page.clock.fastForward(30_000);
+  await expect.poll(exchange).toBe("aborted");
+  await expect(page.getByRole("button", { name: "Try again" })).toBeEnabled();
+  expect(await page.evaluate(() => localStorage.getItem("beadle.auth"))).toBeNull();
+});
+
+test("a stalled callback offers a fresh sign-in after 30 seconds", async ({ page }) => {
+  await mockReview(page, "ordinary", true);
+  await page.clock.install();
+  // Leave the first user check pending until the retry navigates away.
+  await page.route(`${project}/auth/v1/user`, () => {}, { times: 1 });
+  await page.goto("/auth/callback");
+  await expect(page.getByText("Finishing Google sign-in...")).toBeVisible();
+  await page.clock.fastForward(30_000);
+  await expect(page.getByRole("alert")).toContainText("Sign-in took too long");
+  const retry = page.getByRole("button", { name: "Try again" });
+  await expect(retry).toBeEnabled();
+  const redirect = page.waitForRequest(`${project}/auth/v1/authorize**`);
+  await retry.click();
+  await redirect;
+});
+
 for (const role of ["ordinary", "beadle"] as const) {
   test(`an ${role} account cannot see or decide a direct review link`, async ({ page }) => {
     const { calls } = await mockReview(page, role);

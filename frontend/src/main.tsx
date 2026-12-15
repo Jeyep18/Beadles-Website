@@ -4,7 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";
 import { AuthContext } from "@/features/auth/context";
 import { AuthController } from "@/features/auth/controller";
-import { createBackendClient, supabaseGateway } from "@/features/auth/gateway";
+import { createBackend } from "@/features/auth/gateway";
 import { ClassesContext } from "@/features/classes/context";
 import { createClassesGateway } from "@/features/classes/gateway";
 import {
@@ -83,14 +83,10 @@ function startApp(root: HTMLElement) {
     ? createDevPreviewGateways(devPreviewRole)
     : null;
 
-  const client =
-    !devPreview && config.ok ? createBackendClient(config.value) : null;
+  const backend = !devPreview && config.ok ? createBackend(config.value) : null;
+  const client = backend?.client ?? null;
   const auth = new AuthController(
-    devPreview
-      ? devPreview.auth
-      : client && config.ok
-        ? supabaseGateway(client, config.value.origin)
-        : null,
+    devPreview?.auth ?? backend?.auth ?? null,
     cache,
     devPreview ? undefined : config.ok ? undefined : config.message,
   );
