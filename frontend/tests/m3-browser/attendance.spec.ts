@@ -562,11 +562,12 @@ test("320px layout, 44px touch targets, 200% zoom, keyboard focus, and logout ca
 }) => {
   await setup(page, { manager: true });
   await page.setViewportSize({ width: 320, height: 640 });
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
+  // Poll: the sidebar collapses with a transition after the viewport shrinks.
+  await expect
+    .poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+    )
+    .toBe(true);
 
   const status = attendanceGroup(page, "Cruz, Tomas").getByRole("button", {
     name: "Absent",
