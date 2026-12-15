@@ -1,7 +1,6 @@
 import { ActionIcon } from "@/components/ui/action-icon";
 import { useActionFeedback } from "@/lib/use-action-feedback";
-import { useContext, useEffect, useRef, useState } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useEffect, useRef, useState } from "react";
 import { sceneTitles } from "./tour-scenes";
 import { AttendanceTour } from "./lazy-pages";
 import { Link, useLocation } from "@tanstack/react-router";
@@ -26,8 +25,9 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { APPLY_PATH } from "@/features/apply/apply-intent";
+import { AF_REVIEW_DISCLAIMER } from "@/features/attendance/af-threshold";
 import { useAuth } from "@/features/auth/context";
-import { ClassesContext } from "@/features/classes/context";
+import { useLaunchStatus } from "@/features/classes/queries";
 import { useDemo } from "@/features/demo/demo-context";
 import {
   getPrivacyContact,
@@ -257,10 +257,12 @@ export function PrivacyPage() {
               attendance marks, and excuse details are never collected on the
               access request form. Automated alerts for new requests contain
               only a generic notice and a private review link, without
-              applicant names or emails in the email body. Applicants may
-              receive status emails (request received, approved, paused or not
-              approved) addressed by first name to their @adnu.edu.ph email
-              through Resend, with open and click tracking off.
+              applicant names or emails in the email body. You can check your
+              application status at /apply. John may also email you directly
+              at your @adnu.edu.ph address. When automated updates are enabled,
+              Beadles++ uses Resend to send you a receipt or a decision
+              (approved, paused or declined). These emails use your first
+              name and university email address. Open and click tracking are off.
             </p>
           </section>
 
@@ -426,12 +428,12 @@ export function PrivacyPage() {
               Only the approved beadle of a class can view the full class list
               and unpublished drafts. Linked students can view only their own
               published marks, their own review-only AF candidate indicator if
-              they pass 3 absences, and the beadle&apos;s visible contact
+              they have 4 or more published absences in a class, and the beadle&apos;s visible contact
               channels. Google provides OAuth sign-in, Supabase hosts
               authentication and the database, Cloudflare serves the web
               application, and Resend delivers operator notifications,
-              applicant status emails, in-app feedback and demo feedback emails
-              with tracking disabled. Personal data is
+              in-app and demo feedback emails, and automated applicant updates
+              when enabled. Resend tracking is disabled. Personal data is
               never sold or used for advertising.
             </p>
             <p className="text-muted-foreground">
@@ -517,7 +519,7 @@ const walkthroughs = [
   ["Beadle access", "Applicant", "Request submitted", "Decision on the beadle access page", "Class creation requires manual beadle approval and active access."],
   ["Access review", "App operator", "Pending review", "Approved or declined", "You can check the review decision on the beadle access page. Approved access may still be paused."],
   ["Pre-entry consent", "Class beadle", "Before adding names", "Consent collected and attested", "Share the /privacy notice and consent message first, record minimal outside proof, and keep the existing attendance process open for anyone who declines or withdraws."],
-  ["AF indicator", "Class beadle & Student", "Published attendance", "Review-only AF flag at 4+ absences", "Shown only after a student passes 3 allowable absences (including Excused absences), across all courses regardless of unit size. Late does not count as an absence. The final verdict remains between the student and professor."],
+  ["AF indicator", "Class beadle & Student", "Published attendance", "Review-only AF flag at 4+ absences", AF_REVIEW_DISCLAIMER],
   ["Semester retention", "Class beadle", "Set start and end months", "Deleted 3 months after end month", "Class records stay available through a 3-month post-semester recovery period and are automatically deleted on the last day of the third calendar month following the end month (Asia/Manila)."],
   ["Class and roster edits", "Class beadle", "Roster → Rivera, Miya", "Save roster name → Rivera, Mia", "Edit class details or correct the existing roster entry so its attendance history stays linked."],
   ["Make-up meetings", "Class beadle", "No scheduled class today", "Custom time → 10:00–11:00", "Choose a schedule slot or enter start and end times for the make-up meeting."],
@@ -790,14 +792,8 @@ export function GuidePage() {
               conversation with the student and professor.
             </p>
             <p className="tabular-nums">
-              Students have 3 allowable absences per course (including Excused
-              absences) regardless of unit size. Beadles++ shows an AF candidate
-              indicator only after a student passes 3 absences (4 or more
-              published absences). Late marks do not count as absences, and
-              future meetings, drafts, cancelled meetings, and dates outside
-              enrollment eligibility are excluded. The indicator is for review
-              only; the final AF verdict remains between the student and the
-              course professor.
+              {AF_REVIEW_DISCLAIMER} Future meetings, drafts, cancelled
+              meetings, and dates outside enrollment eligibility are excluded.
             </p>
           </div>
 
@@ -871,16 +867,9 @@ export function AboutPage() {
   const { state } = useAuth();
   const isSignedIn = state.status === "pending-access";
   const demo = useDemo();
-  const gateway = useContext(ClassesContext);
-  // Same query as the landing page and /apply, so the label matches the intake gate.
-  const intake = useQuery({
-    queryKey: ["beadle-application-intake"],
-    queryFn: () => gateway!.applicationsOpen(),
-    enabled: gateway !== null && !demo && !isSignedIn,
-    retry: false,
-  });
+  const launch = useLaunchStatus({ enabled: !demo });
   const applyLabel =
-    intake.isSuccess && !intake.data ? "Beadle applications open soon" : "Request beadle access";
+    !demo && launch.data?.applicationsOpen ? "Apply for early access" : "Beadle applications & status";
 
   return (
     <section
@@ -1003,7 +992,7 @@ export function AboutPage() {
                 {demo ? (
                   // Leaves the demo router for the real application page.
                   <a href={APPLY_PATH}>
-                    <span>Request beadle access</span>
+                    <span>{applyLabel}</span>
                     <ArrowRight aria-hidden="true" className="size-4" />
                   </a>
                 ) : (

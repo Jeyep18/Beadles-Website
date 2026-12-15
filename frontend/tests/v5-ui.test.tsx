@@ -393,7 +393,8 @@ describe("V5 public launch UI workflows", () => {
 
     expect(await screen.findByText("AF candidate (4+ absences)")).toBeInTheDocument();
     expect(screen.getByText(/4 absences recorded \(1 excused\)/)).toBeInTheDocument();
-    expect(screen.getByText(/final verdict remains between the student and the course professor/i)).toBeInTheDocument();
+    expect(screen.getByText(/Your professor determines the final attendance outcome/)).toBeInTheDocument();
+    expect(screen.queryByText(/allowable absences/i)).not.toBeInTheDocument();
   });
 
   it("shows pre-download PDF sharing notice, persists dismissal, and keeps notice reopenable", async () => {

@@ -1247,9 +1247,9 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
   });
 
   describe("ConsentGate", () => {
-    it("shows privacy summary when consentVersion is null and calls accept_privacy on click", async () => {
+    it.each([null, "2026-12-12"])("requires the current notice when consentVersion is %s", async (consentVersion) => {
       const user = userEvent.setup();
-      const workspace = makeWorkspace({ consentVersion: null });
+      const workspace = makeWorkspace({ consentVersion });
       const { classesGateway } = await renderRoute({
         path: "/classes",
         userId: "user-new-consent",

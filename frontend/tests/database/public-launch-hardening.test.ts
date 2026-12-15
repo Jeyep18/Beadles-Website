@@ -7,8 +7,8 @@ import { readFile, readdir } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { Draft, Meeting } from "../../src/features/attendance/model";
 import { WRITE_BUDGET_MESSAGE } from "../../src/features/attendance/gateway";
+import { PRIVACY_NOTICE_VERSION as NOTICE } from "../../src/features/classes/model";
 
-const NOTICE = "2026-12-12";
 const uid = (n: number) => `98000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const op = () => crypto.randomUUID();
 
@@ -77,6 +77,9 @@ describe("public launch hardening (real embedded PostgreSQL)", () => {
     `);
     const dir = "../backend/supabase/migrations";
     for (const file of (await readdir(dir)).filter((f) => f.endsWith(".sql")).sort()) {
+      if (file.endsWith("_launch_copy_notice.sql")) {
+        await db.exec("update private.beta_settings set email_notice_version = '2026-12-12' where id");
+      }
       await db.exec(await readFile(`${dir}/${file}`, "utf8"));
     }
     for (let n = 1; n <= 6; n++) {
@@ -161,9 +164,11 @@ describe("public launch hardening (real embedded PostgreSQL)", () => {
     await db.close();
   });
 
-  it("activates the 2026-12-12 notice", async () => {
+  it("aligns the active notice and enabled email queue with the frontend", async () => {
     const rows = await db.query<{ v: string }>("select private.active_privacy_notice_version() as v");
     expect(rows.rows[0]!.v).toBe(NOTICE);
+    const email = await db.query("select email_notice_version, applicant_emails_enabled from private.beta_settings where id");
+    expect(email.rows).toEqual([{ email_notice_version: NOTICE, applicant_emails_enabled: false }]);
   });
 
   it("erases a student completely after a removal that kept published history", async () => {

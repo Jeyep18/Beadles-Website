@@ -125,6 +125,7 @@ describe("local UI", () => {
       command: vi.fn(),
     } as unknown as ClassesGateway;
     const first = show(new AuthController(null, new QueryClient()), "/", gateway);
+    expect(await screen.findByText(/Workspace access is currently paused/)).toBeVisible();
     expect(
       await screen.findByRole("link", { name: "Beadle applications & status" }),
     ).toHaveAttribute("href", "/apply");
@@ -133,6 +134,7 @@ describe("local UI", () => {
 
     open = true;
     show(new AuthController(null, new QueryClient()), "/", gateway);
+    expect(await screen.findByText(/Workspace access is currently paused/)).toBeVisible();
     expect(
       await screen.findByRole("link", { name: /Apply for early access/ }),
     ).toHaveAttribute("href", "/apply");
@@ -156,6 +158,9 @@ describe("local UI", () => {
       name: "Privacy and data use",
     });
     expect(notice).toHaveAttribute("id", "privacy");
+    expect(screen.getByText(/John may also email you directly/)).toHaveTextContent(
+      /When automated updates are enabled, Beadles\+\+ uses Resend/,
+    );
     expect(
       screen.getAllByText(/Student sign-in (is|remains) optional/i).length,
     ).toBeGreaterThan(0);
@@ -314,6 +319,9 @@ describe("local UI", () => {
     expect(
       await screen.findByDisplayValue("applicant.synthetic@adnu.edu.ph"),
     ).toBeInTheDocument();
+    expect(screen.getByText("New beadle approvals are paused")).toBeVisible();
+    expect(screen.getByText(/You can still check your application status here/)).toBeVisible();
+    expect(screen.getByText(/reviews each request personally/)).toBeVisible();
     await user.type(screen.getByLabelText(/Full name/i), "Cruz, Amihan");
     await user.type(
       screen.getByLabelText(/How did you hear about Beadles\+\+/i),

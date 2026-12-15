@@ -105,9 +105,9 @@ function ApplicationPrivacySummary({ compact = false }: { compact?: boolean }) {
         Requesting beadle access collects your verified @adnu.edu.ph email
         address, your full name, any optional referral note you share, the
         privacy notice version, and submission and review timestamps. John
-        Francis Espiritu reviews these requests manually to manage Beadles++
-        access and capacity. You may receive status emails about your request
-        through Resend, with tracking off. Requests are deleted 12 months after
+        Francis Espiritu reviews each request personally. You can check your
+        application status on this page. You may also receive an update through
+        your university email. Requests are deleted 12 months after
         submission unless the account still has beadle access. Do not enter
         class lists, student attendance marks, or excuse details here.
       </p>
@@ -127,11 +127,11 @@ function FacultyReviewBanner() {
   return (
     <Alert role="status" className="grid gap-1.5 border-primary/25 bg-brand-tint/35">
       <AlertTitle className="text-sm font-semibold text-foreground">
-        New beadle access approvals are currently paused
+        New beadle approvals are paused
       </AlertTitle>
       <AlertDescription className="text-sm text-muted-foreground">
-        We are reviewing capacity and verification checks. Students can still
-        access their classes and use the existing university attendance process.
+        You can still check your application status here. Please continue
+        using your class&apos;s regular attendance process.
       </AlertDescription>
     </Alert>
   );

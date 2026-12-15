@@ -7,6 +7,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
 import { beforeAll, afterAll, describe, it, expect } from "vitest";
 import type { AttendanceData, Draft, Meeting } from "../../src/features/attendance/model";
+import { PRIVACY_NOTICE_VERSION as NOTICE } from "../../src/features/classes/model";
 import type { ClassSummary } from "../../src/features/classes/gateway";
 
 interface M3RpcResult {
@@ -307,7 +308,7 @@ describe("V4 Beadles++ release database contracts", () => {
       term_start_month: "2026-08",
       term_end_month: "2026-12",
       consent_attested: true,
-      notice_version: "2026-12-12",
+      notice_version: NOTICE,
     };
 
     const c1 = await m2(db, 1, "create_class", {
@@ -340,7 +341,7 @@ describe("V4 Beadles++ release database contracts", () => {
     classManagedBy2 = c2.id as string;
 
     // Enroll User 1 as a STUDENT in Class 2 (managed by User 2)
-    await m2(db, 1, "accept_privacy", { notice_version: "2026-12-12" });
+    await m2(db, 1, "accept_privacy", { notice_version: NOTICE });
     const inv2 = await m2(db, 2, "create_invite", {
       class_id: classManagedBy2,
       token: "a".repeat(64),
@@ -394,7 +395,7 @@ describe("V4 Beadles++ release database contracts", () => {
       token: "b".repeat(64),
       expires_hours: 24,
     });
-    await m2(db, 3, "accept_privacy", { notice_version: "2026-12-12" });
+    await m2(db, 3, "accept_privacy", { notice_version: NOTICE });
     const req3 = await m2(db, 3, "request_join", {
       token: "b".repeat(64),
       roster_name: "Reyes, Mara",
@@ -508,14 +509,14 @@ describe("V4 Beadles++ release database contracts", () => {
     await expect(
       m2(db, 4, "submit_beadle_application", {
         applicant_name: "   ",
-        notice_version: "2026-12-12",
+        notice_version: NOTICE,
       }),
     ).rejects.toThrow("Enter your full name.");
     await expect(
       m2(db, 4, "submit_beadle_application", {
         applicant_name: "Applicant Four",
         referral_source: "x".repeat(201),
-        notice_version: "2026-12-12",
+        notice_version: NOTICE,
       }),
     ).rejects.toThrow("Referral note must be 200 characters or fewer.");
 
@@ -525,7 +526,7 @@ describe("V4 Beadles++ release database contracts", () => {
       operation_id: appOp,
       applicant_name: "  Applicant Four  ",
       referral_source: "  Referred by department chair  ",
-      notice_version: "2026-12-12",
+      notice_version: NOTICE,
     };
     const intakeStatus = "select public.beadle_applications_open() as open";
     expect(await asUser(db, null, intakeStatus, [], "anon")).toEqual([{ open: false }]);
@@ -550,7 +551,7 @@ describe("V4 Beadles++ release database contracts", () => {
     await expect(
       m2(db, 4, "submit_beadle_application", {
         applicant_name: "Applicant Four Again",
-        notice_version: "2026-12-12",
+        notice_version: NOTICE,
       }),
     ).rejects.toThrow("Application already submitted.");
 
@@ -574,7 +575,7 @@ describe("V4 Beadles++ release database contracts", () => {
         applicant_name: "Applicant Four",
         referral_source: "Referred by department chair",
         status: "pending",
-        notice_version: "2026-12-12",
+        notice_version: NOTICE,
       },
     ]);
 
@@ -594,7 +595,7 @@ describe("V4 Beadles++ release database contracts", () => {
         4,
         "select notice_version from public.privacy_consents",
       ),
-    ).toEqual([{ notice_version: "2026-12-12" }]);
+    ).toEqual([{ notice_version: NOTICE }]);
     const audit = await db.query<{ class_id: string | null; operation: string; entity_id: string }>(
       "select class_id, operation, entity_id from public.audit_events where operation = 'm2_submit_beadle_application' and actor_id = $1",
       [uid(4)],
@@ -613,7 +614,7 @@ describe("V4 Beadles++ release database contracts", () => {
     const app5 = await m2(db, 5, "submit_beadle_application", {
       applicant_name: "Applicant Five",
       referral_source: null,
-      notice_version: "2026-12-12",
+      notice_version: NOTICE,
     });
 
     // Open approvals while disabling existing old test approvals (users 1 and 2)
@@ -638,7 +639,7 @@ describe("V4 Beadles++ release database contracts", () => {
         term_start_month: "2026-08",
         term_end_month: "2026-12",
         consent_attested: true,
-        notice_version: "2026-12-12",
+        notice_version: NOTICE,
       }),
     ).rejects.toThrow("Main-beadle permission required.");
 
@@ -678,7 +679,7 @@ describe("V4 Beadles++ release database contracts", () => {
       term_start_month: "2026-08",
       term_end_month: "2026-12",
       consent_attested: true,
-      notice_version: "2026-12-12",
+      notice_version: NOTICE,
     });
     expect(createdBy4.id).toBeTruthy();
 
