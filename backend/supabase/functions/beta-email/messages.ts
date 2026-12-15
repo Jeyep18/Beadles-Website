@@ -1,4 +1,4 @@
-export type ApplicationEmailKind = "operator" | "receipt" | "ready" | "paused" | "declined";
+export type ApplicationEmailKind = "operator" | "receipt" | "ready" | "access_open" | "paused" | "declined";
 export type EmailKind = ApplicationEmailKind | "feedback" | "demo_feedback";
 export type FeedbackCategory = "bug" | "suggestion" | "general";
 
@@ -45,6 +45,12 @@ export interface EmailConfig {
   feedback?: string | undefined;
 }
 
+const accessGuidance = [
+  "Before you enter real names, share the Beadles++ privacy notice and consent message with your classmates (both are on the Privacy page) and get each listed classmate's informed consent. Classmates who decline stay on your usual attendance process.",
+  "For your first two meetings, keep your usual attendance sheet as well and check that both match before relying on Beadles++. Share exported PDFs only with your professor through a private channel.",
+  "Beadles++ is an independent, optional tool. Your professor's attendance decisions and the university's process stay the same. Reply to this email if anything is unclear or you hit a problem. Please leave student names and invite links out of your reply.",
+];
+
 const applicationCopy: Record<ApplicationEmailKind, {
   subject: string;
   before: string;
@@ -65,11 +71,13 @@ const applicationCopy: Record<ApplicationEmailKind, {
     subject: "Your Beadles++ beadle access is ready",
     before: "Your application was approved. Sign in with the same university Google account you used to apply.",
     action: "Open Beadles++",
-    after: [
-      "Before you enter real names, share the Beadles++ privacy notice and consent message with your classmates (both are on the Privacy page) and get each listed classmate's informed consent. Classmates who decline stay on your usual attendance process.",
-      "For your first two meetings, keep your usual attendance sheet as well and check that both match before relying on Beadles++. Share exported PDFs only with your professor through a private channel.",
-      "Beadles++ is an independent, optional tool. Your professor's attendance decisions and the university's process stay the same. Reply to this email if anything is unclear or you hit a problem. Please leave student names and invite links out of your reply.",
-    ],
+    after: accessGuidance,
+  },
+  access_open: {
+    subject: "Your Beadles++ beadle access is now open",
+    before: "Beadle access has opened and your approved application is now active. Sign in with the same university Google account you used to apply.",
+    action: "Open Beadles++",
+    after: accessGuidance,
   },
   paused: {
     subject: "Your Beadles++ application was approved",
@@ -200,7 +208,7 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
 
   const { subject, before, action, after = [] } = applicationCopy[job.kind];
   const isOperator = job.kind === "operator";
-  const path = isOperator ? `/beta-review/${job.applicationId}` : job.kind === "ready" ? "/" : "/apply";
+  const path = isOperator ? `/beta-review/${job.applicationId}` : job.kind === "ready" || job.kind === "access_open" ? "/" : "/apply";
   const url = new URL(path, config.origin).href;
   const greeting = `Hi ${isOperator ? "John" : job.firstName ?? "there"},`;
   const signature = isOperator ? "Beadles++" : "John\nBeadles++";

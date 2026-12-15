@@ -429,11 +429,9 @@ test("dual-role beadle sees manager view on managed class and student view on en
   ).toBeVisible();
 
   await page.setViewportSize({ width: 320, height: 640 });
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
 
   await page.goto(`/classes/${otherClassId}`);
   await expect(

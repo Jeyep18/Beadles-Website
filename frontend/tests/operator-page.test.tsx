@@ -80,6 +80,11 @@ describe("operator page", () => {
     expect(await screen.findByText("No applications are waiting.")).toBeInTheDocument();
   });
 
+  it("warns before approving an account whose beadle access was disabled", async () => {
+    renderPage(async () => ({ data: overview([{ ...applicant, previously_disabled: true }]), error: null, status: 200 }));
+    expect(await screen.findByText(/was disabled before\. Approving turns it back on\./)).toBeInTheDocument();
+  });
+
   it("tells non-operators the page is restricted", async () => {
     renderPage(async () => ({ data: null, error: { message: "denied" }, status: 403 }));
     expect(await screen.findByRole("alert")).toHaveTextContent("Only the operator account can open this page.");

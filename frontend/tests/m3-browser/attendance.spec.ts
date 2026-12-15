@@ -478,11 +478,9 @@ test("direct mark, undo, debounced save, exact publish retry, reasonless excuse,
   ).toBeVisible();
   await reportDialog.getByRole("button", { name: "Close" }).first().click();
 
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
 });
 
 test("reload recovers confirmed server draft and offline edits warn and block publish", async ({
@@ -550,11 +548,9 @@ test("student history exposes own published Excused Absent mark and manual-copy 
   await expect(details).toBeFocused();
   await expect(details).toHaveValue(/Meeting meeting-s/);
 
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
 });
 
 test("320px layout, 44px touch targets, 200% zoom, keyboard focus, and logout cache clearing", async ({
@@ -584,11 +580,9 @@ test("320px layout, 44px touch targets, 200% zoom, keyboard focus, and logout ca
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "200%";
   });
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= innerWidth,
-    ),
-  ).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
   await page.evaluate(() => {
     document.documentElement.style.fontSize = "";
   });

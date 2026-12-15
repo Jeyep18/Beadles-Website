@@ -15,11 +15,9 @@ test("unconfigured login is honest and causes no external requests", async ({
     page.getByRole("button", { name: "Sign in with Google" }),
   ).toBeDisabled();
   expect(external).toEqual([]);
-  expect(
-    await page.evaluate(
-      () => document.documentElement.scrollWidth <= window.innerWidth,
-    ),
-  ).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
 });
 test("nested route refresh and public navigation", async ({ page }) => {
   await page.goto("/access");

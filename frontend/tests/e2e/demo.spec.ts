@@ -41,7 +41,9 @@ test("direct /demo shows onboarding with the feedback banner and no horizontal s
     await expect(page.getByRole("button", { name: /Exit demo/ })).toBeVisible();
   }
   await expect(page.getByRole("progressbar", { name: "Tour progress" })).toBeVisible();
-  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await expect
+    .poll(() => page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth))
+    .toBe(true);
 
   // Keyboard: open and dismiss feedback without losing the tour position.
   await page.getByRole("button", { name: "Next" }).click();
