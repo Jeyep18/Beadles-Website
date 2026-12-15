@@ -288,7 +288,7 @@ function pageTitleForPath(pathname: string, signedIn = true): string {
     SIGNED_IN_PATHS.some((path) => pathname === path || pathname.startsWith(`${path}/`))
   )
     return "Sign in | Beadles++";
-  if (pathname === "/") return "Beadles++ | Independent attendance tool for ADNU beadles and students";
+  if (pathname === "/") return "Beadles++ | Class Attendance for ADNU Beadles and Students";
   if (pathname === "/apply") return "Request beadle access | Beadles++";
   if (pathname.startsWith(BETA_REVIEW_PREFIX)) return "Review beadle access request | Beadles++";
   if (pathname === "/privacy") return "Privacy notice | Beadles++";

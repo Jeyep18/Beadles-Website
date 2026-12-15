@@ -23,6 +23,27 @@ John owns backup custody, export, verification, and recovery decisions for the s
 
 The snapshot covers application data and schema, including attendance, audit events, receipts, and the migration ledger. Hosted Auth accounts and sessions, provider configuration, and project secrets are outside this scope. A local application restore can verify the backup while hosted Auth and provider accounts remain a separate disaster-recovery dependency. If an incident requires recovery, pause app writes, preserve current evidence, and choose the restore target separately. Never overwrite the hosted database during a drill.
 
+## Weekly encrypted backup (current procedure)
+
+Since December 15, 2026, one script does the export, the isolated restore check and the encryption: [backup-hosted.mjs](scripts/backup-hosted.mjs). Requirements: Docker Desktop running with the local Beadle stack (`supabase_db_Beadle_WebApp`), the `supabase` CLI logged in, and a text file that contains only the backup passphrase.
+
+```powershell
+node backend/scripts/backup-hosted.mjs --passphrase-file <path-to-passphrase-file>
+```
+
+The script runs these steps:
+
+1. It counts the rows read-only.
+2. It dumps `public`, `private` and `supabase_migrations` (schema and data), plus `auth.users` and `auth.identities`. Sessions and refresh tokens are left out.
+3. It counts the rows again and stops if anything changed during the export.
+4. It restores the dump into a new throwaway database in the local container. There it compares every table count and checks every foreign key for orphan rows, then drops the database.
+5. It encrypts the files with GPG AES-256 and checks that the archive decrypts.
+6. It deletes the plaintext files.
+
+The script writes the result to `%LOCALAPPDATA%\BeadleRecovery\backup-<UTC>\` as `beadles-backup-<UTC>.tar.gpg`, together with a `.sha256` file and `manifest.json`. Upload the `.tar.gpg` and `.sha256` files to John's Google Drive folder `Beadles++ Backups`, and keep the latest three. To decrypt, run `gpg --decrypt beadles-backup-<UTC>.tar.gpg > backup.tar`. The passphrase is kept only in John's password manager.
+
+First run, December 15, 2026: 36 tables compared with 0 mismatches, 46 foreign keys checked with 0 orphan rows, and the archive decryption check passed.
+
 ## Local Docker verification commands
 
 Run native PostgreSQL, pgTAP, and isolated restore checks sequentially from the repository root against the authorized local Beadle Docker stack on API port `55421` and PostgreSQL port `55422` in container `supabase_db_Beadle_WebApp`. These suites refuse nonempty class or synthetic Auth state and never touch hosted Supabase data. Do not reset an existing shared database to make them pass.
