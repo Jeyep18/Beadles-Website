@@ -17,4 +17,9 @@ select cron.schedule('beadles-beta-email', '* * * * *', $job$
     and token.name = 'beadles_beta_cron_secret'
     and exists (select 1 from private.beta_settings where id and email_notice_version is not null);
 $job$);
+
+-- Requires 20261219120000_operator_digest.sql. 00:00 UTC is 08:00 in Asia/Manila.
+-- Queues at most one operator summary per day, and only when there is something to report.
+select cron.schedule('beadles-operator-digest', '0 0 * * *',
+  'select private.enqueue_operator_digest()');
 commit;

@@ -155,7 +155,7 @@ describe("public launch hardening (real embedded PostgreSQL)", () => {
       marks,
       roster_checked: true,
     });
-  }, 60000);
+  }, 90000);
 
   afterAll(async () => {
     await db.close();

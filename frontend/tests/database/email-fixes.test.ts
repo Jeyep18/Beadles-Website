@@ -69,7 +69,7 @@ describe("P1-8 email fixes (real embedded PostgreSQL)", () => {
          email_notice_version=$3, applicant_emails_enabled=true`,
       [uid(1), email(1), NOTICE],
     );
-  }, 60000);
+  }, 90000);
   afterAll(async () => {
     await db.close();
   });

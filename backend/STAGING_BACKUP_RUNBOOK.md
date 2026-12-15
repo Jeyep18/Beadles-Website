@@ -101,7 +101,7 @@ Beadles++ operates as an independent, optional attendance tool for ADNU beadles 
 
 Never resume application traffic or scheduled jobs directly after restoring a database snapshot. Run these steps in order:
 
-1. **Restore with writes and cron paused.** Restore `schema.sql` and `data.sql` into the target or disposable PostgreSQL database while Cloudflare Pages or application writes are paused and every application `pg_cron` schedule (`beadles-retention-purge`, `beadles-demo-feedback-purge`, `beadles-receipt-prune`, `beadles-application-feedback-purge` and `beadles-beta-email`) is paused or unscheduled.
+1. **Restore with writes and cron paused.** Restore `schema.sql` and `data.sql` into the target or disposable PostgreSQL database while Cloudflare Pages or application writes are paused and every application `pg_cron` schedule (`beadles-retention-purge`, `beadles-demo-feedback-purge`, `beadles-receipt-prune`, `beadles-application-feedback-purge`, `beadles-beta-email` and `beadles-operator-digest`) is paused or unscheduled.
 2. **Verify immediate access-boundary blocking.** Confirm `private.class_is_accessible(id)` immediately returns `false` across RLS, `private.class_summaries()`, `m2_command`, and `m3_workspace` for every `real` class whose `delete_after <= (clock_timestamp() at time zone 'Asia/Manila')::date` or whose UUID exists in `private.deleted_class_tombstones`.
 3. **Reapply external tombstones and purge expired classes.** Pass the operator's maintained off-DB UUID array of early-deleted or privacy-erased classes to:
 

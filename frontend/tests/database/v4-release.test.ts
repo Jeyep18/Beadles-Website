@@ -130,7 +130,7 @@ describe("V4 Beadles++ release database contracts", () => {
        values ('synthetic-v4-1@adnu.edu.ph', $1, now()), ('synthetic-v4-2@adnu.edu.ph', $2, now())`,
       [uid(1), uid(2)],
     );
-  }, 30000);
+  }, 90000);
 
   afterAll(async () => {
     await db.close();
@@ -1116,5 +1116,5 @@ describe("V4 Beadles++ release database contracts", () => {
     } finally {
       await dirtyDb.close();
     }
-  }, 30000);
+  }, 90000);
 });

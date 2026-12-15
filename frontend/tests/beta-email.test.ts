@@ -4,6 +4,7 @@ import {
   makeEmail,
   type ApplicationEmailJob,
   type DemoFeedbackEmailJob,
+  type DigestEmailJob,
   type EmailJob,
   type FeedbackEmailJob,
 } from "../../backend/supabase/functions/beta-email/messages";
@@ -49,6 +50,23 @@ const demoJob: DemoFeedbackEmailJob = {
   comment: "Undo <b>was</b> handy\nPDF & totals clear",
   submittedAt: "2026-12-11T09:00:00Z",
 };
+const digestJob: DigestEmailJob = {
+  id: "00000000-0000-4000-8000-000000000013",
+  attempt: 1,
+  kind: "digest",
+  recipient: "jfespiritu@adnu.edu.ph",
+  date: "2026-12-19",
+  pendingApplications: 3,
+  newApplications: 2,
+  feedback: 1,
+  feedbackAverage: 4,
+  demoFeedback: 0,
+  demoAverage: null,
+  emailIssues: 1,
+  applicationsOpen: true,
+  managerAccessOpen: false,
+  appHold: true,
+};
 const env: Record<string, string> = {
   BETA_APP_ORIGIN: domainConfig.origin,
   BETA_SENDER_DOMAIN: "mail.example.test",
@@ -74,6 +92,34 @@ function trigger(secret = env.BETA_CRON_SECRET!) {
 }
 
 describe("beta email", () => {
+  it("renders the daily operator digest with counts, switches and one operator link", () => {
+    const email = makeEmail(digestJob, freeSenderConfig);
+    expect(email.to).toEqual(["jfespiritu@adnu.edu.ph"]);
+    expect(email.subject).toBe("Beadles++ daily summary: 3 pending applications, 1 email issue");
+    expect(email.text).toContain("Pending applications: 3 (2 new)");
+    expect(email.text).toContain("In-app feedback: 1 response (average 4 / 5)");
+    expect(email.text).toContain("Demo feedback: 0 responses");
+    expect(email.text).toContain("Beadle applications: open\nNew beadle access: paused\nWorkspace hold: on");
+    expect(email.html.match(/href=/g)).toHaveLength(1);
+    expect(email.html).toContain(`href="${freeSenderConfig.origin}/operator"`);
+    expect(makeEmail({ ...digestJob, pendingApplications: 0, emailIssues: 0 }, freeSenderConfig).subject)
+      .toBe("Beadles++ daily summary");
+  });
+
+  it("sends the digest in operator-only mode without BETA_FEEDBACK_INBOX", async () => {
+    const queue: EmailJob[] = [digestJob];
+    const sent: Array<{ to: string[]; subject: string }> = [];
+    const handler = createEmailHandler((key) => operatorOnlyEnv[key], async (input, init) => {
+      const url = String(input);
+      if (url.endsWith("/claim_beta_email")) return Response.json(queue.shift() ?? null);
+      if (url.endsWith("/finish_beta_email")) return Response.json(true);
+      sent.push(JSON.parse(String(init?.body)));
+      return Response.json({ id: "mock-digest" }, { status: 200 });
+    });
+    expect((await handler(trigger())).status).toBe(204);
+    expect(sent).toEqual([expect.objectContaining({ to: ["jfespiritu@adnu.edu.ph"] })]);
+  });
+
   it.each([
     ["operator", "New Beadles++ beadle application", "Review application", `/beta-review/${job.applicationId}`, "waiting for your review"],
     ["receipt", "We received your Beadles++ beadle application", "Check application status", "/apply", "awaiting review"],

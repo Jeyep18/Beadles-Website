@@ -18,7 +18,7 @@ async function send(
   config: EmailConfig & { apiKey: string },
   request: typeof fetch,
 ) {
-  if (job.kind !== "operator" && job.kind !== "feedback" && job.kind !== "demo_feedback" && !config.feedback) {
+  if (job.kind !== "operator" && job.kind !== "feedback" && job.kind !== "demo_feedback" && job.kind !== "digest" && !config.feedback) {
     return { outcome: "rejected" as const };
   }
   try {

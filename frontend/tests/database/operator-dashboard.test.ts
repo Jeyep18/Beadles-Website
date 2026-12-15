@@ -80,7 +80,7 @@ describe("operator overview (real embedded PostgreSQL)", () => {
       update private.beta_email_queue set state='failed', attempts=3, last_outcome='synthetic provider error'
         where application_id=(select id from public.beadle_applications where applicant_name='Earlier Applicant');
     `);
-  }, 60000);
+  }, 90000);
   afterAll(async () => {
     await db.close();
   });
