@@ -105,11 +105,40 @@ describe("local UI", () => {
     expect(
       screen.getByRole("link", { name: "Apply" }),
     ).toHaveAttribute("href", "/apply");
+    // Without a launch status the hero stays in the closed layout.
     expect(
-      screen.getByRole("button", { name: "Already using Beadles++? Sign in" }),
-    ).toBeDisabled();
+      screen.getByRole("link", { name: "Beadle applications & status" }),
+    ).toHaveAttribute("href", "/apply");
+    expect(
+      screen.queryByRole("link", { name: /Apply for early access/ }),
+    ).not.toBeInTheDocument();
     expect(
       screen.queryByRole("heading", { name: /Signed in/ }),
+    ).not.toBeInTheDocument();
+  });
+  it("switches the landing buttons when the server opens applications", async () => {
+    let open = false;
+    const gateway = {
+      applicationsOpen: async () => open,
+      launchStatus: async () => ({ applicationsOpen: open, appHold: true }),
+      load: vi.fn(),
+      command: vi.fn(),
+    } as unknown as ClassesGateway;
+    const first = show(new AuthController(null, new QueryClient()), "/", gateway);
+    expect(
+      await screen.findByRole("link", { name: "Beadle applications & status" }),
+    ).toHaveAttribute("href", "/apply");
+    expect(screen.getAllByRole("link", { name: /Try the demo/ })[0]).toHaveAttribute("href", "/demo");
+    first.unmount();
+
+    open = true;
+    show(new AuthController(null, new QueryClient()), "/", gateway);
+    expect(
+      await screen.findByRole("link", { name: /Apply for early access/ }),
+    ).toHaveAttribute("href", "/apply");
+    expect(screen.getAllByRole("link", { name: /Try the demo/ })[0]).toHaveAttribute("href", "/demo");
+    expect(
+      screen.queryByRole("link", { name: "Beadle applications & status" }),
     ).not.toBeInTheDocument();
   });
   it("offers only Google sign-in and disables it offline", () => {

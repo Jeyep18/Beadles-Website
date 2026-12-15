@@ -16,6 +16,28 @@ John is the best-effort operator for synthetic Beadle staging and Beadles++ pilo
 
 This routine applies to synthetic staging. The live pilot requires the fallback ownership, parallel reconciliation, and authorization rules below before entering identifiable student attendance.
 
+## Launch switch (no redeploy)
+
+Since December 16, 2026, the launch state lives in the database, and the website picks up changes within about a minute. Run every command below in **Supabase Dashboard → SQL Editor** on project `beadle-m1-staging`. They are owner-only and can't be called through the public API.
+
+| Goal | SQL |
+| --- | --- |
+| See the current state | `select private.launch_state();` |
+| Open beadle applications (landing shows "Apply for early access") | `select private.set_launch_state(p_applications_open => true, p_note => 'open intake');` |
+| Close new applications (existing ones stay reviewable) | `select private.set_launch_state(p_applications_open => false, p_note => 'close intake');` |
+| Lift the workspace pre-launch hold | `select private.set_launch_state(p_app_hold => false, p_note => 'lift hold');` |
+| Let approved beadles manage classes | `select private.set_launch_state(p_manager_access_open => true, p_note => 'open manager access');` |
+| Emergency: pause manager access only | `select private.set_launch_state(p_manager_access_open => false, p_note => 'emergency pause');` |
+| Return to the prelaunch state | `select private.set_launch_state(false, false, true, 'restore prelaunch');` |
+| Review the change history | `select * from private.launch_control_history order by id desc limit 20;` |
+
+How each setting behaves:
+
+- **Settings are independent.** Leaving a setting out, or passing null, keeps its current value. Setting a value it already has does nothing and adds no history row.
+- **Closing manager access never disables approved beadles.** They are paused and come back when access reopens. To revoke someone, use `private.set_manager_access_open(false, true)` as before.
+- **Authorization stays in the database.** Intake and manager access are enforced server-side. `app_hold` only controls whether the web app shows the workspace or the "temporarily unavailable" screen to non-operators.
+- **It fails safe.** If the website can't read the status on first load, it shows the hold screen.
+
 ## Outage fallback ownership and reconciliation
 
 - **Beadle fallback custody.** Each class's main beadle owns and holds the approved paper attendance sheet or access-restricted spreadsheet whenever Beadles++, university sign-in, network connectivity, write budget, or operator support is unavailable. Restrict fallback sheets to the main beadle and course instructor; never post raw sheets in public or class-wide links.

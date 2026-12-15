@@ -31,8 +31,8 @@ import {
 } from "@/features/auth/onboarding";
 import { readInviteIntent } from "@/features/classes/invite-intent";
 import { DEMO_BASE_PATH } from "@/features/demo/demo-context";
+import { useLaunchStatus } from "@/features/classes/queries";
 import { DemoFeedbackMetrics } from "@/features/feedback/demo-metrics";
-import { useOnline } from "@/lib/use-online";
 import { cn } from "@/lib/utils";
 
 import { KikoRive } from "./kiko-rive";
@@ -356,9 +356,11 @@ function WorkflowShowcase() {
 export function LandingPage() {
   const { state, controller } = useAuth();
   const navigate = useNavigate();
-  const online = useOnline();
   const search = useSearch({ strict: false });
   const forceGuide = Boolean(search.guide);
+  // Buttons follow the server intake switch, so opening applications needs no redeploy.
+  const launch = useLaunchStatus({ enabled: state.status !== "pending-access" });
+  const applicationsOpen = launch.data?.applicationsOpen === true;
   if (state.status === "pending-access") {
     if (readInviteIntent()) return <Navigate to="/join" replace />;
     if (!forceGuide && hasSeenOnboarding(state.userId)) {
@@ -376,9 +378,6 @@ export function LandingPage() {
     );
   }
 
-  const signInDisabled =
-    !online || state.status === "loading" || state.status === "unconfigured";
-
   return (
     <div className="grid min-w-0 gap-14 pb-6 lg:gap-20 lg:pb-12">
       <GridBackdrop />
@@ -386,7 +385,7 @@ export function LandingPage() {
         aria-labelledby="landing-heading"
         className="relative z-[1] mx-auto grid w-full max-w-xl min-w-0 items-center gap-6 pt-4 sm:pt-8 lg:max-w-none lg:grid-cols-[minmax(0,45fr)_minmax(0,55fr)] lg:gap-12 lg:py-10"
       >
-        <div className="grid min-w-0 justify-items-start gap-4 lg:gap-5">
+        <div className="grid min-w-0 justify-items-center gap-4 text-center lg:justify-items-start lg:gap-5 lg:text-left">
           <div className="grid gap-4 lg:gap-5">
             <h1
               id="landing-heading"
@@ -401,7 +400,7 @@ export function LandingPage() {
               </span>
             </h1>
             <p
-              className="landing-reveal max-w-[42ch] text-base leading-relaxed text-muted-foreground lg:text-lg"
+              className="landing-reveal mx-auto max-w-[42ch] text-base leading-relaxed text-pretty text-muted-foreground lg:mx-0 lg:text-lg"
               style={{ "--delay": "420ms" } as CSSProperties}
             >
               Beadles record attendance and export reports. Students check their own records.
@@ -409,32 +408,45 @@ export function LandingPage() {
           </div>
 
           <div
-            className="landing-reveal flex w-full flex-wrap items-center gap-3 lg:mt-2"
+            className="landing-reveal flex w-full flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center lg:mt-2 lg:justify-start"
             style={{ "--delay": "540ms" } as CSSProperties}
           >
-            <Button asChild size="lg" className="group grow sm:grow-0">
-              {/* A full page load keeps the demo runtime isolated. */}
-              <a href={DEMO_BASE_PATH} aria-describedby="demo-cta-note">
-                Try the demo
-                <ArrowRight
-                  aria-hidden="true"
-                  className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:can-hover:group-hover:translate-x-0.5"
-                />
-              </a>
-            </Button>
+            {applicationsOpen ? (
+              <>
+                <Button asChild size="lg" className="group w-full sm:w-auto">
+                  <Link to="/apply" onClick={() => clearApplyIntent()}>
+                    Apply for early access
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:can-hover:group-hover:translate-x-0.5"
+                    />
+                  </Link>
+                </Button>
+                <Button asChild size="lg" variant="secondary" className="w-full sm:w-auto">
+                  {/* A full page load keeps the demo runtime isolated. */}
+                  <a href={DEMO_BASE_PATH} aria-describedby="demo-cta-note">
+                    Try the demo
+                  </a>
+                </Button>
+              </>
+            ) : (
+              <>
+                <Button asChild size="lg" className="group w-full sm:w-auto">
+                  {/* A full page load keeps the demo runtime isolated. */}
+                  <a href={DEMO_BASE_PATH} aria-describedby="demo-cta-note">
+                    Try the demo
+                    <ArrowRight
+                      aria-hidden="true"
+                      className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:can-hover:group-hover:translate-x-0.5"
+                    />
+                  </a>
+                </Button>
+                <Button asChild size="lg" variant="secondary" className="w-full sm:w-auto">
+                  <Link to="/apply">Beadle applications &amp; status</Link>
+                </Button>
+              </>
+            )}
             <span id="demo-cta-note" className="sr-only">No sign-in needed</span>
-            <Button
-              size="lg"
-              variant="secondary"
-              aria-label="Already using Beadles++? Sign in"
-              disabled={signInDisabled}
-              onClick={() => {
-                clearApplyIntent();
-                void controller.signIn();
-              }}
-            >
-              Sign in
-            </Button>
           </div>
         </div>
         <div

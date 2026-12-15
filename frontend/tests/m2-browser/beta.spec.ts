@@ -44,6 +44,10 @@ async function mockReview(page: Page, role: "operator" | "ordinary" | "beadle", 
     const request = route.request();
     const url = new URL(request.url());
     const method = request.method();
+    // Shell-level launch switch; not part of the review call contract asserted below.
+    if (url.pathname.endsWith("/rpc/launch_status")) {
+      return route.fulfill({ json: { applications_open: false, app_hold: false } });
+    }
     calls.push(`${method} ${url.pathname}`);
     if (url.pathname === "/auth/v1/authorize") {
       const callback = url.searchParams.get("redirect_to");
@@ -178,6 +182,9 @@ test("public landing and application intake reflect early access", async ({ page
   await page.route(`${project}/rest/v1/rpc/beadle_applications_open`, (route) =>
     route.fulfill({ json: intakeOpen }),
   );
+  await page.route(`${project}/rest/v1/rpc/launch_status`, (route) =>
+    route.fulfill({ json: { applications_open: intakeOpen, app_hold: true } }),
+  );
   await page.goto("/");
   await expect(page.getByRole("heading", { name: "Take attendance. Check your mark." })).toBeVisible();
   await expect(page.getByRole("link", { name: "Try the demo" })).toHaveAttribute("href", "/demo");
@@ -188,4 +195,9 @@ test("public landing and application intake reflect early access", async ({ page
   intakeOpen = true;
   await page.reload();
   await expect(page.getByText("Step 1. Verify your @adnu.edu.ph account")).toBeVisible();
+
+  // The landing hero follows the same server switch without a rebuild.
+  await page.goto("/");
+  await expect(page.getByRole("link", { name: "Apply for early access" })).toHaveAttribute("href", "/apply");
+  await expect(page.getByRole("link", { name: "Try the demo" })).toHaveAttribute("href", "/demo");
 });

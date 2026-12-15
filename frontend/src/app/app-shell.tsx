@@ -39,11 +39,10 @@ import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useAuth } from "@/features/auth/context";
 import { BETA_REVIEW_PREFIX } from "@/features/beta/review-intent";
 import type { ClassRecord } from "@/features/classes/gateway";
-import { classRole, useClassesData } from "@/features/classes/queries";
+import { classRole, useClassesData, useLaunchStatus } from "@/features/classes/queries";
 import { useDemo, type DemoSession } from "@/features/demo/demo-context";
 import {
   isLaunchHoldBypassPath,
-  isLaunchHoldEnabled,
   isLaunchHoldOperator,
 } from "@/lib/launch-hold";
 import { useTheme } from "@/lib/theme";
@@ -496,14 +495,18 @@ export function AppShell() {
   const [mobileOpenPath, setMobileOpenPath] = useState<string | null>(null);
 
   const isSignedIn = state.status === "pending-access";
-  // The public demo never touches the workspace, so the launch hold does not apply.
-  const launchHoldActive = !demo && isLaunchHoldEnabled();
+  // The pre-launch hold is a server switch (public.launch_status), so the owner can
+  // lift it without a redeploy. The public demo never touches the workspace.
+  const launchStatus = useLaunchStatus({ enabled: !demo });
+  const holdUnknown = !demo && launchStatus.isPending && launchStatus.fetchStatus !== "idle";
+  // Fail closed if the first check fails; a later failed refetch keeps the last value.
+  const launchHoldActive =
+    !demo && (launchStatus.data ? launchStatus.data.appHold : launchStatus.isError);
   const isOperatorPreview =
     launchHoldActive && isSignedIn && isLaunchHoldOperator(state.email);
+  const onHoldPath = !isLaunchHoldBypassPath(pathname);
   const isHoldBlocked =
-    launchHoldActive &&
-    !isOperatorPreview &&
-    !isLaunchHoldBypassPath(pathname);
+    (launchHoldActive && !isOperatorPreview && onHoldPath) || (holdUnknown && onHoldPath);
   const showSidebar =
     !isHoldBlocked &&
     isSignedIn &&
@@ -878,7 +881,7 @@ export function AppShell() {
             <ConnectionStatus />
             <div key={pathname} className="beadle-page-enter flex min-w-0 flex-1 flex-col">
               {isHoldBlocked ? (
-                state.status === "loading" ? (
+                state.status === "loading" || holdUnknown ? (
                   <p
                     role="status"
                     className="mx-auto my-auto py-12 text-sm text-muted-foreground"

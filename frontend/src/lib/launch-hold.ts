@@ -8,11 +8,6 @@ function readEnv(key: string): string {
   return typeof raw === "string" ? raw.trim() : "";
 }
 
-export function isLaunchHoldEnabled(override?: string): boolean {
-  const raw = (override ?? readEnv("VITE_LAUNCH_HOLD")).trim().toLowerCase();
-  return raw === "true" || raw === "1";
-}
-
 export function getLaunchHoldOperatorEmails(override?: string): string[] {
   const raw = (override ?? readEnv("VITE_LAUNCH_HOLD_OPERATOR_EMAILS")).trim();
   if (!raw) return DEFAULT_LAUNCH_HOLD_OPERATORS;

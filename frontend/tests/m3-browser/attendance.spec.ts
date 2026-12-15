@@ -186,6 +186,8 @@ async function setup(
     else if (url.pathname.endsWith("/rpc/current_user_is_eligible")) body = true;
     else if (url.pathname.endsWith("/rpc/activate_pilot_permission")) body = manager;
     else if (url.pathname.endsWith("/rpc/manager_access_open")) body = true;
+    else if (url.pathname.endsWith("/rpc/launch_status"))
+      body = { applications_open: true, app_hold: false };
     else if (url.pathname.endsWith("/profiles")) body = [{ id: userId }];
     else if (url.pathname.endsWith("/pilot_beadles"))
       body = manager ? [{ user_id: userId, enabled: true }] : [];

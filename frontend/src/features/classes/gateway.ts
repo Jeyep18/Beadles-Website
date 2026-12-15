@@ -131,8 +131,15 @@ export interface CommandResult {
   expires_at?: string;
   delete_after?: string;
 }
+/** Server launch switches (public.launch_status). app_hold gates the workspace UI only. */
+export interface LaunchStatus {
+  applicationsOpen: boolean;
+  appHold: boolean;
+}
 export interface ClassesGateway {
   applicationsOpen(): Promise<boolean>;
+  /** Optional so synthetic gateways (demo, fixtures) can omit it; see useLaunchStatus. */
+  launchStatus?(): Promise<LaunchStatus>;
   load(userId: string): Promise<WorkspaceData>;
   command(
     action: CommandAction,
@@ -297,6 +304,19 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         throw new Error("Application availability could not be checked.");
       }
       return data;
+    },
+    async launchStatus() {
+      const { data, error } = await client.rpc("launch_status");
+      const row = data as { applications_open?: unknown; app_hold?: unknown } | null;
+      if (
+        error ||
+        !row ||
+        typeof row.applications_open !== "boolean" ||
+        typeof row.app_hold !== "boolean"
+      ) {
+        throw new Error("Launch status could not be checked.");
+      }
+      return { applicationsOpen: row.applications_open, appHold: row.app_hold };
     },
     async load(userId) {
       const { data: activationData, error: activationError } = await client.rpc(
