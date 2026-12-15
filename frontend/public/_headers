@@ -24,3 +24,6 @@
 /beta-review/*
   ! Cache-Control
   Cache-Control: no-store
+/operator
+  ! Cache-Control
+  Cache-Control: no-store
