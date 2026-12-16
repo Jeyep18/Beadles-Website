@@ -38,6 +38,51 @@ How each setting behaves:
 - **Authorization stays in the database.** Intake and manager access are enforced server-side. `app_hold` only controls whether the web app shows the workspace or the "temporarily unavailable" screen to non-operators.
 - **It fails safe.** If the website can't read the status on first load, it shows the hold screen.
 
+## Shared Wi-Fi and public demo feedback (P1-11)
+
+The active campus setting (applied December 15, 2026) allows 30 accepted responses per network per Manila calendar day. The installation default is 3. The separate rolling 24-hour limits remain 300 accepted responses overall and 25 individual demo notification emails. Additional accepted feedback still appears in the dashboard. A single network could use all 25 notifications or submit another 30 responses after midnight.
+
+Check the current settings on the authorized project before changing them. Only run the update with release approval. It takes effect on the next submission without rebuilding the site.
+
+```sql
+select per_visitor_daily_limit, global_daily_limit, daily_email_limit
+from private.demo_feedback_settings where id;
+```
+
+Apply the campus setting only from the expected baseline. Expect one row with 30, 300 and 25. If no row returns, check the current values before proceeding.
+
+```sql
+update private.demo_feedback_settings
+set per_visitor_daily_limit = 30
+where id and per_visitor_daily_limit = 3
+  and global_daily_limit = 300 and daily_email_limit = 25
+returning per_visitor_daily_limit, global_daily_limit, daily_email_limit;
+```
+
+Roll back with separate authorization if needed. Existing counters and responses remain intact. Networks already at or above 3 must wait until Manila midnight for new submissions.
+
+```sql
+update private.demo_feedback_settings
+set per_visitor_daily_limit = 3
+where id and per_visitor_daily_limit = 30
+returning per_visitor_daily_limit, global_daily_limit, daily_email_limit;
+```
+
+Compare aggregate counts for the last two Manila dates. A shortfall can indicate missing address headers. Matching counts show that requests were counted, but cannot prove that different networks had distinct addresses. The server uses Cloudflare's connecting IP, groups IPv6 addresses by /64 and applies only the global cap if the header is absent. Keep addresses, salts, hashes and response content out of reports.
+
+```sql
+with days as (
+  select (now() at time zone 'Asia/Manila')::date - n as d
+  from generate_series(0, 1) n
+)
+select d,
+  (select count(*) from private.demo_feedback
+   where (created_at at time zone 'Asia/Manila')::date = d) as responses,
+  (select coalesce(sum(accepted), 0) from private.demo_feedback_rate where day = d) as counted,
+  (select count(*) from private.demo_feedback_rate where day = d) as networks
+from days order by d;
+```
+
 ## Operator page
 
 Sign in with the operator account and open `/operator` (account menu → Operator). It lists pending beadle applications with Approve/Decline (each asks for confirmation), recent decisions, failed or needs-review email jobs, the latest signed-in and demo feedback, and the current launch switches. Switches are read-only there; change them with the SQL above. Approval emails are still manual while applicant emails are off.
@@ -142,7 +187,7 @@ For local acceptance, run `node backend/scripts/test-beta-native.mjs` from the r
 
 ## Expanded synthetic pilot
 
-The earlier capacity migration provided 23 class slots, and V3 enforces up to 10 active classes per enabled beadle while V4 adds global approval gating via `manager_access_open()`. Confirm the target migration ledger, gate state, and occupied class count before adding test accounts. Verify the current Google sign-in audience, remaining write and provider budgets, and one authorized synthetic smoke pass before onboarding the full cohort. Measure overlapping attendance writes on the target staging setup before treating an expanded cohort as ready.
+V3 enforces up to 10 active classes per enabled beadle while V4 adds global approval gating via `manager_access_open()` (the earlier 23-class global slot cap was removed in V3/V4). Confirm the target migration ledger, gate state, and occupied class count before adding test accounts. Verify the current Google sign-in audience, remaining write and provider budgets, and one authorized synthetic smoke pass before onboarding the full cohort. Measure overlapping attendance writes on the target staging setup before treating an expanded cohort as ready.
 
 ## V5 public launch retention, privacy requests, and incident ownership
 
@@ -219,6 +264,6 @@ All owner maintenance routines live in `private`, run with `security definer`, a
 
 ### Capacity and first-intake guardrails
 
-- Keep first-intake onboarding capped through the manual approval gate (`private.manager_access_config.approvals_open`), the per-beadle cap of 10 active classes, and the 23 active class slots in the existing capacity migration.
+- Keep first-intake onboarding capped through the manual approval gate (`private.set_launch_state` / `private.manager_access_config.approvals_open`), the per-beadle cap of 10 active classes (100 enrollments per class), and an initial operator target of 25–30 approved beadles.
 - Monitor the write budget: 120 writes per account per minute, 5,000 per account per rolling 24 hours, and 256 MiB of combined `mutation_receipts` plus `audit_events` relation size (shared advisory lock `7726002`). Check `select pg_size_pretty(pg_total_relation_size('public.mutation_receipts') + pg_total_relation_size('public.audit_events'));` weekly. Relation size only shrinks after `VACUUM FULL`; if the size limit trips, run `select private.prune_mutation_receipts();` and then, in a maintenance window with writes paused, `vacuum full public.mutation_receipts;` before reopening writes.
 - Review budget consumption after each week of the initial cohort, stop expanding approvals at 75%, pause app-led recording before 90%, and confirm database lock waits and latency before lifting the cohort cap.
