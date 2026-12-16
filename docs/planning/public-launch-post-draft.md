@@ -1,10 +1,29 @@
 # Beadles++ public launch announcement draft
 
-Status: Draft for John's review before posting. Hold publication until hosted V5 verification and John's separate launch authorization are complete.
+Updated December 16, 2026 (`Asia/Manila`). Drafts for John's review before posting. Hold each announcement until its matching milestone check in [jan-2027-launch-runbook.md](jan-2027-launch-runbook.md) is approved.
 
 ---
 
-## Option A: Short social and campus post (copyable)
+## Jan 4: Public demo & feedback campaign post (copyable)
+
+Beadles++ is an independent, student-built attendance tool for ADNU beadles and students—and you can try the interactive demo right now without signing in.
+
+Try the demo (no account needed, fictional sample classes):
+https://beadle-app.pages.dev/demo
+
+What you can try in 2 minutes:
+- Take attendance as the beadle in *Automata 1* (Present, Late, Absent, Excused, publish, corrections, and PDF export).
+- Switch to *Software Engineering* to see the student-only view (your own published marks only).
+- Leave quick feedback directly inside the demo to help shape the first release before beadle applications open on January 12.
+
+Beadles++ is not an official ADNU system. It is an optional parallel tool that runs alongside the existing university attendance process, and your course professor remains responsible for all attendance decisions and final grades.
+
+Privacy notice (`2026-12-16`): https://beadle-app.pages.dev/privacy
+Questions or feedback: jfrancis.espiritu@gmail.com
+
+---
+
+## Jan 12 Option A: Short social and campus post (copyable)
 
 Today marks the public launch of Beadles++, an independent attendance tool for ADNU beadles and students.
 
@@ -25,7 +44,7 @@ Questions, privacy requests, or issues can be sent directly to me at jfrancis.es
 
 ---
 
-## Option B: Longer post and FAQ (for class group chats, Discord, or launch page notes)
+## Jan 12 Option B: Longer post and FAQ (for class group chats, Discord, or launch page notes)
 
 Today marks the public launch of Beadles++, an independent attendance tool for ADNU beadles and students.
 
@@ -48,7 +67,7 @@ Beadle access is approved manually in batches so capacity stays steady. Apply wi
 You can ask your class beadle for routine spelling or mark fixes, or contact me directly at jfrancis.espiritu@gmail.com for RA 10173 access, correction, consent withdrawal, or erasure requests even if you never signed in to Beadles++.
 
 **Where can I read the privacy notice and data rules?**
-The full notice (`2026-12-02`) is public without signing in at https://beadle-app.pages.dev/privacy.
+The full notice (`2026-12-16`) is public without signing in at https://beadle-app.pages.dev/privacy.
 
 **How does the AF indicator work?**
 Students have 3 allowable absences per course (including Excused absences), regardless of unit size. Beadles++ shows a review-only AF candidate indicator only after a student passes 3 absences (4 or more meetings missed). Late marks do not count as absences, and the final verdict always remains between the student and the course professor.
