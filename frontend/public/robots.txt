@@ -3,6 +3,7 @@ Allow: /$
 Allow: /privacy
 Allow: /about
 Allow: /guide
+Allow: /demo$
 Allow: /assets/
 Allow: /mascot/
 Allow: /og-preview.png
