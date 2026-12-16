@@ -25,7 +25,7 @@ for (const path of [
     expect(r.status()).toBe(200);
     const html = await r.text();
     expect(html).toContain('<div id="root">');
-    if (["/", "/privacy", "/guide", "/about"].includes(path)) {
+    if (["/", "/privacy", "/guide", "/about", "/demo"].includes(path)) {
       expect(r.headers()["x-robots-tag"]).toBeUndefined();
       expect(html).not.toMatch(/<meta\b[^>]*\bnoindex\b/i);
     } else {
@@ -109,4 +109,20 @@ test("the privacy link opens the public notice and survives a reload", async ({
   await page.reload();
   await expect(notice).toBeVisible();
   await expect(page.getByRole("button", { name: "Sign in with Google" })).toHaveCount(0);
+});
+
+test("robots.txt and sitemap.xml allow indexing /demo without opening /demo/*", async ({
+  request,
+}) => {
+  const robots = await request.get("/robots.txt", { maxRedirects: 0 });
+  expect(robots.status()).toBe(200);
+  const robotsText = await robots.text();
+  expect(robotsText).toContain("Allow: /demo$");
+  expect(robotsText).toContain("Disallow: /");
+
+  const sitemap = await request.get("/sitemap.xml", { maxRedirects: 0 });
+  expect(sitemap.status()).toBe(200);
+  const sitemapText = await sitemap.text();
+  expect(sitemapText).toContain("<loc>https://beadle-app.pages.dev/demo</loc>");
+  expect(sitemapText).not.toContain("/demo/classes");
 });
