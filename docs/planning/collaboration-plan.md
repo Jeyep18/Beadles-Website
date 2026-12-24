@@ -1,6 +1,6 @@
 # Two-developer collaboration plan
 
-The root [Beadle pilot release plan](../../PROJECT_PLAN.md) governs current release order, status, and approval. This document retains the collaboration and repository bootstrap details from November 15, 2026, Asia/Manila.
+The root [Beadle pilot release plan](../../PROJECT_PLAN.md) governs current release order, status, and approval. This document retains the collaboration and repository bootstrap details from November 15, 2026, Asia/Manila. `PROJECT_MEMORY.md` preserves the original product brief and is not the current scope or stack authority.
 
 ## Current baseline and repository
 
