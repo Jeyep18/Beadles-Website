@@ -53,8 +53,8 @@ export function DemoFeedbackDialog({
 
         {state.sent ? (
           <div className="grid gap-4">
-            <Alert role="status">
-              <CheckCircle2 aria-hidden="true" className="size-4" />
+            <Alert role="status" className="flex items-start gap-2.5">
+              <CheckCircle2 aria-hidden="true" className="mt-0.5 size-4 shrink-0" />
               <AlertDescription>
                 Your feedback was saved.
               </AlertDescription>
