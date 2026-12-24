@@ -93,22 +93,27 @@ function trigger(secret = env.BETA_CRON_SECRET!) {
 
 describe("beta email", () => {
   it("renders the daily operator digest with counts, switches and one operator link", () => {
-    const email = makeEmail(digestJob, freeSenderConfig);
+    const email = makeEmail(digestJob, domainConfig);
     expect(email.to).toEqual(["jfespiritu@adnu.edu.ph"]);
     expect(email.subject).toBe("Beadles++ daily summary: 3 pending applications, 1 email issue");
     expect(email.text).toContain("Pending applications: 3 (2 new)");
     expect(email.text).toContain("In-app feedback: 1 response (average 4 / 5)");
     expect(email.text).toContain("Demo feedback: 0 responses");
     expect(email.text).toContain("Beadle applications: open\nNew beadle access: paused\nWorkspace hold: on");
-    expect(email.html.match(/href=/g)).toHaveLength(1);
-    expect(email.html).toContain(`href="${freeSenderConfig.origin}/operator"`);
-    expect(makeEmail({ ...digestJob, pendingApplications: 0, emailIssues: 0 }, freeSenderConfig).subject)
+    expect(email.html?.match(/href=/g)).toHaveLength(1);
+    expect(email.html).toContain(`href="${domainConfig.origin}/operator"`);
+    expect(makeEmail({ ...digestJob, pendingApplications: 0, emailIssues: 0 }, domainConfig).subject)
       .toBe("Beadles++ daily summary");
+
+    const freeEmail = makeEmail(digestJob, freeSenderConfig);
+    expect(freeEmail.text).toBe(email.text);
+    expect(freeEmail.html).toBeUndefined();
+    expect("html" in freeEmail).toBe(false);
   });
 
-  it("sends the digest in operator-only mode without BETA_FEEDBACK_INBOX", async () => {
+  it("sends the digest in operator-only mode without BETA_FEEDBACK_INBOX or HTML tracking body", async () => {
     const queue: EmailJob[] = [digestJob];
-    const sent: Array<{ to: string[]; subject: string }> = [];
+    const sent: Array<{ to: string[]; subject: string; text?: string; html?: string }> = [];
     const handler = createEmailHandler((key) => operatorOnlyEnv[key], async (input, init) => {
       const url = String(input);
       if (url.endsWith("/claim_beta_email")) return Response.json(queue.shift() ?? null);
@@ -118,6 +123,8 @@ describe("beta email", () => {
     });
     expect((await handler(trigger())).status).toBe(204);
     expect(sent).toEqual([expect.objectContaining({ to: ["jfespiritu@adnu.edu.ph"] })]);
+    expect(sent[0]!.text).toContain("Open the operator page");
+    expect("html" in sent[0]!).toBe(false);
   });
 
   it.each([
@@ -137,7 +144,7 @@ describe("beta email", () => {
     expect(email.text).toContain(`${action}\n${domainConfig.origin}${path}`);
     expect(email.text).toContain(copy);
     expect(email.html).toContain(copy);
-    expect(email.html.match(/href=/g)).toHaveLength(1);
+    expect(email.html?.match(/href=/g)).toHaveLength(1);
     expect(email.html).toContain(`href="${domainConfig.origin}${path}">${action}</a>`);
     expect(email.html).not.toContain(job.firstName);
     if (kind === "operator") {
@@ -154,9 +161,9 @@ describe("beta email", () => {
     }
   });
 
-  it("renders full-text feedback email with free sender, escaped HTML, and sender reply-to", () => {
-    const email = makeEmail(feedbackJob, freeSenderConfig);
-    expect(email.from).toBe("Beadles++ <onboarding@resend.dev>");
+  it("renders full-text feedback email with escaped HTML on custom domains and plain text only on onboarding@resend.dev", () => {
+    const email = makeEmail(feedbackJob, domainConfig);
+    expect(email.from).toBe("Beadles++ <beta@mail.example.test>");
     expect(email.to).toEqual(["jfespiritu@adnu.edu.ph"]);
     expect(email.reply_to).toBe("fictional-student@adnu.edu.ph");
     expect(email.subject).toBe("New Beadles++ feedback (Bug report)");
@@ -167,15 +174,22 @@ describe("beta email", () => {
     expect(email.text).toContain("From: fictional-student@adnu.edu.ph");
     expect(email.text).toContain("Device or page: Chrome on Android <test>");
     expect(email.text).toContain(feedbackJob.message);
-    expect(email.text).toContain(`Open Beadles++\n${freeSenderConfig.origin}/`);
+    expect(email.text).toContain(`Open Beadles++\n${domainConfig.origin}/`);
     expect(email.html).toContain("Chrome on Android &lt;test&gt;");
     expect(email.html).toContain("Line 1 &lt;script&gt;alert(1)&lt;/script&gt;<br>Line 2 &amp; details");
     expect(email.html).not.toContain("<script>");
-    expect(email.html.match(/href=/g)).toHaveLength(1);
+    expect(email.html?.match(/href=/g)).toHaveLength(1);
+
+    const freeEmail = makeEmail(feedbackJob, freeSenderConfig);
+    expect(freeEmail.from).toBe("Beadles++ <onboarding@resend.dev>");
+    expect(freeEmail.reply_to).toBe("fictional-student@adnu.edu.ph");
+    expect(freeEmail.text).toBe(email.text);
+    expect(freeEmail.html).toBeUndefined();
+    expect("html" in freeEmail).toBe(false);
   });
 
-  it("renders anonymous demo feedback with rating, escaped comment and no reply-to", () => {
-    const email = makeEmail(demoJob, freeSenderConfig);
+  it("renders anonymous demo feedback with rating, escaped HTML on custom domains, and plain text only on resend.dev", () => {
+    const email = makeEmail(demoJob, domainConfig);
     expect(email.to).toEqual(["jfespiritu@adnu.edu.ph"]);
     expect(email.reply_to).toBeUndefined();
     expect(email.subject).toBe("New Beadles++ demo feedback (4/5)");
@@ -183,12 +197,20 @@ describe("beta email", () => {
     expect(email.text).toContain(demoJob.comment!);
     expect(email.text).toContain("The sender is anonymous.");
     expect(email.html).toContain("Undo &lt;b&gt;was&lt;/b&gt; handy<br>PDF &amp; totals clear");
-    expect(email.html.match(/href=/g)).toHaveLength(1);
+    expect(email.html?.match(/href=/g)).toHaveLength(1);
+
+    const freeEmail = makeEmail(demoJob, { origin: freeSenderConfig.origin, sender: "Onboarding@RESEND.DEV" });
+    expect(freeEmail.text).toBe(email.text);
+    expect(freeEmail.html).toBeUndefined();
+    expect("html" in freeEmail).toBe(false);
+
     const commentOnly = makeEmail({ ...demoJob, rating: null }, freeSenderConfig);
     expect(commentOnly.subject).toBe("New Beadles++ demo feedback (comment)");
     expect(commentOnly.text).toContain("Rating: No rating");
+    expect("html" in commentOnly).toBe(false);
     const ratingOnly = makeEmail({ ...demoJob, comment: null }, freeSenderConfig);
     expect(ratingOnly.text).toContain("Comment:\nNo comment.");
+    expect("html" in ratingOnly).toBe(false);
   });
 
   it("rejects unauthorized and unconfigured calls before touching the queue", async () => {
@@ -205,7 +227,7 @@ describe("beta email", () => {
       feedbackJob,
       demoJob,
     ];
-    const sent: Array<{ from: string; to: string[]; reply_to?: string; subject: string }> = [];
+    const sent: Array<{ from: string; to: string[]; reply_to?: string; subject: string; text?: string; html?: string }> = [];
     const outcomes: unknown[] = [];
     const handler = createEmailHandler((key) => operatorOnlyEnv[key], async (input, init) => {
       const url = String(input);
@@ -223,6 +245,10 @@ describe("beta email", () => {
 
     expect((await handler(trigger())).status).toBe(204);
     expect(sent).toHaveLength(3);
+    for (const payload of sent) {
+      expect(payload.text).toBeTruthy();
+      expect("html" in payload).toBe(false);
+    }
     expect(sent[0]).toMatchObject({
       from: "Beadles++ <onboarding@resend.dev>",
       to: ["jfespiritu@adnu.edu.ph"],
