@@ -1,6 +1,6 @@
 # Beadles++ January 2027 launch runbook
 
-Updated December 16, 2026 (`Asia/Manila`). Single operational playbook for the **Jan 4** public demo & feedback campaign, **Jan 5–9** synthetic production rehearsal, **Jan 11** go/no-go decision, and **Jan 12** early-access launch.
+Updated December 24, 2026 (`Asia/Manila`). Single operational playbook for the **Jan 4** public demo & feedback campaign, **Jan 5–9** synthetic production rehearsal, **Jan 11** go/no-go decision, and **Jan 12** early-access launch.
 
 Related docs:
 - [First-intake launch checklist](first-intake-checklist.md)
@@ -8,13 +8,14 @@ Related docs:
 - [Operations runbook](../../backend/STAGING_OPERATIONS_RUNBOOK.md)
 - [Backup runbook](../../backend/STAGING_BACKUP_RUNBOOK.md)
 
-## Verified release baseline (December 16, 2026)
+## Verified release baseline (December 24, 2026)
 
 | Layer | Current verified state |
 | --- | --- |
-| Git `main` | `5d045d7` (PRs #3–#12 merged; P0, P1 non-deferred, P2-1/2/3/5 complete) |
-| Cloudflare Pages (`beadle-app`) | `https://beadle-app.pages.dev` · deployment `1274c312` · bundle `index-CaIgFQzp.js` (direct upload via Wrangler) |
+| Git `main` (deployed source) | `c869d12` (PRs #3–#17 merged; P0, P1 non-deferred, P2-1/2/3/5 complete) |
+| Cloudflare Pages (`beadle-app`) | `https://beadle-app.pages.dev` · deployment `3f85131f` · bundle `index-CaIgFQzp.js` (unchanged; direct upload via Wrangler) · rollback target `1274c312` |
 | Supabase project | `beadle-m1-staging` (`riuqcidncnxfmlfnhrnx`) · Free plan · 23/23 migrations applied |
+| Edge Function | `beta-email` version 9 · `ACTIVE` · plain text only while the sender is `onboarding@resend.dev` |
 | Privacy & email notice version | `2026-12-16` (`public.active_privacy_notice_version()` and `private.beta_settings.email_notice_version`) |
 | Launch switches | `applications_open = false`, `manager_access_open = false`, `app_hold = true`, `applicant_emails_enabled = false` |
 | Public demo feedback limits | `30` per network / Manila day · `300` global / 24h · `25` email alerts / 24h |
