@@ -101,7 +101,7 @@ Native PostgreSQL, pgTAP, and isolated restore suites run sequentially against t
 
 ## AI assistance note
 
-John Francis Espiritu designed the product, defined the attendance and privacy rules, owns the repository and hosted infrastructure, and operates the deployment. AI coding assistants were used throughout development to help draft TypeScript, SQL migrations, tests, and documentation. Architecture choices, RLS and security boundaries, hosted migrations, backups, and release decisions are reviewed, tested, and authorized by John.
+John Francis Espiritu owns the repository and hosted deployment, operates the service, and made the product, privacy, and release decisions. He directed AI coding assistants, which wrote most of the code, SQL migrations, tests, and documentation.
 
 ## Project docs and collaboration
 
