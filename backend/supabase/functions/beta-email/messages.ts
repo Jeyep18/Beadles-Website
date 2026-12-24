@@ -148,8 +148,15 @@ function withAverage(count: number, average: number | null, noun: string) {
   return average === null ? plural(count, noun) : `${plural(count, noun)} (average ${average} / 5)`;
 }
 
+function isResendSandboxSender(sender: string): boolean {
+  return /@resend\.dev$/i.test(sender.trim());
+}
+
 export function makeEmail(job: EmailJob, config: EmailConfig) {
   const from = `Beadles++ <${config.sender}>`;
+  // Resend's built-in resend.dev sandbox domain enables open tracking on HTML
+  // emails and cannot be toggled off per domain; send plain text only instead.
+  const plainTextOnly = isResendSandboxSender(config.sender);
 
   if (job.kind === "digest") {
     const url = new URL("/operator", config.origin).href;
@@ -183,7 +190,7 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
         ? `Beadles++ daily summary: ${plural(job.pendingApplications, "pending application")}, ${plural(job.emailIssues, "email issue")}`
         : "Beadles++ daily summary",
       text,
-      html,
+      ...(plainTextOnly ? {} : { html }),
     };
   }
 
@@ -216,7 +223,7 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
       to: [job.recipient],
       subject: `New Beadles++ demo feedback (${job.rating ? `${job.rating}/5` : "comment"})`,
       text,
-      html,
+      ...(plainTextOnly ? {} : { html }),
     };
   }
 
@@ -265,7 +272,7 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
       reply_to: job.senderEmail,
       subject: `New Beadles++ feedback (${categoryLabel})`,
       text,
-      html,
+      ...(plainTextOnly ? {} : { html }),
     };
   }
 
@@ -285,6 +292,6 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
     ...(!isOperator && config.feedback ? { reply_to: config.feedback } : {}),
     subject,
     text,
-    html,
+    ...(plainTextOnly ? {} : { html }),
   };
 }
