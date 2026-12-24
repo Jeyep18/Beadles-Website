@@ -12,8 +12,8 @@ Related docs:
 
 | Layer | Current verified state |
 | --- | --- |
-| Git `main` (deployed source) | `c869d12` (PRs #3–#17 merged; P0, P1 non-deferred, P2-1/2/3/5 complete) |
-| Cloudflare Pages (`beadle-app`) | `https://beadle-app.pages.dev` · deployment `3f85131f` · bundle `index-CaIgFQzp.js` (unchanged; direct upload via Wrangler) · rollback target `1274c312` |
+| Git `main` (deployed source) | `c7f2c71` (PRs #3–#19 merged; P0, P1 non-deferred, P2-1/2/3/5 complete) |
+| Cloudflare Pages (`beadle-app`) | `https://beadle-app.pages.dev` · deployment `c94ea44c` · bundle `index-CSlRNJo3.js` (direct upload via Wrangler) · rollback target `3f85131f` |
 | Supabase project | `beadle-m1-staging` (`riuqcidncnxfmlfnhrnx`) · Free plan · 23/23 migrations applied |
 | Edge Function | `beta-email` version 9 · `ACTIVE` · plain text only while the sender is `onboarding@resend.dev` |
 | Privacy & email notice version | `2026-12-16` (`public.active_privacy_notice_version()` and `private.beta_settings.email_notice_version`) |
