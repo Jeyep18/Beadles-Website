@@ -9,6 +9,7 @@ Allow: /mascot/
 Allow: /og-preview.png
 Allow: /apple-touch-icon.png$
 Allow: /googledc82c14faaea6062.html
+Allow: /googlea7a046ae2efbfb39.html
 Disallow: /
 
 Sitemap: https://beadle-app.pages.dev/sitemap.xml
