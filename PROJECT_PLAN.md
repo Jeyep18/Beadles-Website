@@ -90,6 +90,7 @@ npm run test:m3-browser
 npm run test:m2-browser
 npm run test:e2e
 npm run test:workers
+npm run verify:demo
 ```
 
 Use `frontend/.env.example` for public browser configuration; any real local environment stays ignored inside `frontend/`. Unconfigured sign-in stays unavailable. Frontend output is `frontend/dist/`. Root scripts delegate into the appropriate npm workspace. See [frontend setup](frontend/README.md) and [backend setup](backend/README.md). The root `deploy:staging` command is an external deployment and remains unauthorized here; do not run it as a check.
