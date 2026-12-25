@@ -1,8 +1,8 @@
 # Backend workspace
 
-Read `../PROJECT_PLAN.md`, `README.md`, the current M4 assessment and the relevant migrations/native tests before changes. John owns this workspace. Coordinate interface changes with the frontend owner and update the shared integration contract first.
+Read `../PROJECT_PLAN.md`, `README.md`, the current M4 assessment and the relevant migrations/native tests before changes. John owns this workspace. Update the shared integration contract before changing an interface.
 
-Read `IMPLEMENTATION_CHECKPOINTS.md` when planning or reporting milestone work. It tracks completed baseline behavior separately from remaining M4 tasks and frontend integration acceptance. The current checkpoint-revision scope permits edits only under `backend/`; report a required frontend/shared-document change for coordination instead of making it independently. The initial commit/push is finished, not a repeated bootstrap task or standing write authorization.
+Read `IMPLEMENTATION_CHECKPOINTS.md` when planning or reporting milestone work. It tracks completed baseline behavior separately from remaining M4 tasks and frontend integration acceptance. The initial commit/push is finished, not a repeated bootstrap task or standing write authorization.
 
 Supabase is the backend; do not introduce another API/auth service. Keep migrations ordered and append new compatible migrations rather than rewriting applied history. Preserve RLS/grants, exact verified domain, current manager authorization, operation receipts, revision conflicts, complete publication and correction audit.
 
