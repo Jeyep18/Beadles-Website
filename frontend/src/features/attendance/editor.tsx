@@ -519,7 +519,7 @@ export function AttendanceEditor({
       {command.online &&
         gate === "connection" &&
         !command.uncertain &&
-        !command.error && (
+        (!command.error || rejected) && (
           <Alert
             role="status"
             variant="warning"
@@ -609,7 +609,7 @@ export function AttendanceEditor({
               <span className="min-w-0 font-medium [overflow-wrap:anywhere]">
                 {command.error.message}
               </span>
-              {command.error.kind === "rejected" && (
+              {rejected && (
                 <p className="text-xs leading-relaxed opacity-95">
                   Pause writes in Beadles++ and switch to your approved paper or
                   restricted spreadsheet fallback sheet. If the beadle is
@@ -619,6 +619,19 @@ export function AttendanceEditor({
               )}
             </div>
           </div>
+          {rejected && dirty && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              className="w-full sm:w-auto sm:justify-self-start"
+              disabled={!canEdit || gate !== "ready" || !command.online}
+              onClick={() => void saveOrPublish("save_draft")}
+            >
+              <RefreshCw aria-hidden="true" className="size-4" />
+              Save draft again
+            </Button>
+          )}
         </Alert>
       )}
       {conflict && (
