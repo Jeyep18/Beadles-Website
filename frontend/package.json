@@ -13,6 +13,7 @@
     "test:e2e": "playwright test",
     "test:m2-browser": "playwright test --config playwright.m2.config.ts",
     "test:m2-db": "vitest run tests/database/m2.test.ts",
+    "verify:demo": "echo Screenshots: frontend/test-results/verify && playwright test --config playwright.verify.config.ts",
     "preview": "vite preview --host 127.0.0.1",
     "preview:workers": "wrangler dev --local --ip 127.0.0.1 --port 8787",
     "test:workers": "playwright test --config playwright.workers.config.ts",

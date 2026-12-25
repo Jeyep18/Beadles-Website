@@ -21,6 +21,7 @@
     "test:watch": "npm run test:watch --workspace @beadle/frontend",
     "test:e2e": "npm run test:e2e --workspace @beadle/frontend",
     "test:m2-browser": "npm run test:m2-browser --workspace @beadle/frontend",
+    "verify:demo": "npm run verify:demo --workspace @beadle/frontend",
     "test:m2-db": "npm run test:m2-db --workspace @beadle/frontend",
     "test:m2-native": "npm run test:m2-native --workspace @beadle/backend",
     "preview": "npm run preview --workspace @beadle/frontend",
