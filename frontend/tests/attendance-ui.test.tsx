@@ -272,6 +272,45 @@ it("retries an uncertain save with the exact operation ID and frozen input", asy
   expect(calls[0]).toEqual(calls[1]);
   await screen.findByText(/Draft saved at/);
 });
+it("pauses publishing after a rejection until the beadle tries again", async () => {
+  const f = fixture();
+  const normal = f.gateway.command;
+  f.gateway.command = vi
+    .fn()
+    .mockRejectedValueOnce(new AttendanceError("rejected", "Pause changes"))
+    .mockImplementation(normal);
+  render(f.view());
+  await ready();
+  await userEvent.click(
+    screen.getByRole("button", { name: "Review publication" }),
+  );
+  const review = within(screen.getByRole("dialog"));
+  await userEvent.click(review.getByRole("checkbox"));
+  await userEvent.click(
+    review.getByRole("button", { name: "Publish attendance" }),
+  );
+  expect(await review.findByRole("alert")).toHaveTextContent("Pause changes");
+  expect(
+    review.getByRole("button", { name: "Publish attendance" }),
+  ).toBeDisabled();
+  await userEvent.click(review.getByRole("button", { name: "Keep editing" }));
+  await userEvent.click(attendanceMark("Cruz, Tomas", "Absent"));
+  await userEvent.click(
+    screen.getByRole("button", { name: "Review publication" }),
+  );
+  const reopened = within(screen.getByRole("dialog"));
+  const retry = reopened.getByRole("button", { name: "Try publishing again" });
+  expect(retry).toBeDisabled();
+  await userEvent.click(reopened.getByRole("checkbox"));
+  await userEvent.click(retry);
+  await waitFor(() =>
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument(),
+  );
+  const calls = vi.mocked(f.gateway.command).mock.calls;
+  expect(calls.map(([action]) => action)).toEqual(["publish", "publish"]);
+  expect(calls[1]?.[1]).toMatchObject({ marks: { a: "P", b: "A" } });
+  expect(calls[1]?.[2]).not.toBe(calls[0]?.[2]);
+});
 it("detects a changed server revision on reconnect and never silently replays stale edits", async () => {
   const f = fixture();
   render(f.view());
