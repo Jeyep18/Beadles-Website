@@ -311,6 +311,94 @@ it("pauses publishing after a rejection until the beadle tries again", async () 
   expect(calls[1]?.[1]).toMatchObject({ marks: { a: "P", b: "A" } });
   expect(calls[1]?.[2]).not.toBe(calls[0]?.[2]);
 });
+async function rejectAutosave(f: ReturnType<typeof fixture>) {
+  const normal = f.gateway.command;
+  f.gateway.command = vi
+    .fn()
+    .mockRejectedValueOnce(new AttendanceError("rejected", "Pause changes"))
+    .mockImplementation(normal);
+  render(f.view());
+  await ready();
+  await userEvent.click(attendanceMark("Cruz, Tomas", "Absent"));
+  await screen.findByRole("alert", {}, { timeout: 3500 });
+}
+it("lets the beadle save edits made after a rejected autosave", async () => {
+  const f = fixture();
+  await rejectAutosave(f);
+  await userEvent.click(attendanceMark("Cruz, Amihan", "Late"));
+  await new Promise((resolve) => setTimeout(resolve, 3000));
+  expect(f.gateway.command).toHaveBeenCalledTimes(1);
+  await userEvent.click(screen.getByRole("button", { name: "Save draft again" }));
+  await ready();
+  const calls = vi.mocked(f.gateway.command).mock.calls;
+  expect(calls).toHaveLength(2);
+  expect(calls[1]?.[0]).toBe("save_draft");
+  expect(calls[1]?.[1]).toMatchObject({ marks: { a: "L", b: "A" } });
+  expect(calls[1]?.[2]).not.toBe(calls[0]?.[2]);
+  await userEvent.click(attendanceMark("Cruz, Amihan", "Absent"));
+  await waitFor(() => expect(f.gateway.command).toHaveBeenCalledTimes(3), {
+    timeout: 3500,
+  });
+});
+it("keeps the warning until a save succeeds after a rejected publish", async () => {
+  const f = fixture();
+  const normal = f.gateway.command;
+  f.gateway.command = vi
+    .fn()
+    .mockRejectedValueOnce(new AttendanceError("rejected", "Pause changes"))
+    .mockRejectedValueOnce(new AttendanceError("rejected", "Still paused"))
+    .mockImplementation(normal);
+  render(f.view());
+  await ready();
+  await userEvent.click(
+    screen.getByRole("button", { name: "Review publication" }),
+  );
+  const review = within(screen.getByRole("dialog"));
+  await userEvent.click(review.getByRole("checkbox"));
+  await userEvent.click(
+    review.getByRole("button", { name: "Publish attendance" }),
+  );
+  await review.findByRole("alert");
+  await userEvent.click(review.getByRole("button", { name: "Keep editing" }));
+  expect(
+    screen.queryByRole("button", { name: "Save draft again" }),
+  ).not.toBeInTheDocument();
+  await userEvent.click(attendanceMark("Cruz, Tomas", "Absent"));
+  await userEvent.click(screen.getByRole("button", { name: "Save draft again" }));
+  await waitFor(() =>
+    expect(screen.getByRole("alert")).toHaveTextContent("Still paused"),
+  );
+  await userEvent.click(screen.getByRole("button", { name: "Save draft again" }));
+  await ready();
+  expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  expect(
+    vi.mocked(f.gateway.command).mock.calls.map(([action]) => action),
+  ).toEqual(["publish", "save_draft", "save_draft"]);
+});
+it("offers a reconnect when the server check fails after a rejection", async () => {
+  const f = fixture();
+  await rejectAutosave(f);
+  vi.mocked(f.gateway.load).mockRejectedValueOnce(new Error("offline"));
+  act(() => {
+    window.dispatchEvent(new Event("focus"));
+  });
+  const review = screen.getByRole("button", { name: "Review publication" });
+  await waitFor(() => expect(review).toBeDisabled());
+  await screen.findByText(/Connection error/);
+  expect(screen.getByRole("alert")).toHaveTextContent("Pause changes");
+  expect(
+    screen.getByRole("button", { name: "Save draft again" }),
+  ).toBeDisabled();
+  await userEvent.click(
+    screen.getByRole("button", { name: "Retry connection / same operation" }),
+  );
+  await waitFor(() => expect(review).toBeEnabled());
+  expect(attendanceMark("Cruz, Tomas", "Absent")).toHaveAttribute(
+    "aria-pressed",
+    "true",
+  );
+  expect(f.gateway.command).toHaveBeenCalledTimes(1);
+});
 it("detects a changed server revision on reconnect and never silently replays stale edits", async () => {
   const f = fixture();
   render(f.view());

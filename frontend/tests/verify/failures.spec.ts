@@ -30,6 +30,19 @@ test("an unavailable service sends the beadle to the fallback sheet", async ({ p
   await capture("failure-unavailable");
 });
 
+test("a rejected autosave keeps the marks and offers another save", async ({ page, capture }) => {
+  await page.goto("/classes/cls-automata/meetings/ses-draft-1?preview=failure-unavailable");
+  const late = page
+    .getByRole("group", { name: "Attendance for Cruz, Amihan" })
+    .getByRole("button", { name: "Late" });
+  await late.click();
+  const saveAgain = page.getByRole("button", { name: "Save draft again" });
+  await expect(saveAgain).toBeEnabled();
+  await expect(late).toHaveAttribute("aria-pressed", "true");
+  await saveAgain.scrollIntoViewIfNeeded();
+  await capture("failure-autosave-rejected");
+});
+
 test("an uncertain publish is resolved by retrying the same operation", async ({ page, capture }) => {
   await publishDraft(page, "failure-uncertain-publish");
   const review = page.getByRole("dialog", { name: "Review before publishing" });
