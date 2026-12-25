@@ -1,10 +1,12 @@
 # Shared repository instructions
 
-Read `PROJECT_PLAN.md` before implementation. It names ownership, checkpoints, current commands and live-data gates. Read the applicable workspace instructions next. Product details remain in `docs/planning/mvp-development-plan.md`; interface work also requires `docs/planning/frontend-integration-contract.md` and existing callers/tests.
+Read `docs/planning/decisions.md` first. It holds John's current decisions and overrides older documents, including `PROJECT_PLAN.md`. When John makes or reverses a lasting decision, propose an update to it.
 
-John owns backend, feature behavior, security and integration. The frontend collaborator owns design/presentation. Reserve shared UI/state files before simultaneous edits. Use one existing reducer and command pathway. Frontend-folder location does not transfer auth/recovery/domain ownership.
+Read `PROJECT_PLAN.md` before implementation. It names checkpoints, current commands and live-data gates. Read the applicable workspace instructions next. Product details remain in `docs/planning/mvp-development-plan.md`; interface work also requires `docs/planning/frontend-integration-contract.md` and existing callers/tests.
 
-Keep one root install/lockfile and the existing stack. Do not add unrelated features, replace auth/state architecture or change the API/schema without the relevant approval. New contracts need both owners' review. Preserve stable enrollment IDs and role/class isolation.
+John owns the full stack: frontend, backend, security and integration. Use one existing reducer and command pathway.
+
+Keep one root install/lockfile and the existing stack. Do not add unrelated features, replace auth/state architecture or change the API/schema without the relevant approval. New contracts need John's review. Preserve stable enrollment IDs and role/class isolation.
 
 Use synthetic records only. Preserve publication/retry/revision/correction guarantees and the documented disconnected-loss warning. M4 hosted/device/operational/governance gates remain pending. Never treat a build, mocked endpoint or viewport emulation as hosted RLS/device acceptance.
 
