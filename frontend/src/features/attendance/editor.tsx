@@ -331,6 +331,9 @@ export function AttendanceEditor({
     !conflict &&
     !published &&
     gate !== "checking";
+  const canPublish =
+    canEdit && checked && command.online && gate === "ready";
+  const rejected = command.error?.kind === "rejected";
   const filteredRoster = state.confirmed.roster.filter((row) =>
     row.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   );
@@ -1035,10 +1038,23 @@ export function AttendanceEditor({
           )}
 
           {command.error && !command.uncertain && (
-            <Alert role="alert" variant="destructive">
+            <Alert role="alert" variant="destructive" className="grid gap-2">
               <AlertDescription className="text-xs leading-relaxed [overflow-wrap:anywhere]">
                 {command.error.message}
               </AlertDescription>
+              {rejected && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  className="w-full sm:w-auto sm:justify-self-start"
+                  disabled={!canPublish}
+                  onClick={() => void saveOrPublish("publish")}
+                >
+                  <RefreshCw aria-hidden="true" className="size-4" />
+                  Try publishing again
+                </Button>
+              )}
             </Alert>
           )}
 
@@ -1058,9 +1074,7 @@ export function AttendanceEditor({
             <Button
               type="button"
               className="w-full sm:w-auto"
-              disabled={
-                !canEdit || !checked || !command.online || gate !== "ready"
-              }
+              disabled={!canPublish || rejected}
               onClick={() => void saveOrPublish("publish")}
             >
               {command.busy ? "Publishing..." : "Publish attendance"}

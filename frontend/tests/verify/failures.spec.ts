@@ -24,6 +24,8 @@ test("an unavailable service sends the beadle to the fallback sheet", async ({ p
   await publishDraft(page, "failure-unavailable");
   const review = page.getByRole("dialog", { name: "Review before publishing" });
   await expect(review.getByRole("alert")).toContainText("use the approved fallback attendance sheet");
+  await expect(review.getByRole("button", { name: "Publish attendance" })).toBeDisabled();
+  await expect(review.getByRole("button", { name: "Try publishing again" })).toBeEnabled();
   await expect(published(page)).toHaveCount(0);
   await capture("failure-unavailable");
 });
