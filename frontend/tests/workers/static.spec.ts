@@ -78,8 +78,7 @@ test("favicon, mascot, and OG preview assets load and static JS avoids no-cache"
   request,
 }) => {
   for (const asset of [
-    "/favicon.ico",
-    "/favicon-32.png",
+    "/apple-touch-icon.png",
     "/og-preview.png",
     "/mascot/kiko-hero.png",
   ]) {
@@ -87,6 +86,14 @@ test("favicon, mascot, and OG preview assets load and static JS avoids no-cache"
     expect(r.status()).toBe(200);
   }
   const html = await (await request.get("/")).text();
+  const robots = await (await request.get("/robots.txt")).text();
+  for (const icon of ["/favicon.ico", "/favicon-32.png", "/favicon-96.png"]) {
+    expect(html).toContain(`href="${icon}"`);
+    expect(robots).toContain(`Allow: ${icon}$`);
+    const response = await request.get(icon, { maxRedirects: 0 });
+    expect(response.status()).toBe(200);
+    expect(response.headers()["x-robots-tag"]).toBeUndefined();
+  }
   expect(html).toContain('property="og:image"');
   expect(html).toContain('name="description"');
   const scriptMatch = html.match(/src="(\/assets\/[^"]+\.js)"/);

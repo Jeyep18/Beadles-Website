@@ -7,6 +7,9 @@ Allow: /demo$
 Allow: /assets/
 Allow: /mascot/
 Allow: /og-preview.png
+Allow: /favicon.ico$
+Allow: /favicon-32.png$
+Allow: /favicon-96.png$
 Allow: /apple-touch-icon.png$
 Allow: /googledc82c14faaea6062.html
 Allow: /googlea7a046ae2efbfb39.html
