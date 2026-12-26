@@ -18,6 +18,12 @@
   ! X-Robots-Tag
 /demo
   ! X-Robots-Tag
+/favicon.ico
+  ! X-Robots-Tag
+/favicon-32.png
+  ! X-Robots-Tag
+/favicon-96.png
+  ! X-Robots-Tag
 /apple-touch-icon.png
   ! X-Robots-Tag
 /assets/*
