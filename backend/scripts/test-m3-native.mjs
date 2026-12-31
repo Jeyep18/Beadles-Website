@@ -52,8 +52,16 @@ function sql(query) {
 const uid = (n) => `77330000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const ids = Array.from({ length: 8 }, (_, i) => `'${uid(i + 1)}'`).join(",");
 const classWhere = `class_id in(select id from public.classes where main_beadle_id in(${ids}))`;
+function openManagement() {
+  sql(`select private.set_launch_state(p_manager_access_open => true, p_app_hold => false, p_note => 'native test');
+    select private.set_class_capacity_controls(p_creation_open => true, p_note => 'native test');`);
+}
 function cleanup() {
   sql(`begin; set constraints all deferred;
+    select private.set_launch_state(false, false, true, 'native test finished');
+    select private.set_class_capacity_controls(p_creation_open => false, p_note => 'native test finished');
+    delete from public.class_consent_attestations where ${classWhere};
+    delete from public.privacy_consents where user_id in(${ids});
     drop trigger if exists m3_native_fail on public.attendance_records;
     drop function if exists private.m3_native_fail();
     delete from public.attendance_corrections where ${classWhere};
@@ -62,7 +70,7 @@ function cleanup() {
     delete from public.attendance_drafts where ${classWhere};
     delete from public.class_sessions where ${classWhere};
     delete from public.class_attendance_contacts where ${classWhere};
-    delete from public.audit_events where ${classWhere};
+    delete from public.audit_events where ${classWhere} or actor_id in(${ids});
     delete from public.mutation_receipts where actor_id in(${ids});
     delete from public.join_requests where ${classWhere};
     delete from public.class_invites where ${classWhere};
@@ -259,6 +267,11 @@ assert.equal(
 let started = false;
 try {
   started = true;
+  openManagement();
+  const notice = sql("select public.active_privacy_notice_version()");
+  const attested = { consent_attested: true, notice_version: notice };
+  const year = new Date().getUTCFullYear();
+  const term = { term_start_month: `${year}-08`, term_end_month: `${year}-12` };
   for (let n = 1; n <= 8; n++) {
     const email = `m3-native-${n}@${n === 7 ? "other.invalid" : "adnu.edu.ph"}`;
     sql(`insert into auth.users(id,aud,role,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data) values('${uid(n)}','authenticated','authenticated','${email}',now(),'{"provider":"google"}','{}');
@@ -286,6 +299,8 @@ try {
         code: `SYN${n}`,
         section: String(n),
         term: "Synthetic term",
+        ...term,
+        ...attested,
       },
       randomUUID(),
       "m2",
@@ -298,12 +313,12 @@ try {
   const names = fixture.roster.map(
     (row) => `${row.surname}, ${row.given_name}`,
   );
-  ok(await rpc(1, "add_roster", { class_id: cid, names }, randomUUID(), "m2"));
+  ok(await rpc(1, "add_roster", { class_id: cid, names, ...attested }, randomUUID(), "m2"));
   ok(
     await rpc(
       2,
       "add_roster",
-      { class_id: other, names: ["Other, Synthetic", "Other, Unregistered"] },
+      { class_id: other, names: ["Other, Synthetic", "Other, Unregistered"], ...attested },
       randomUUID(),
       "m2",
     ),
@@ -333,6 +348,8 @@ try {
         "m2",
       ),
     );
+  for (const n of [3, 4, 5, 6])
+    ok(await rpc(n, "accept_privacy", { notice_version: notice }, randomUUID(), "m2"));
   async function link(student, manager, classToken, enrollment) {
     const req = ok(
       await rpc(
@@ -524,7 +541,7 @@ try {
         await rpc(
           1,
           "add_roster",
-          { class_id: cid, names: newNames },
+          { class_id: cid, names: newNames, ...attested },
           randomUUID(),
           "m2",
         ),
@@ -1028,6 +1045,7 @@ try {
           {
             class_id: cid,
             names: Array.from({ length: 101 }, () => "Synthetic excessive row"),
+            ...attested,
           },
           randomUUID(),
           "m2",
@@ -1050,7 +1068,7 @@ try {
             scheduled_time: "15:00",
           }),
         ).message,
-        /meeting limit/,
+        /Meeting limit reached/,
       );
       sql(
         `delete from public.class_sessions where class_id='${cid}' and local_date between date '2020-01-02' and date '2020-01-01'+500`,
@@ -1066,7 +1084,7 @@ try {
         }),
       );
       assert.equal(limited.code, "P0001");
-      assert.match(limited.message, /Pilot write limit/);
+      assert.match(limited.message, /temporarily not accepting changes/);
       assert.deepEqual(
         ok(await rpc(1, "set_contact", input, operation)),
         accepted,
@@ -1093,29 +1111,39 @@ try {
       );
       assert.equal(inviteLimit.code, "P0001");
       assert.match(inviteLimit.message, /invitation limit/);
-      // Global receipt-count cap can be hit without touching any pre-existing data.
       sql(`insert into public.mutation_receipts(actor_id,operation_id,operation,input_hash,result,created_at)
-        select '${uid(2)}',gen_random_uuid(),'m4_quota_seed','synthetic','{}',now()-interval '1 day' from generate_series(1,8000)`);
-      assert.equal(
-        denied(await rpc(1, "set_contact", { ...input, revision: 2 })).code,
-        "P0001",
-      );
-      sql(
-        "delete from public.mutation_receipts where operation='m4_quota_seed'",
-      );
-      // Column size measures the expanded JSON payload, not TOAST/compression savings.
-      sql(`insert into public.mutation_receipts(actor_id,operation_id,operation,input_hash,result,created_at)
-        values('${uid(2)}',gen_random_uuid(),'m4_quota_seed','synthetic',jsonb_build_object('synthetic',repeat('x',67108864)),now()-interval '1 day')`);
-      assert.equal(
-        denied(await rpc(1, "set_contact", { ...input, revision: 2 })).code,
-        "P0001",
-      );
+        select '${uid(1)}',gen_random_uuid(),'m4_quota_seed','synthetic','{}',now()-interval '23 hours' from generate_series(1,5000)`);
+      const dailyLimit = denied(await rpc(1, "set_contact", { ...input, revision: 2 }));
+      assert.equal(dailyLimit.code, "P0001");
+      assert.match(dailyLimit.message, /temporarily not accepting changes/);
+      ok(await rpc(2, "set_contact", { ...input, class_id: other, revision: 0 }));
       sql(
         "delete from public.mutation_receipts where operation='m4_quota_seed'",
       );
       // Restore expected contact revision for the remaining disabled-manager check.
       sql(`delete from public.class_attendance_contacts where class_id='${cid}';
         insert into public.class_attendance_contacts(class_id,contact,approved_by,revision) values('${cid}','Synthetic channel','${uid(1)}',1)`);
+    },
+  );
+  await check(
+    "receipt and audit storage above 256 MiB pauses writes",
+    async () => {
+      // TRUNCATE gives the table a new file, so ROLLBACK also returns the disk space.
+      sql(`begin;
+        select private.m4_check_write_budget('${uid(2)}');
+        truncate public.mutation_receipts;
+        alter table public.mutation_receipts alter column result set storage external;
+        insert into public.mutation_receipts(actor_id,operation_id,operation,input_hash,result,created_at)
+          select '${uid(1)}',gen_random_uuid(),'m4_quota_seed','synthetic',jsonb_build_object('synthetic',repeat('x',53687091)),now()-interval '2 days'
+          from generate_series(1,6);
+        do $$ begin
+          perform private.m4_check_write_budget('${uid(2)}');
+          raise exception 'storage limit did not apply';
+        exception when sqlstate 'P0001' then
+          if sqlerrm not like '%temporarily not accepting changes%' then raise; end if;
+        end $$;
+        rollback;`);
+      sql(`select private.m4_check_write_budget('${uid(2)}')`);
     },
   );
   await check(
