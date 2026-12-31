@@ -8,6 +8,19 @@ Related docs:
 - [Operations runbook](../../backend/STAGING_OPERATIONS_RUNBOOK.md)
 - [Backup runbook](../../backend/STAGING_BACKUP_RUNBOOK.md)
 
+## Real-record rules
+
+John settled these on December 2, 2026 ([decisions](decisions.md)). They apply to self-service and manual approval:
+
+- The beadle shares the notice, gets each classmate's agreement before entering their name, keeps minimal proof and attests in the app.
+- Names come from classmates who agreed. Copying an official list from a professor, portal or registrar is outside this decision and needs the university's permission first.
+- Anyone who declines or withdraws stays on the regular attendance process with no penalty.
+
+| Still to settle | Owner | Affects |
+| --- | --- | --- |
+| The notice and consent message do not say what to do when a classmate is under 18 | John | Classes that include a minor |
+| The app does not tell beadles to avoid copying official lists | John | Beadle instructions |
+
 ## Live release (December 31, 2026)
 
 | Layer | Current verified state |
@@ -296,6 +309,7 @@ Check every row before opening applications on Jan 12:
 
 | Gate | Green criteria | If not green |
 | --- | --- | --- |
+| Real-record rules | Both open items in [Real-record rules](#real-record-rules) decided by John | Limit the first classes to consenting adults and tell beadles not to copy official lists |
 | Encrypted backup | Fresh verified `.tar.gpg` + `.sha256` on Google Drive (< 7 days old) | Run `backup-hosted.mjs` before opening |
 | Rehearsal (Phase 5) | Completed cleanly and restored to `0` real classes | Hold Jan 12 until rehearsal passes |
 | Email delivery (P1-4) | Custom domain verified + test applicant received mail, **OR** explicit decision to reply manually via Gmail (`applicant_emails_enabled = false`) | Keep `applicant_emails_enabled = false` until verified |
