@@ -24,6 +24,7 @@ type Application = {
 
 const statusLabels = { pending: "Pending", approved: "Approved", denied: "Declined" };
 const date = new Intl.DateTimeFormat("en-PH", { dateStyle: "long", timeZone: "Asia/Manila" });
+class ReviewDecisionError extends Error {}
 
 export function BetaReviewPage({ applicationId }: { applicationId: string }) {
   const { state, controller } = useAuth();
@@ -93,11 +94,27 @@ function ReviewApplication({ applicationId, userId }: { applicationId: string; u
     },
   });
   const decision = useMutation({
+    retry: false,
     mutationFn: async (value: Decision) => {
-      const { status, error } = await client!.rpc("decide_beta_application", { ...params, p_decision: value });
-      if (error) {
-        if (status === 409) throw new Error("This application has already been reviewed.");
-        throw new Error("The decision could not be confirmed. Reload the application before trying again.");
+      try {
+        const { status, error } = await client!.rpc("decide_beta_application", { ...params, p_decision: value });
+        if (error) {
+          if (error.message === "Manager access is suspended.") {
+            throw new ReviewDecisionError(
+              "Manager access for this account is suspended. Restore the account first (see the operations runbook).",
+            );
+          }
+          if (status === 409) throw new ReviewDecisionError("This application has already been reviewed.");
+          if (status === 401 || status === 403) {
+            throw new ReviewDecisionError("Only the operator can review applications.");
+          }
+          throw new ReviewDecisionError(
+            "The decision could not be confirmed. Reload the application before trying again.",
+          );
+        }
+      } catch (err) {
+        if (err instanceof ReviewDecisionError) throw err;
+        throw new Error("The decision could not be confirmed. Reload the application before trying again.", { cause: err });
       }
     },
     onSettled: () => application.refetch(),
