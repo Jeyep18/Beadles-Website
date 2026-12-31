@@ -12,6 +12,9 @@ This repository is public. Keep student or beadle names, personal accounts, back
 | 2026-12-15 | Cloudflare Pages is deployed by direct upload. Pushing or merging to GitHub does not deploy. Each deployment needs John's approval. |
 | 2026-12-15 | Launch state is controlled on the server with `private.set_launch_state`. Opening or pausing access needs no redeploy. |
 | 2026-12-15 | Off-PC backups are encrypted before upload. John keeps the passphrase, which is never shared in chat or committed. |
+| 2026-12-31 | Any verified `@adnu.edu.ph` account can self-activate class management on first class creation after a one-time responsibility acknowledgment, with no extra email code or operator approval (planned for the self-service release). Manual approval at `/apply` stays the tested fallback when activation is closed. |
+| 2026-12-31 | Active managed classes default to 2 per beadle, expandable up to 10 by requesting extra slots in the app when at the limit (reason required, one pending request per person), which John approves, partly approves, or declines in `/operator`. Joined and archived classes do not count, allowances do not expire, and reducing an allowance never removes classes. Decisions show in the app with no decision emails in this release; the 08:00 digest counts pending requests. |
+| 2026-12-31 | Self-service activation, class creation, capacity requests, and the platform active-class ceiling (60 to start; creation rate `allowance + 3` per account per 7 days) are controlled server-side without redeploy via `private.set_class_capacity_controls` (all switches start closed), alongside `private.set_launch_state`. Account suspension uses `pilot_beadles.enabled = false`. |
 
 ## Deferred
 
