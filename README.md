@@ -10,7 +10,7 @@ Beadles++ is an independent student project by John Francis Espiritu, not an off
 
 - Live app: https://beadle-app.pages.dev
 - Interactive demo (no sign-in needed): https://beadle-app.pages.dev/demo
-- Public privacy notice (`2026-12-31` in this branch; `2026-12-16` on the live Dec 2026 build): https://beadle-app.pages.dev/privacy
+- Public privacy notice (`2026-12-31` once migration `20261231140000` is applied; `2026-12-16` until then): https://beadle-app.pages.dev/privacy
 - Feature guide and about: https://beadle-app.pages.dev/guide · https://beadle-app.pages.dev/about
 
 The `/demo` route runs entirely in your browser tab with two fictional sample classes: *Automata 1* (beadle view for roll call, publish, corrections, and watermarked PDF export) and *Software Engineering* (student view showing only your own published marks). Demo edits reset on refresh and are never saved to the server.
@@ -54,7 +54,7 @@ The `/demo` route runs entirely in your browser tab with two fictional sample cl
 
 Education attendance records are sensitive personal information under the Philippine Data Privacy Act of 2012 (Republic Act No. 10173).
 
-- **Pre-entry classmate consent.** Before creating a real class or adding classmates later, the beadle must share the `/privacy` notice, collect affirmative consent from each listed classmate, and record a server-validated consent attestation against the active notice version (`2026-12-31`). Classmates who decline or withdraw stay on the existing class sheet with no penalty.
+- **Pre-entry classmate consent.** Before creating a real class or adding classmates later, the beadle must share the `/privacy` notice, collect affirmative consent from each listed classmate, and record a server-validated consent attestation against the active notice version (`2026-12-31` once migration `20261231140000` is applied; `2026-12-16` until then). Classmates who decline or withdraw stay on the existing class sheet with no penalty.
 - **Database-enforced isolation.** PostgreSQL RLS and server RPCs restrict full rosters and unpublished drafts to the class's main beadle, restrict student reads to their own linked published marks, and block non-`@adnu.edu.ph` accounts via the `before_user_created` Auth hook.
 - **Data minimization.** Excuse letters, medical notes, and personal explanations are never stored in Beadles++; only a reasonless boolean Excused tag is recorded on verified absences. Attendance data does not persist in offline browser storage.
 - **Scheduled automatic deletion.** Real class records stay available during the semester and a 3-month post-semester recovery window, then are purged automatically by `pg_cron` (`beadles-retention-purge`) on the last day of the third calendar month after the semester end month (Asia/Manila). Access requests, class slot requests, and feedback expire after 12 months; retry receipts prune after 14 days.

@@ -903,11 +903,13 @@ export function AboutPage() {
   const demo = useDemo();
   const launch = useLaunchStatus({ enabled: !demo });
   const activationOpen = !demo && launch.data?.activationOpen === true;
-  const applyLabel = activationOpen
-    ? "Start managing classes"
-    : !demo && launch.data?.applicationsOpen
-      ? "Apply for early access"
-      : "Beadle applications & status";
+  const appHold = !demo && launch.data?.appHold === true;
+  const applyLabel =
+    activationOpen && !appHold
+      ? "Start managing classes"
+      : !activationOpen && !demo && launch.data?.applicationsOpen
+        ? "Apply for early access"
+        : "Beadle applications & status";
 
   return (
     <section

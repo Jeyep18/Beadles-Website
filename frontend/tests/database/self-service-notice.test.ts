@@ -1,8 +1,4 @@
 // @vitest-environment node
-// Real embedded PostgreSQL checks for 20261231140000_self_service_notice.sql:
-// baseline guards, default update, null email pause preservation, historical
-// consent preservation with renewal enforcement, and version checks on
-// self-service activation and class capacity requests.
 import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -97,7 +93,6 @@ describe("self-service privacy notice migration (real embedded PostgreSQL)", () 
     await db.query("select private.set_manager_access_open(true)");
     await db.query("select private.set_class_capacity_controls(true, true, true, 60, 'synthetic setup')");
 
-    // Existing manager and student accept the 2026-12-16 notice before the migration runs.
     await m2(db, 1, "activate_manager_access", {
       responsibility_version: RESPONSIBILITY_VERSION,
       notice_version: OLD_NOTICE,
@@ -148,7 +143,6 @@ describe("self-service privacy notice migration (real embedded PostgreSQL)", () 
     );
     expect(email.rows).toEqual([{ email_notice_version: NOTICE, applicant_emails_enabled: false }]);
 
-    // Existing 2026-12-16 acknowledgment stays in history, and the user is asked again.
     expect(
       await asUser<{ notice_version: string }>(db, 2, "select notice_version from public.privacy_consents"),
     ).toEqual([{ notice_version: OLD_NOTICE }]);
@@ -184,7 +178,6 @@ describe("self-service privacy notice migration (real embedded PostgreSQL)", () 
       }),
     ).toEqual({ id: uid(3), state: "active" });
 
-    // Manager 1 is at the 2-class limit and must use the new notice version to request slots.
     await expect(
       m2(db, 1, "request_class_capacity", {
         requested_slots: 2,
@@ -199,6 +192,45 @@ describe("self-service privacy notice migration (real embedded PostgreSQL)", () 
         notice_version: NOTICE,
       }),
     ).toEqual({ id: expect.any(String), state: "pending" });
+  });
+
+  it("resets a suspended pilot_beadles row to hold only the suspension", async () => {
+    await db.query(
+      "update public.pilot_beadles set enabled = false, class_allowance = 5 where user_id = $1",
+      [uid(3)],
+    );
+    await db.query(
+      `update public.pilot_beadles
+       set class_allowance = default,
+           activated_at = null,
+           responsibility_version = null
+       where user_id = $1 and enabled = false`,
+      [uid(3)],
+    );
+    const row = await db.query<{
+      enabled: boolean;
+      class_allowance: number;
+      activated_at: string | null;
+      responsibility_version: string | null;
+    }>(
+      `select enabled, class_allowance, activated_at, responsibility_version
+       from public.pilot_beadles where user_id = $1`,
+      [uid(3)],
+    );
+    expect(row.rows).toEqual([
+      {
+        enabled: false,
+        class_allowance: 2,
+        activated_at: null,
+        responsibility_version: null,
+      },
+    ]);
+    await expect(
+      m2(db, 3, "activate_manager_access", {
+        responsibility_version: RESPONSIBILITY_VERSION,
+        notice_version: NOTICE,
+      }),
+    ).rejects.toThrow("Manager access is suspended.");
   });
 
   it("keeps a null email notice pause intact when the migration runs", async () => {

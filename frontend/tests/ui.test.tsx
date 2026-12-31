@@ -468,6 +468,9 @@ describe("local UI", () => {
       await screen.findByRole("link", { name: /Start managing classes/ }),
     ).toHaveAttribute("href", "/apply");
     expect(screen.getAllByRole("link", { name: /Try the demo/ })[0]).toHaveAttribute("href", "/demo");
+    expect(
+      screen.getByText(/Sign in with your @adnu\.edu\.ph account to create a class\./),
+    ).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Student sign-in" })).toHaveAttribute(
       "href",
       "#student-sign-in",
@@ -494,6 +497,95 @@ describe("local UI", () => {
     expect(
       await screen.findByRole("link", { name: "Beadle applications & status" }),
     ).toHaveAttribute("href", "/apply");
+  });
+
+  it("keeps neutral buttons during a hold or loading and hides the create-class hint when creation is closed", async () => {
+    const heldGateway = {
+      applicationsOpen: async () => false,
+      launchStatus: async () => ({
+        applicationsOpen: false,
+        appHold: true,
+        activationOpen: true,
+        classCreationOpen: true,
+        capacityRequestsOpen: true,
+      }),
+      load: vi.fn(),
+      command: vi.fn(),
+    } as unknown as ClassesGateway;
+
+    const heldLanding = show(new AuthController(null, new QueryClient()), "/", heldGateway);
+    expect(await screen.findByText(/Workspace access is currently paused/)).toBeVisible();
+    expect(screen.getByRole("link", { name: "Beadle applications & status" })).toHaveAttribute(
+      "href",
+      "/apply",
+    );
+    expect(screen.queryByRole("link", { name: /Start managing classes/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sign in with your @adnu\.edu\.ph account to create a class\./)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Student sign-in" })).toHaveAttribute(
+      "href",
+      "#student-sign-in",
+    );
+    heldLanding.unmount();
+
+    const heldAbout = show(new AuthController(null, new QueryClient()), "/about", heldGateway);
+    expect(await screen.findByRole("link", { name: "Beadle applications & status" })).toHaveAttribute(
+      "href",
+      "/apply",
+    );
+    expect(screen.queryByRole("link", { name: /Start managing classes/ })).not.toBeInTheDocument();
+    heldAbout.unmount();
+
+    const creationClosedGateway = {
+      applicationsOpen: async () => false,
+      launchStatus: async () => ({
+        applicationsOpen: false,
+        appHold: false,
+        activationOpen: true,
+        classCreationOpen: false,
+        capacityRequestsOpen: false,
+      }),
+      load: vi.fn(),
+      command: vi.fn(),
+    } as unknown as ClassesGateway;
+
+    const creationClosedLanding = show(
+      new AuthController(null, new QueryClient()),
+      "/",
+      creationClosedGateway,
+    );
+    expect(await screen.findByRole("link", { name: /Start managing classes/ })).toHaveAttribute(
+      "href",
+      "/apply",
+    );
+    expect(screen.queryByText(/Sign in with your @adnu\.edu\.ph account to create a class\./)).not.toBeInTheDocument();
+    expect(screen.getByRole("link", { name: "Student sign-in" })).toHaveAttribute(
+      "href",
+      "#student-sign-in",
+    );
+    creationClosedLanding.unmount();
+
+    const loadingGateway = {
+      applicationsOpen: () => new Promise<boolean>(() => {}),
+      launchStatus: () => new Promise(() => {}),
+      load: vi.fn(),
+      command: vi.fn(),
+    } as unknown as ClassesGateway;
+
+    const loadingLanding = show(new AuthController(null, new QueryClient()), "/", loadingGateway);
+    expect(await screen.findByRole("link", { name: "Beadle applications & status" })).toHaveAttribute(
+      "href",
+      "/apply",
+    );
+    expect(screen.queryByRole("link", { name: /Start managing classes/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Apply for early access/ })).not.toBeInTheDocument();
+    expect(screen.queryByText(/Sign in with your @adnu\.edu\.ph account to create a class\./)).not.toBeInTheDocument();
+    loadingLanding.unmount();
+
+    show(new AuthController(null, new QueryClient()), "/about", loadingGateway);
+    expect(await screen.findByRole("link", { name: "Beadle applications & status" })).toHaveAttribute(
+      "href",
+      "/apply",
+    );
   });
 
   it("keeps neutral wording on landing and About if launch status fails", async () => {

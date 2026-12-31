@@ -68,7 +68,7 @@ A few important things to know up front:
 Sign in with your verified `@adnu.edu.ph` Google account at https://beadle-app.pages.dev/. Confirm the beadle responsibilities once to start managing classes. No manual application or extra email code is needed.
 
 **How many classes can I manage?**
-Every beadle starts with 2 active managed classes. Classes you join as a student and archived classes do not count toward your limit. Archive a finished class to free a slot. If you manage more than 2 active classes, you can request extra slots up to 10 active classes in the app once you reach your limit. John reviews each request and decisions show in the app.
+Every beadle starts with 2 active managed classes. Classes you join as a student and archived classes do not count toward your limit. Archive a finished class to free a slot. If you need more than 2 active classes, you can request extra slots up to 10 active classes in the app once you reach your limit. John reviews each request and decisions show in the app.
 
 **What if I want to check, correct, or remove my data without creating an account?**
 You can ask your class beadle for routine spelling or mark fixes, or contact me directly at jfrancis.espiritu@gmail.com for RA 10173 access, correction, consent withdrawal, or erasure requests even if you never signed in to Beadles++.
