@@ -68,7 +68,7 @@ Education attendance records are sensitive personal information under the Philip
 Verified baseline as of December 2026:
 - Live frontend deployed on Cloudflare Pages (`https://beadle-app.pages.dev`, deployment `6f43134a`) with the redesigned UI, `/demo`, `/privacy` (`2026-12-31`), `/about`, `/guide`, and `/operator`.
 - Supabase project (`beadle-m1-staging`, Free plan) running all 27 ordered migrations, 6 scheduled `pg_cron` jobs, and the `beta-email` Edge Function.
-- Public `/demo` is open without sign-in. Beadle applications (`applications_open = false`) and workspace access (`manager_access_open = false`, `app_hold = true`) remain closed, along with self-service activation, class creation and slot requests, pending the January 2027 launch checklist, synthetic rehearsal, and go/no-go review.
+- Public `/demo` is open without sign-in. Beadle applications (`applications_open = false`) and workspace access (`manager_access_open = false`, `app_hold = true`) remain closed, along with self-service activation, class creation and slot requests, pending the January 2027 launch checklist, local rehearsal, and go/no-go review.
 - Local Docker load tests (30 concurrent draft saves and 20 concurrent publishes on 50- and 100-student synthetic rosters) passed with worst-case p95 latency of 239.8 ms and zero errors or duplicate rows.
 
 ## Run and test locally
