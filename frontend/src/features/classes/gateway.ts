@@ -90,7 +90,22 @@ export interface BeadleApplication {
   submitted_at: string;
   reviewed_at: string | null;
 }
+export interface CapacityRequest {
+  id: string;
+  user_id: string;
+  requested_slots: number;
+  reason: string;
+  status: "pending" | "approved" | "partially_approved" | "declined";
+  granted_slots: number | null;
+  allowance_before: number;
+  allowance_after: number | null;
+  decision_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+  notice_version: string;
+}
 export interface WorkspaceData {
+  capacityRequests?: CapacityRequest[];
   canCreate: boolean;
   managerAccess?: {
     status: "none" | "active" | "suspended";
@@ -115,6 +130,7 @@ export interface WorkspaceData {
   consentVersion?: string | null;
 }
 export type CommandAction =
+  | "request_class_capacity"
   | "activate_manager_access"
   | "create_class"
   | "edit_class"
@@ -253,6 +269,18 @@ const commandMessages = new Map<string, string>([
     "Weekly class creation limit reached.",
     "You have reached your seven-day class creation limit. Please try again later.",
   ],
+  ["Capacity requests are closed.", "Requests for more class slots are paused. Try again later."],
+  ["Invalid requested slots.", "Request between 1 and 8 additional class slots."],
+  ["Invalid capacity reason.", "Enter a reason between 10 and 500 characters."],
+  ["Class allowance exceeds 10.", "A manager can have up to 10 class slots."],
+  ["Class slots still available.", "Use your remaining class slots before requesting more."],
+  ["Capacity request already pending.", "You already have a pending request for more class slots."],
+  ["Invalid granted slots.", "Grant between zero and the number of slots requested."],
+  ["Decision note too long.", "Keep the decision note to 500 characters or fewer."],
+  ["Manager unavailable.", "This manager is no longer available. Refresh the list."],
+  ["Invalid class allowance.", "Choose a class allowance between 1 and 10."],
+  ["Adjustment note required.", "Explain why you are changing this class allowance."],
+  ["Class allowance changed.", "The class allowance changed. Refresh before adjusting it."],
   [
     "Class limit reached.",
     "Class limit reached. Archive a finished class before creating another.",
@@ -413,6 +441,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         permission,
         accessOpen,
         applicationRes,
+        capacityRes,
         classes,
         enrollments,
         requests,
@@ -434,6 +463,15 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
           )
           .eq("user_id", userId)
           .limit(1),
+        client
+          .from("class_capacity_requests")
+          .select(
+            "id,user_id,requested_slots,reason,status,granted_slots,allowance_before,allowance_after,decision_note,created_at,reviewed_at,notice_version",
+          )
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .limit(10),
         selectAllRows<ClassRecord>(
           client,
           "classes",
@@ -483,6 +521,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
           permission,
           accessOpen,
           applicationRes,
+          capacityRes,
           classes,
           enrollments,
           requests,
@@ -521,6 +560,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         },
         managerAccessOpen,
         application: appRow,
+        capacityRequests: (capacityRes.data ?? []) as CapacityRequest[],
         classes: (classes.data ?? []) as ClassRecord[],
         enrollments: (enrollments.data ?? []) as Enrollment[],
         requests: (requests.data ?? []) as JoinRequest[],

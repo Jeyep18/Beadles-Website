@@ -453,7 +453,7 @@ describe("public launch hardening (real embedded PostgreSQL)", () => {
     const purged = await db.query<{ r: { applications: number; feedback: number } }>(
       "select private.purge_expired_applications_and_feedback() r",
     );
-    expect(purged.rows[0]!.r).toEqual({ applications: 1, feedback: 1 });
+    expect(purged.rows[0]!.r).toEqual({ applications: 1, feedback: 1, capacity_requests: 0 });
     expect(await count("select count(*) n from public.audit_events where entity_id=$1", [oldApp])).toBe(0);
     expect(await count("select count(*) n from public.beadle_applications where user_id=$1", [uid(1)])).toBe(1);
     expect(await count("select count(*) n from public.beadle_applications where user_id=$1", [uid(6)])).toBe(0);

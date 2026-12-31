@@ -45,6 +45,7 @@ export interface DigestEmailJob {
   recipient: string;
   date: string;
   pendingApplications: number;
+  pendingCapacityRequests?: number;
   newApplications: number;
   feedback: number;
   feedbackAverage: number | null;
@@ -163,6 +164,7 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
     const action = "Open the operator page";
     const lines = [
       `Pending applications: ${job.pendingApplications}${job.newApplications ? ` (${job.newApplications} new)` : ""}`,
+      ...(job.pendingCapacityRequests === undefined ? [] : [`Pending capacity requests: ${job.pendingCapacityRequests}`]),
       `In-app feedback: ${withAverage(job.feedback, job.feedbackAverage, "response")}`,
       `Demo feedback: ${withAverage(job.demoFeedback, job.demoAverage, "response")}`,
       `Emails needing attention: ${job.emailIssues}`,
@@ -182,12 +184,17 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
       `<p><a href="${escapeHtml(url)}">${action}</a></p>`,
       "<p>Beadles++</p>",
     ].join("");
-    const needsAction = job.pendingApplications + job.emailIssues;
+    const needsAction = job.pendingApplications || job.pendingCapacityRequests || job.emailIssues;
+    const subjectCounts = [
+      plural(job.pendingApplications, "pending application"),
+      ...(job.pendingCapacityRequests ? [plural(job.pendingCapacityRequests, "pending capacity request")] : []),
+      plural(job.emailIssues, "email issue"),
+    ];
     return {
       from,
       to: [job.recipient],
       subject: needsAction
-        ? `Beadles++ daily summary: ${plural(job.pendingApplications, "pending application")}, ${plural(job.emailIssues, "email issue")}`
+        ? `Beadles++ daily summary: ${subjectCounts.join(", ")}`
         : "Beadles++ daily summary",
       text,
       ...(plainTextOnly ? {} : { html }),
