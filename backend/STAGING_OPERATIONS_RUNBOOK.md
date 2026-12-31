@@ -38,6 +38,61 @@ How each setting behaves:
 - **Authorization stays in the database.** Intake and manager access are enforced server-side. `app_hold` only controls whether the web app shows the workspace or the "temporarily unavailable" screen to non-operators.
 - **It fails safe.** If the website can't read the status on first load, it shows the hold screen.
 
+### Self-service and capacity switches (requires the self-service release)
+
+Once the self-service release is deployed (in order: encrypted backup → hosted migrations → `beta-email` Edge Function → frontend upload → Jan 5–9 synthetic rehearsal → Jan 11 go/no-go), three additional owner-only switches (`activation`, `creation`, `requests`) and the platform active-class ceiling (`60` to start) live in the database and start closed (`false`). Change any subset without redeploying via `private.set_class_capacity_controls(p_activation_open, p_creation_open, p_requests_open, p_active_class_ceiling, p_note)`; passing `null` leaves a value alone.
+
+| Goal | SQL |
+| --- | --- |
+| Open self-service activation, class creation, and capacity requests (starting ceiling 60) | `select private.set_class_capacity_controls(p_activation_open => true, p_creation_open => true, p_requests_open => true, p_active_class_ceiling => 60, p_note => 'open self-service');` |
+| Pause self-activation only (existing beadles keep working; `/apply` shows manual form when `applications_open = true`) | `select private.set_class_capacity_controls(p_activation_open => false, p_note => 'pause self-activation');` |
+| Pause new class creation only (existing beadles keep managing existing classes; also stops manually approved beadles from creating new classes) | `select private.set_class_capacity_controls(p_creation_open => false, p_note => 'pause class creation');` |
+| Pause extra-slot capacity requests only | `select private.set_class_capacity_controls(p_requests_open => false, p_note => 'pause capacity requests');` |
+| Change the platform active-class ceiling without redeploy | `select private.set_class_capacity_controls(p_active_class_ceiling => 60, p_note => 'adjust ceiling');` |
+| Close all three self-service switches (pre-launch / rehearsal restore) | `select private.set_class_capacity_controls(false, false, false, 60, 'restore prelaunch');` |
+
+How `private.set_class_capacity_controls` interacts with `private.set_launch_state`:
+
+- **`private.set_launch_state` keeps its existing scope.** It still controls `applications_open`, `manager_access_open`, and `app_hold`.
+- **Closing `manager_access_open` stops existing beadles too.** Closing `activation` or `creation` does not stop existing beadles from managing existing classes.
+- **New class creation needs `creation` open even for manually approved beadles.** If using the manual-approval fallback after self-service migrations are applied, keep `p_activation_open => false` and set `p_creation_open => true`.
+- **Rollback to manual approval preserves data.** Close activation (and creation if needed) with `private.set_class_capacity_controls(...)`, then reopen manual intake with `private.set_launch_state(p_applications_open => true, ...)`. Existing classes and records stay untouched.
+
+#### Pre-opening denied-applicant safety review (requires the self-service release)
+
+Suspension uses `pilot_beadles.enabled = false`. Because a verified `@adnu.edu.ph` account without a `public.pilot_beadles` row can self-activate once activation opens, run this review **before** setting `p_activation_open => true` and insert a disabled row for anyone previously declined over a safety or misuse concern.
+
+1. Read-only query listing all denied applications and any existing `pilot_beadles` status:
+
+```sql
+select
+  a.id as application_id,
+  a.user_id,
+  a.applicant_email,
+  a.applicant_name,
+  a.submitted_at,
+  a.reviewed_at,
+  a.decision_note,
+  pb.enabled as pilot_beadle_enabled
+from public.beadle_applications a
+left join public.pilot_beadles pb on pb.user_id = a.user_id
+where a.status = 'denied'
+order by a.reviewed_at desc nulls last, a.submitted_at desc;
+```
+
+2. Guarded insert template for each declined applicant who must remain blocked (replace `<auth-user-uuid>` after verifying the row above; writes a row only if that UUID has a `denied` application):
+
+```sql
+insert into public.pilot_beadles (user_id, enabled)
+select a.user_id, false
+from public.beadle_applications a
+where a.user_id = '<auth-user-uuid>'
+  and a.status = 'denied'
+on conflict (user_id) do update
+set enabled = false
+returning user_id, enabled;
+```
+
 ## Shared Wi-Fi and public demo feedback (P1-11)
 
 The active campus setting (applied December 15, 2026) allows 30 accepted responses per network per Manila calendar day. The installation default is 3. The separate rolling 24-hour limits remain 300 accepted responses overall and 25 individual demo notification emails. Additional accepted feedback still appears in the dashboard. A single network could use all 25 notifications or submit another 30 responses after midnight.
@@ -85,11 +140,11 @@ from days order by d;
 
 ## Operator page
 
-Sign in with the operator account and open `/operator` (account menu → Operator). It lists pending beadle applications with Approve/Decline (each asks for confirmation), recent decisions, failed or needs-review email jobs, the latest signed-in and demo feedback, and the current launch switches. Switches are read-only there; change them with the SQL above. Approval emails are still manual while applicant emails are off.
+Sign in with the operator account and open `/operator` (account menu → Operator). It lists pending beadle applications with Approve/Decline (each asks for confirmation), recent decisions, failed or needs-review email jobs, the latest signed-in and demo feedback, and the current launch switches. Switches are read-only there; change them with the SQL above. Approval emails are still manual while applicant emails are off. Once deployed (*requires the self-service release*), `/operator` also lists pending extra-slot capacity requests (submitted only at a beadle's limit, with a required reason and one pending request per person) for John to approve, partly approve, or decline; decisions show in the app with no decision emails in this release.
 
 ## Daily operator digest
 
-`beadles-operator-digest` (installed by [beta-cron.sql](supabase/beta-cron.sql)) runs `private.enqueue_operator_digest()` at 08:00 Asia/Manila. On days with something to report (pending applications, new applications or feedback in the last 24 hours, or failed/needs-review email jobs) it queues one `digest` email to the operator with those counts, the launch switches and a link to `/operator`. Quiet days send nothing. It uses the same queue, sender and pause control (`email_notice_version`) as the other operator emails. To stop it: `select cron.unschedule('beadles-operator-digest');`.
+`beadles-operator-digest` (installed by [beta-cron.sql](supabase/beta-cron.sql)) runs `private.enqueue_operator_digest()` at 08:00 Asia/Manila. On days with something to report (pending applications, new applications or feedback in the last 24 hours, or failed/needs-review email jobs — plus pending capacity requests once the self-service migrations and updated `beta-email` function are deployed, *requires the self-service release*) it queues one `digest` email to the operator with those counts, the launch switches and a link to `/operator`. Quiet days send nothing. It uses the same queue, sender and pause control (`email_notice_version`) as the other operator emails. To stop it: `select cron.unschedule('beadles-operator-digest');`.
 
 ## Outage fallback ownership and reconciliation
 
@@ -258,12 +313,27 @@ All owner maintenance routines live in `private`, run with `security definer`, a
   returning user_id;
   ```
 
-  Keep the disabled row in `public.pilot_beadles` so re-signing in does not re-enable it.
+  Keep the disabled row in `public.pilot_beadles` so re-signing in does not re-enable it. Under the self-service release (*requires the self-service release*), to suspend an account that has not yet activated (no `pilot_beadles` row yet), insert a disabled row directly:
+
+  ```sql
+  insert into public.pilot_beadles (user_id, enabled)
+  select u.id, false
+  from auth.users u
+  where u.id = '<auth-user-uuid>'
+  on conflict (user_id) do update
+  set enabled = false
+  returning user_id, enabled;
+  ```
 - **Instructor substitution.** When the main beadle is absent or paused, the course professor records attendance on the restricted fallback sheet or designates a substitute under the class's existing process. Never share a beadle's Google session or issue temporary in-app manager grants for a single meeting.
 - **Reconciliation on return.** Once the main beadle returns or a verified replacement is approved, refresh the class roster and meeting state and reconcile the fallback sheet row-by-row against Beadles++ by stable enrollment ID before resuming app-led publication.
 
 ### Capacity and first-intake guardrails
 
-- Keep first-intake onboarding capped through the manual approval gate (`private.set_launch_state` / `private.manager_access_config.approvals_open`), the per-beadle cap of 10 active classes (100 enrollments per class), and an initial operator target of 25–30 approved beadles.
+- **Manual-approval baseline / fallback:** Keep first-intake onboarding capped through the manual approval gate (`private.set_launch_state` / `private.manager_access_config.approvals_open`), the per-beadle cap of 10 active classes (100 enrollments per class), and an initial operator target of 25–30 approved beadles.
+- **Self-service capacity guardrails (*requires the self-service release*):**
+  - **Per-beadle allowance:** 2 active managed classes by default, expandable up to 10 with operator-approved extra-slot requests in `/operator` (requested only at the limit, reason required, one pending request per person). Joined and archived classes do not count, allowances do not expire, and reducing an allowance never removes existing classes.
+  - **Platform active-class ceiling:** 60 active classes to start (the existing 25–30 beadle target × 2), adjusted without redeploy via `private.set_class_capacity_controls(p_active_class_ceiling => ...)`.
+  - **Creation rate limit:** `allowance + 3` classes per account per 7 days.
+  - **Switch isolation:** `private.set_class_capacity_controls` can pause activation, new class creation, or capacity requests independently without stopping existing beadles from managing existing classes (closing `manager_access_open` via `private.set_launch_state` stops existing beadles too).
 - Monitor the write budget: 120 writes per account per minute, 5,000 per account per rolling 24 hours, and 256 MiB of combined `mutation_receipts` plus `audit_events` relation size (shared advisory lock `7726002`). Check `select pg_size_pretty(pg_total_relation_size('public.mutation_receipts') + pg_total_relation_size('public.audit_events'));` weekly. Relation size only shrinks after `VACUUM FULL`; if the size limit trips, run `select private.prune_mutation_receipts();` and then, in a maintenance window with writes paused, `vacuum full public.mutation_receipts;` before reopening writes.
-- Review budget consumption after each week of the initial cohort, stop expanding approvals at 75%, pause app-led recording before 90%, and confirm database lock waits and latency before lifting the cohort cap.
+- Review budget consumption after each week of the initial cohort, stop expanding approvals or raising the platform ceiling at 75%, pause app-led recording before 90%, and confirm database lock waits and latency before lifting the cap.
