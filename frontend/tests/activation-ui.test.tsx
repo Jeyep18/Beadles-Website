@@ -1063,6 +1063,17 @@ describe("Slice D activation and class usage UI", () => {
       expect(screen.queryByText("Request beadle access")).not.toBeInTheDocument();
     });
 
+    it("keeps the self-service page when a later launch check fails", async () => {
+      const app = await renderApp({ path: "/apply", signedIn: false });
+      await screen.findByRole("heading", { level: 1, name: "Start managing classes" });
+      vi.mocked(app.classesGateway.launchStatus!).mockRejectedValue(new Error("offline"));
+      await act(() => app.queryClient.refetchQueries({ queryKey: ["launch-status"] }));
+      await waitFor(() =>
+        expect(app.queryClient.getQueryState(["launch-status"])?.status).toBe("error"),
+      );
+      expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Start managing classes");
+    });
+
     it("keeps account switching available when an auth error and a launch-status failure coincide", async () => {
       await renderApp({
         path: "/apply",

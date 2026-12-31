@@ -202,10 +202,8 @@ export function ApplyPage() {
     retry: false,
     refetchOnMount: "always",
   });
-  const activationOpen =
-    launchStatus.isSuccess && launchStatus.data.activationOpen === true;
-  const classCreationOpen =
-    launchStatus.isSuccess && launchStatus.data.classCreationOpen === true;
+  const activationOpen = launchStatus.data?.activationOpen === true;
+  const classCreationOpen = launchStatus.data?.classCreationOpen === true;
   const launchStatusFailed =
     !launchStatus.data && launchStatus.errorUpdateCount > 0;
   const launchStatusLoading = launchStatus.isLoading && !launchStatusFailed;
