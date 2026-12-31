@@ -303,6 +303,7 @@ describe("V4 Beadles++ release database contracts", () => {
   it("blocks closed managers from managed classes while preserving their student access in other classes", async () => {
     // Temporarily open approvals to create classes, a draft, a published session, and cross-enrollment
     await db.query("select private.set_manager_access_open(true)");
+    await db.query("select private.set_class_capacity_controls(p_creation_open => true)");
 
     const v5Meta = {
       term_start_month: "2026-08",

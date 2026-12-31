@@ -96,6 +96,7 @@ describe("public launch hardening (real embedded PostgreSQL)", () => {
     }
     await db.query("insert into public.pilot_beadles(user_id) values($1)", [uid(1)]);
     await db.query("select private.set_manager_access_open(true)");
+    await db.query("select private.set_class_capacity_controls(p_creation_open => true)");
 
     const created = await m2(db, 1, "create_class", {
       title: "Synthetic Hardening",

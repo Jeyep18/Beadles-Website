@@ -92,6 +92,12 @@ export interface BeadleApplication {
 }
 export interface WorkspaceData {
   canCreate: boolean;
+  managerAccess?: {
+    status: "none" | "active" | "suspended";
+    classAllowance: number;
+    activatedAt: string | null;
+    responsibilityVersion: string | null;
+  };
   /** V4: whether operator has globally opened beadle approvals. */
   managerAccessOpen?: boolean;
   /** V4: the signed-in user's own beadle beta application, if any. */
@@ -109,6 +115,7 @@ export interface WorkspaceData {
   consentVersion?: string | null;
 }
 export type CommandAction =
+  | "activate_manager_access"
   | "create_class"
   | "edit_class"
   | "archive_class"
@@ -135,6 +142,9 @@ export interface CommandResult {
 export interface LaunchStatus {
   applicationsOpen: boolean;
   appHold: boolean;
+  activationOpen?: boolean;
+  classCreationOpen?: boolean;
+  capacityRequestsOpen?: boolean;
 }
 export interface ClassesGateway {
   applicationsOpen(): Promise<boolean>;
@@ -218,6 +228,30 @@ const commandMessages = new Map<string, string>([
   [
     "All 23 active class slots are in use.",
     "All active class slots are in use.",
+  ],
+  [
+    "Manager activation is closed.",
+    "New manager access is paused. Please try again later.",
+  ],
+  [
+    "Manager access is suspended.",
+    "Your manager access is suspended. Contact the operator.",
+  ],
+  [
+    "Manager responsibilities have changed.",
+    "Review the latest manager responsibilities before continuing.",
+  ],
+  [
+    "Class creation is closed.",
+    "New classes are paused. You can still manage existing classes.",
+  ],
+  [
+    "Platform class capacity reached.",
+    "All class slots are in use. Please try again later.",
+  ],
+  [
+    "Weekly class creation limit reached.",
+    "You have reached your seven-day class creation limit. Please try again later.",
   ],
   [
     "Class limit reached.",
@@ -350,7 +384,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
     },
     async launchStatus() {
       const { data, error } = await client.rpc("launch_status");
-      const row = data as { applications_open?: unknown; app_hold?: unknown } | null;
+      const row = data as Record<string, unknown> | null;
       if (
         error ||
         !row ||
@@ -359,7 +393,13 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
       ) {
         throw new Error("Launch status could not be checked.");
       }
-      return { applicationsOpen: row.applications_open, appHold: row.app_hold };
+      return {
+        applicationsOpen: row.applications_open,
+        appHold: row.app_hold,
+        activationOpen: row.activation_open === true,
+        classCreationOpen: row.class_creation_open === true,
+        capacityRequestsOpen: row.capacity_requests_open === true,
+      };
     },
     async load(userId) {
       const { data: activationData, error: activationError } = await client.rpc(
@@ -384,7 +424,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
       ] = await Promise.all([
         client
           .from("pilot_beadles")
-          .select("user_id,enabled")
+          .select("user_id,enabled,class_allowance,activated_at,responsibility_version")
           .eq("user_id", userId),
         client.rpc("manager_access_open"),
         client
@@ -462,8 +502,8 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
       )?.[0];
       const managerAccessOpen =
         typeof accessOpen.data === "boolean" ? accessOpen.data : true;
-      const permissionEnabled =
-        permission.data?.some((row) => row.enabled === true) ?? false;
+      const manager = permission.data?.[0];
+      const permissionEnabled = manager?.enabled === true;
       const canCreate =
         typeof activationData === "boolean"
           ? activationData && managerAccessOpen
@@ -473,6 +513,12 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         : ((applicationRes.data as BeadleApplication | null) ?? null);
       return {
         canCreate,
+        managerAccess: {
+          status: !manager ? "none" : permissionEnabled ? "active" : "suspended",
+          classAllowance: manager?.class_allowance ?? 2,
+          activatedAt: manager?.activated_at ?? null,
+          responsibilityVersion: manager?.responsibility_version ?? null,
+        },
         managerAccessOpen,
         application: appRow,
         classes: (classes.data ?? []) as ClassRecord[],
