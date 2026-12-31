@@ -64,9 +64,17 @@ const permissionEmails = [...managerAccounts, 5]
   .map((n) => `'m2-native-${n}@adnu.edu.ph'`)
   .join(",");
 const fixtureWhere = `class_id in (select id from public.classes where main_beadle_id in (${ids}))`;
+function openManagement() {
+  sql(`select private.set_launch_state(p_manager_access_open => true, p_app_hold => false, p_note => 'native test');
+    select private.set_class_capacity_controls(p_creation_open => true, p_active_class_ceiling => 23, p_note => 'native test');`);
+}
 function cleanup() {
   sql(`begin; set constraints all deferred;
-    delete from public.audit_events where ${fixtureWhere};
+    select private.set_launch_state(false, false, true, 'native test finished');
+    select private.set_class_capacity_controls(false, false, false, 60, 'native test finished');
+    delete from public.class_consent_attestations where ${fixtureWhere};
+    delete from public.privacy_consents where user_id in (${ids});
+    delete from public.audit_events where ${fixtureWhere} or actor_id in (${ids});
     delete from public.mutation_receipts where actor_id in (${ids});
     delete from public.join_requests where ${fixtureWhere};
     delete from public.class_invites where ${fixtureWhere};
@@ -145,6 +153,11 @@ assert.equal(
 );
 try {
   started = true;
+  openManagement();
+  const notice = sql("select public.active_privacy_notice_version()");
+  const attested = { consent_attested: true, notice_version: notice };
+  const year = new Date().getUTCFullYear();
+  const term = { term_start_month: `${year}-08`, term_end_month: `${year}-12` };
   for (const n of fixtureAccounts) {
     const email = `m2-native-${n}@${n === 9 ? "other.invalid" : "adnu.edu.ph"}`;
     sql(`insert into auth.users(id,aud,role,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data)
@@ -199,6 +212,8 @@ try {
     code: `SYN${n}`,
     section: `${n}`,
     term: "Synthetic term",
+    ...term,
+    ...attested,
   });
   await check("unallowlisted and forged-role creation fail", async () => {
     denied(await rpc(5, "create_class", fields(5)));
@@ -220,7 +235,7 @@ try {
   assert.equal(owners.length, 23);
   const failures = creation.filter((result) => result.status >= 400);
   assert.equal(failures.length, 1);
-  assert.equal(denied(failures[0]).message, "All 23 active class slots are in use.");
+  assert.equal(denied(failures[0]).message, "Platform class capacity reached.");
   const manager = owners[0],
     otherManager = owners[1];
   const managerIndex = managerAccounts.indexOf(manager);
@@ -244,11 +259,12 @@ try {
     readFileSync("docs/planning/fixtures/synthetic-pilot-a.json", "utf8"),
   );
   const names = fixture.roster.map((p) => `${p.surname}, ${p.given_name}`);
-  ok(await rpc(manager, "add_roster", { class_id: classId, names }));
+  ok(await rpc(manager, "add_roster", { class_id: classId, names, ...attested }));
   ok(
     await rpc(otherManager, "add_roster", {
       class_id: otherClass,
       names: ["Cruz, Same", "Cruz, Same"],
+      ...attested,
     }),
   );
   const roster = ok(
@@ -273,6 +289,7 @@ try {
         await rpc(manager, "add_roster", {
           class_id: otherClass,
           names: ["Forged"],
+          ...attested,
         }),
       );
     },
@@ -304,6 +321,9 @@ try {
       expires_hours: 1,
     }),
   );
+  denied(await rpc(5, "request_join", { token, roster_name: names[16] }));
+  for (const n of [5, 6, 7, 8, manager, otherManager])
+    ok(await rpc(n, "accept_privacy", { notice_version: notice }));
   const requestOp = randomUUID();
   const sameRequest = await Promise.all([
     rpc(5, "request_join", { token, roster_name: names[16] }, requestOp),
@@ -467,6 +487,7 @@ try {
         await rpc(otherManager, "add_roster", {
           class_id: classId,
           names: ["Denied"],
+          ...attested,
         }),
       );
     },
@@ -593,7 +614,7 @@ try {
         await rpc(
           manager,
           "add_roster",
-          { class_id: classId, names: ["Synthetic"] },
+          { class_id: classId, names: ["Synthetic"], ...attested },
           token,
         ),
       ]) {
@@ -663,12 +684,13 @@ try {
         await rpc(manager, "add_roster", {
           class_id: classId,
           names: ["Disabled"],
+          ...attested,
         }),
       );
       assert.equal(
         ok(await api(manager, `enrollments?select=id&class_id=eq.${classId}`))
           .length,
-        1,
+        0,
       );
     },
   );
