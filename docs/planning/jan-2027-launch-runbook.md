@@ -15,11 +15,11 @@ John settled these on December 2, 2026 ([decisions](decisions.md)). They apply t
 - The beadle shares the notice, gets each classmate's agreement before entering their name, keeps minimal proof and attests in the app.
 - Names come from classmates who agreed. Copying an official list from a professor, portal or registrar is outside this decision and needs the university's permission first.
 - Anyone who declines or withdraws stays on the regular attendance process with no penalty.
+- The beadle's attestation also covers classmates under 18 (decided December 31, 2026).
 
 | Still to settle | Owner | Affects |
 | --- | --- | --- |
-| The notice and consent message do not say what to do when a classmate is under 18 | John | Classes that include a minor |
-| The app does not tell beadles to avoid copying official lists | John | Beadle instructions |
+| The app tells beadles to enter and check names from "the official class list", which contradicts the rule above | John | Class creation and join wording |
 
 ## Live release (December 31, 2026)
 
@@ -183,6 +183,8 @@ Expect `2026-12-16`. Accepted notices and a paused (`null`) email setting are ke
 
 ### 1. Pre-rehearsal backup
 
+Note the current count of `real` classes first. It was `1` on December 31, 2026: John's own class with synthetic students, which stays.
+
 Run with Docker Desktop running:
 
 ```powershell
@@ -299,7 +301,7 @@ Skip this subsection if rehearsing the manual-approval fallback only.
    select count(*) as real_classes from public.classes where record_kind = 'real';
    select count(*) as pending_apps from public.beadle_applications where status = 'pending';
    ```
-   Expect `applications_open = false`, `manager_access_open = false`, `app_hold = true`, `real_classes = 0`, `pending_apps = 0` (and activation, creation, and capacity requests closed if the self-service release is deployed).
+   Expect `applications_open = false`, `manager_access_open = false`, `app_hold = true`, `real_classes` equal to the count noted before the rehearsal, `pending_apps = 0` (and activation, creation, and capacity requests closed if the self-service release is deployed).
 
 ---
 
@@ -309,9 +311,9 @@ Check every row before opening applications on Jan 12:
 
 | Gate | Green criteria | If not green |
 | --- | --- | --- |
-| Real-record rules | Both open items in [Real-record rules](#real-record-rules) decided by John | Limit the first classes to consenting adults and tell beadles not to copy official lists |
+| Real-record rules | The class creation and join wording matches the [Real-record rules](#real-record-rules) | Tell each beadle not to copy official lists before they create a class |
 | Encrypted backup | Fresh verified `.tar.gpg` + `.sha256` on Google Drive (< 7 days old) | Run `backup-hosted.mjs` before opening |
-| Rehearsal (Phase 5) | Completed cleanly and restored to `0` real classes | Hold Jan 12 until rehearsal passes |
+| Rehearsal (Phase 5) | Completed cleanly and restored to the `real` class count noted before it | Hold Jan 12 until rehearsal passes |
 | Email delivery (P1-4) | Custom domain verified + test applicant received mail, **OR** explicit decision to reply manually via Gmail (`applicant_emails_enabled = false`) | Keep `applicant_emails_enabled = false` until verified |
 | Google OAuth | Production publishing status active for `@adnu.edu.ph` users | Fix OAuth audience before opening |
 | Supabase Free health | DB < 400 MB, egress < 4 GB/mo, combined `mutation_receipts + audit_events` < 192 MiB (75% of 256 MiB), all 6 cron jobs succeeding | Prune/vacuum or upgrade to Pro before widening |
