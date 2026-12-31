@@ -40,7 +40,12 @@ import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useAuth } from "@/features/auth/context";
 import { BETA_REVIEW_PREFIX } from "@/features/beta/review-intent";
 import type { ClassRecord } from "@/features/classes/gateway";
-import { classRole, useClassesData, useLaunchStatus } from "@/features/classes/queries";
+import {
+  classRole,
+  resolveCreateClassState,
+  useClassesData,
+  useLaunchStatus,
+} from "@/features/classes/queries";
 import { useDemo, type DemoSession } from "@/features/demo/demo-context";
 import {
   isLaunchHoldBypassPath,
@@ -193,8 +198,11 @@ function SidebarNav({
 }) {
   const { data } = useClassesData(userId);
   const demo = useDemo();
+  const launchStatus = useLaunchStatus({ enabled: !demo });
   const activeClasses = (data?.classes ?? []).filter((row) => !row.archived_at);
-  const canCreate = Boolean(data?.canCreate);
+  const canStartCreate = Boolean(
+    data && resolveCreateClassState(userId, data, launchStatus.data).canStartCreate,
+  );
 
   const managedClasses = data
     ? activeClasses.filter((row) => classRole(row, userId, data) === "manager")
@@ -228,7 +236,7 @@ function SidebarNav({
 
         {!demo && (
           <div className="grid gap-1.5 pt-1">
-            {canCreate && (
+            {canStartCreate && (
               <Button
                 asChild
                 variant="secondary"
@@ -281,7 +289,11 @@ function SidebarNav({
 
 const SIGNED_IN_PATHS = ["/classes", "/join", "/account", "/feedback", "/operator"];
 
-function pageTitleForPath(pathname: string, signedIn = true): string {
+function pageTitleForPath(
+  pathname: string,
+  signedIn = true,
+  activationOpen = false,
+): string {
   // Signed-out visitors to a signed-in page see the sign-in screen, so say so.
   if (
     !signedIn &&
@@ -289,7 +301,11 @@ function pageTitleForPath(pathname: string, signedIn = true): string {
   )
     return "Sign in | Beadles++";
   if (pathname === "/") return "Beadles++ | Class Attendance for ADNU Beadles and Students";
-  if (pathname === "/apply") return "Request beadle access | Beadles++";
+  if (pathname === "/apply") {
+    return activationOpen
+      ? "Class management access | Beadles++"
+      : "Request beadle access | Beadles++";
+  }
   if (pathname.startsWith(BETA_REVIEW_PREFIX)) return "Review beadle access request | Beadles++";
   if (pathname === "/privacy") return "Privacy notice | Beadles++";
   if (pathname === "/guide") return "Feature guide | Beadles++";
@@ -521,14 +537,15 @@ export function AppShell() {
   const mobileOpen = showSidebar && !isDesktop && mobileOpenPath === pathname;
   const sidebarExpanded = isDesktop ? desktopOpen : mobileOpen;
 
+  const activationOpen = !demo && launchStatus.data?.activationOpen === true;
   // A layout effect, so pages with data-specific titles (usePageTitle) override it.
   useLayoutEffect(() => {
     document.title = demo
       ? pathname === "/"
         ? "Try the demo | Beadles++"
         : `Demo · ${pageTitleForPath(pathname)}`
-      : pageTitleForPath(pathname, isSignedIn);
-  }, [pathname, demo, isSignedIn]);
+      : pageTitleForPath(pathname, isSignedIn, activationOpen);
+  }, [pathname, demo, isSignedIn, activationOpen]);
 
   function handleToggleSidebar() {
     if (isDesktop) {

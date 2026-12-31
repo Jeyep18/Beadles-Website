@@ -13,19 +13,30 @@ const LINKS: ReadonlyArray<{
   href: string;
 }> = [
   { role: "off", label: "Landing", href: "/?preview=off" },
-  { role: "applicant", label: "Apply form", href: "/apply?preview=applicant" },
+  { role: "new-user", label: "New user", href: "/classes?preview=new-user" },
+  { role: "beadle", label: "Beadle (1/2)", href: "/classes?preview=beadle" },
   {
-    role: "applicant-pending",
-    label: "Pending apply",
-    href: "/apply?preview=applicant-pending",
+    role: "beadle-at-limit",
+    label: "Beadle (2/2)",
+    href: "/classes?preview=beadle-at-limit",
   },
-  { role: "beadle", label: "Beadle (open)", href: "/classes?preview=beadle" },
+  {
+    role: "beadle-suspended",
+    label: "Suspended",
+    href: "/classes?preview=beadle-suspended",
+  },
   {
     role: "beadle-closed",
     label: "Beadle (closed)",
     href: "/classes?preview=beadle-closed",
   },
   { role: "student", label: "Student", href: "/classes?preview=student" },
+  { role: "applicant", label: "Apply form", href: "/apply?preview=applicant" },
+  {
+    role: "applicant-pending",
+    label: "Pending apply",
+    href: "/apply?preview=applicant-pending",
+  },
   {
     role: "failure-offline",
     label: "Err: offline",

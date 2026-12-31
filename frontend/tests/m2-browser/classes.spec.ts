@@ -8,7 +8,11 @@ import type {
   JoinRequest,
   SchedulePattern,
 } from "../../src/features/classes/gateway";
-import { PRIVACY_NOTICE_VERSION } from "../../src/features/classes/model";
+import {
+  DEFAULT_CLASS_ALLOWANCE,
+  PRIVACY_NOTICE_VERSION,
+  RESPONSIBILITY_VERSION,
+} from "../../src/features/classes/model";
 
 const userId = "00000000-0000-4000-8000-000000000001";
 const classId = "10000000-0000-4000-8000-000000000001";
@@ -19,6 +23,12 @@ async function setup(
   options: {
     manager?: boolean;
     managerAccessOpen?: boolean;
+    activationOpen?: boolean;
+    classCreationOpen?: boolean;
+    capacityRequestsOpen?: boolean;
+    suspended?: boolean;
+    classAllowance?: number;
+    responsibilityVersion?: string | null;
     hasClass?: boolean;
     hasSecondStudentClass?: boolean;
     skipOnboarding?: boolean;
@@ -28,11 +38,25 @@ async function setup(
   const {
     manager = true,
     managerAccessOpen = true,
+    activationOpen = false,
+    classCreationOpen = true,
+    capacityRequestsOpen = false,
+    suspended = false,
+    classAllowance = DEFAULT_CLASS_ALLOWANCE,
     hasClass = false,
     hasSecondStudentClass = false,
     skipOnboarding = true,
   } = options;
+  let isManager = manager;
+  let isSuspended = suspended;
+  let respVersion: string | null =
+    options.responsibilityVersion !== undefined
+      ? options.responsibilityVersion
+      : manager
+        ? RESPONSIBILITY_VERSION
+        : null;
   let application: BeadleApplication | null = options.application ?? null;
+  let createdCount = 0;
   const user = {
     id: userId,
     email: "synthetic@adnu.edu.ph",
@@ -139,25 +163,42 @@ async function setup(
 
   await page.route("https://synthetic-project.supabase.co/**", async (route) => {
     const url = new URL(route.request().url());
+    const canManageNow = isManager && !isSuspended && managerAccessOpen;
     const visibleClasses = classes.filter(
       (c) =>
-        (c.main_beadle_id === userId && manager && managerAccessOpen) ||
+        (c.main_beadle_id === userId && canManageNow) ||
         enrollments.some((e) => e.class_id === c.id && e.linked_user_id === userId),
     );
     let body: unknown = [];
     if (url.pathname === "/auth/v1/user") body = user;
     else if (url.pathname.endsWith("/rpc/current_user_is_eligible")) body = true;
     else if (url.pathname.endsWith("/rpc/activate_pilot_permission"))
-      body = manager && managerAccessOpen;
+      body = canManageNow;
     else if (url.pathname.endsWith("/rpc/manager_access_open"))
       body = managerAccessOpen;
     else if (url.pathname.endsWith("/rpc/beadle_applications_open"))
       body = true;
     else if (url.pathname.endsWith("/rpc/launch_status"))
-      body = { applications_open: true, app_hold: false };
+      body = {
+        applications_open: true,
+        app_hold: false,
+        activation_open: activationOpen,
+        class_creation_open: classCreationOpen,
+        capacity_requests_open: capacityRequestsOpen,
+      };
     else if (url.pathname.endsWith("/profiles")) body = [{ id: userId }];
     else if (url.pathname.endsWith("/pilot_beadles"))
-      body = manager ? [{ user_id: userId, enabled: true }] : [];
+      body = isManager
+        ? [
+            {
+              user_id: userId,
+              enabled: !isSuspended,
+              class_allowance: classAllowance,
+              activated_at: "2026-11-28T00:00:00Z",
+              responsibility_version: respVersion,
+            },
+          ]
+        : [];
     else if (url.pathname.endsWith("/beadle_applications"))
       body = application ? [application] : [];
     else if (url.pathname.endsWith("/privacy_consents"))
@@ -170,7 +211,7 @@ async function setup(
     else if (url.pathname.endsWith("/join_requests")) body = requests;
     else if (url.pathname.endsWith("/rpc/class_summaries"))
       body = visibleClasses.map((c) => {
-        const isMgr = c.main_beadle_id === userId && manager && managerAccessOpen;
+        const isMgr = c.main_beadle_id === userId && canManageNow;
         return isMgr
           ? {
               class_id: c.id,
@@ -213,11 +254,32 @@ async function setup(
         p_input: Record<string, unknown>;
       };
       commands.push({ action, input });
-      if (action === "create_class") {
+      if (action === "activate_manager_access") {
+        isManager = true;
+        isSuspended = false;
+        respVersion = String(input.responsibility_version ?? RESPONSIBILITY_VERSION);
+        body = { id: userId, state: "active" };
+      } else if (action === "create_class") {
+        const activeOwned = classes.filter(
+          (c) => c.main_beadle_id === userId && !c.archived_at,
+        ).length;
+        if (activeOwned >= classAllowance) {
+          await route.fulfill({
+            status: 400,
+            contentType: "application/json",
+            body: JSON.stringify({ message: "Class limit reached." }),
+          });
+          return;
+        }
+        createdCount += 1;
+        const newClassId =
+          createdCount === 1
+            ? classId
+            : `10000000-0000-4000-8000-${String(createdCount).padStart(12, "0")}`;
         classes = [
           ...classes,
           {
-            id: classId,
+            id: newClassId,
             main_beadle_id: userId,
             title: String(input.title),
             code: String(input.code),
@@ -234,8 +296,8 @@ async function setup(
         ];
         for (const [i, name] of ((input.names as string[]) ?? []).entries()) {
           enrollments.push({
-            id: `synthetic-enrollment-${i}`,
-            class_id: classId,
+            id: `synthetic-enrollment-${createdCount}-${i}`,
+            class_id: newClassId,
             roster_name: name,
             linked_user_id: null,
             eligible_from: "-infinity",
@@ -243,7 +305,7 @@ async function setup(
             removed_at: null,
           });
         }
-        body = { id: classId };
+        body = { id: newClassId };
       } else if (action === "edit_class") {
         const idx = classes.findIndex((c) => c.id === input.class_id);
         if (idx >= 0) {
@@ -555,4 +617,96 @@ test("a new student can skip the tour and reach their authorized classes", async
   await expect(page).toHaveURL(/\/classes$/);
   await expect(page.getByRole("link", { name: "Create class" })).toHaveCount(0);
   await expect(page.getByText("New: Take the Beadles++ tour")).toHaveCount(0);
+});
+
+test("new user acknowledges once, creates two classes, and is stopped at the class slot limit", async ({
+  page,
+}) => {
+  const { commands } = await setup(page, {
+    manager: false,
+    activationOpen: true,
+    classCreationOpen: true,
+    classAllowance: 2,
+  });
+
+  async function completeWizard(title: string, code: string, section: string) {
+    await page.getByLabel("Class title", { exact: true }).fill(title);
+    await page.getByLabel("Subject code", { exact: true }).fill(code);
+    await page.getByLabel("Section", { exact: true }).fill(section);
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await page.getByRole("checkbox", { name: "Mon (M)" }).locator("..").click();
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await page.getByLabel("Surname", { exact: true }).fill("Cruz");
+    await page.getByLabel("Given name", { exact: true }).fill("Amihan");
+    await page.getByRole("button", { name: "Continue" }).click();
+
+    await page
+      .getByRole("checkbox", {
+        name: /I verified these student names against the official class list/,
+      })
+      .click();
+    await page
+      .getByRole("checkbox", {
+        name: /I shared the privacy notice and obtained affirmative informed consent/,
+      })
+      .click();
+    await page.getByRole("button", { name: "Create class" }).click();
+    await expect(page.getByRole("heading", { name: title })).toBeVisible();
+  }
+
+  await page.goto("/classes");
+  const main = page.getByRole("main");
+  await expect(main.getByText("Join a class")).toBeVisible();
+  await main.getByRole("link", { name: "Create class" }).click();
+
+  await expect(page).toHaveURL(/\/classes\/new$/);
+  await expect(
+    page.getByRole("heading", { name: "Before you create a class" }),
+  ).toBeVisible();
+  const continueBtn = page.getByRole("button", {
+    name: "Continue to class setup",
+  });
+  await expect(continueBtn).toBeDisabled();
+  await page.getByRole("checkbox").click();
+  await expect(continueBtn).toBeEnabled();
+  await continueBtn.click();
+
+  // Proceeds straight into wizard without another navigation
+  await expect(page).toHaveURL(/\/classes\/new$/);
+  await expect(page.getByText(/1 of 4 · Details/)).toBeVisible();
+
+  await completeWizard("Automata 1", "CSMC313", "A");
+
+  // Back to My Classes: shows 1 of 2 class slots used
+  await page.goto("/classes");
+  await expect(page.getByRole("main").getByText("1 of 2 class slots used")).toBeVisible();
+  await page.getByRole("main").getByRole("link", { name: "Create class" }).click();
+
+  // Already acknowledged: goes straight into wizard
+  await expect(page.getByText(/1 of 4 · Details/)).toBeVisible();
+  await completeWizard("Software Engineering", "CSMC321", "B");
+
+  // At limit on My Classes and /classes/new
+  await page.goto("/classes");
+  await expect(
+    page.getByRole("main").getByText("2 of 2 class slots used", { exact: true }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("main").getByText(/Archiving a finished class frees a slot/i),
+  ).toBeVisible();
+  await expect(page.getByRole("main").getByRole("link", { name: "Create class" })).toHaveCount(0);
+
+  await page.goto("/classes/new");
+  await expect(
+    page.getByRole("heading", { name: "Class slot limit reached" }),
+  ).toBeVisible();
+  await expect(page.getByLabel("Class title", { exact: true })).toHaveCount(0);
+
+  expect(commands.map((c) => c.action)).toEqual([
+    "activate_manager_access",
+    "create_class",
+    "create_class",
+  ]);
 });

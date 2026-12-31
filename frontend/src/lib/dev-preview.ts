@@ -14,7 +14,11 @@ import type {
   JoinRequest,
   SchedulePattern,
 } from "@/features/classes/gateway";
-import { PRIVACY_NOTICE_VERSION } from "@/features/classes/model";
+import {
+  DEFAULT_CLASS_ALLOWANCE,
+  PRIVACY_NOTICE_VERSION,
+  RESPONSIBILITY_VERSION,
+} from "@/features/classes/model";
 import type { AttendanceGateway } from "@/features/attendance/gateway";
 import {
   localToday,
@@ -28,7 +32,10 @@ import { createSyntheticWorkspace } from "./synthetic-workspace";
 
 export type PreviewRole =
   | "beadle"
+  | "beadle-at-limit"
   | "beadle-closed"
+  | "beadle-suspended"
+  | "new-user"
   | "student"
   | "applicant"
   | "applicant-pending"
@@ -38,7 +45,10 @@ export type PreviewRole =
 
 const PREVIEW_ROLES: readonly PreviewRole[] = [
   "beadle",
+  "beadle-at-limit",
   "beadle-closed",
+  "beadle-suspended",
+  "new-user",
   "student",
   "applicant",
   "applicant-pending",
@@ -92,12 +102,16 @@ export function createDevPreviewGateways(role: PreviewRole): {
 } {
   const isBeadleAccount =
     role === "beadle" ||
+    role === "beadle-at-limit" ||
     role === "beadle-closed" ||
+    role === "beadle-suspended" ||
     role === "failure-offline" ||
     role === "failure-unavailable" ||
     role === "failure-uncertain-publish";
   const isApplicantAccount =
-    role === "applicant" || role === "applicant-pending";
+    role === "applicant" ||
+    role === "applicant-pending" ||
+    role === "new-user";
 
   const activeUserId = isBeadleAccount
     ? BEADLE_ID
@@ -106,20 +120,25 @@ export function createDevPreviewGateways(role: PreviewRole): {
       : STUDENT_ID;
   const activeEmail = isBeadleAccount
     ? "beadle.demo@adnu.edu.ph"
-    : isApplicantAccount
-      ? "applicant.demo@adnu.edu.ph"
-      : "student.demo@adnu.edu.ph";
+    : role === "new-user"
+      ? "newuser.demo@adnu.edu.ph"
+      : isApplicantAccount
+        ? "applicant.demo@adnu.edu.ph"
+        : "student.demo@adnu.edu.ph";
 
   const managerAccessOpen =
     role !== "beadle-closed" &&
     role !== "applicant" &&
     role !== "applicant-pending";
-  const isApprovedBeadle = isBeadleAccount;
+  const isSuspended = role === "beadle-suspended";
+  const isApprovedBeadle = isBeadleAccount && !isSuspended;
   const hasActiveManagerAccess = isApprovedBeadle && managerAccessOpen;
+  const selfServiceOpen =
+    role !== "applicant" && role !== "applicant-pending";
 
   const scenario = new URLSearchParams(window.location.search).get("tour");
   if (scenario === "new" || scenario === "returning") resetPreviewTour(activeUserId);
-  if (!isApplicantAccount && scenario !== "new") {
+  if ((!isApplicantAccount || role === "new-user") && scenario !== "new") {
     markOnboardingSeen(activeUserId);
   }
 
@@ -176,7 +195,7 @@ export function createDevPreviewGateways(role: PreviewRole): {
       school_year: "2026-2027",
       units: 3,
       timezone: "Asia/Manila",
-      archived_at: null,
+      archived_at: role === "beadle-at-limit" ? null : `${daysAgo(20)}T12:00:00+08:00`,
       revision: 1,
       roster_revision: 1,
     },
@@ -531,6 +550,33 @@ export function createDevPreviewGateways(role: PreviewRole): {
       activeEmail,
       managerAccessOpen,
       hasActiveManagerAccess,
+      managerAccess: isSuspended
+        ? {
+            status: "suspended",
+            classAllowance: DEFAULT_CLASS_ALLOWANCE,
+            activatedAt: `${daysAgo(15)}T09:00:00+08:00`,
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          }
+        : isBeadleAccount
+          ? {
+              status: "active",
+              classAllowance: DEFAULT_CLASS_ALLOWANCE,
+              activatedAt: `${daysAgo(15)}T09:00:00+08:00`,
+              responsibilityVersion: RESPONSIBILITY_VERSION,
+            }
+          : {
+              status: "none",
+              classAllowance: DEFAULT_CLASS_ALLOWANCE,
+              activatedAt: null,
+              responsibilityVersion: null,
+            },
+      launchStatus: {
+        applicationsOpen: !selfServiceOpen,
+        appHold: false,
+        activationOpen: selfServiceOpen,
+        classCreationOpen: selfServiceOpen,
+        capacityRequestsOpen: false,
+      },
       application,
       consentVersion,
       failureMode:

@@ -4,6 +4,14 @@ import { useVerificationPaused } from "@/features/auth/context";
 import { ClassesContext } from "./context";
 import type { ClassesGateway, ClassRecord, LaunchStatus, WorkspaceData } from "./gateway";
 
+export {
+  countUsedClassSlots,
+  formatClassSlotUsage,
+  resolveCreateClassState,
+  type ClassAccessSummary,
+  type CreateClassState,
+} from "./access/create-class-state";
+
 /** Single shared query for the signed-in user's class projection. Key: ["classes", userId]. */
 export function useClassesData(userId: string) {
   const gateway = useContext(ClassesContext);

@@ -15,11 +15,14 @@ import {
   type Enrollment,
   type Invite,
   type JoinRequest,
+  type LaunchStatus,
   type SchedulePattern,
   type WorkspaceData,
 } from "@/features/classes/gateway";
 import {
+  DEFAULT_CLASS_ALLOWANCE,
   PRIVACY_NOTICE_VERSION,
+  RESPONSIBILITY_VERSION,
   formatSchoolYear,
   minutesOf,
   patternForDate,
@@ -61,6 +64,10 @@ export interface SyntheticOptions {
   activeEmail: string;
   managerAccessOpen: boolean;
   hasActiveManagerAccess: boolean;
+  /** Optional self-service manager access state. Omit for legacy/demo fallback. */
+  managerAccess?: WorkspaceData["managerAccess"];
+  /** Optional launch switches. Omit for legacy/demo fallback. */
+  launchStatus?: LaunchStatus;
   application: BeadleApplication | null;
   consentVersion: string | null;
   failureMode?: "offline" | "unavailable" | "uncertain-publish" | null;
@@ -91,19 +98,24 @@ export function createSyntheticWorkspace(
     corrections,
   } = structuredClone(seed);
   let { contacts } = structuredClone(seed);
-  let { application, consentVersion } = structuredClone({
+  let { application, consentVersion, managerAccess } = structuredClone({
     application: options.application,
     consentVersion: options.consentVersion,
+    managerAccess: options.managerAccess,
   });
   const {
     activeUserId,
     activeEmail,
     managerAccessOpen,
-    hasActiveManagerAccess,
   } = options;
+  let activeManagerAccess = options.hasActiveManagerAccess;
+  const launchSwitches = options.launchStatus
+    ? { ...options.launchStatus }
+    : undefined;
   const failureMode = options.failureMode ?? null;
 
   const applicationReceipts = new Map<string, ClassCommandResult>();
+  const activationReceipts = new Map<string, ClassCommandResult>();
   const unconfirmedPublishIds = new Set<string>();
   const confirmedPublishReceipts = new Map<string, AttendanceCommandResult>();
 
@@ -115,13 +127,13 @@ export function createSyntheticWorkspace(
   }));
 
   function canManageClass(cls: ClassRecord | undefined): boolean {
-    return Boolean(cls && cls.main_beadle_id === activeUserId && hasActiveManagerAccess);
+    return Boolean(cls && cls.main_beadle_id === activeUserId && activeManagerAccess);
   }
 
   function visibleClasses(): ClassRecord[] {
     return classes.filter((cls) => {
       if (cls.main_beadle_id === activeUserId) {
-        return hasActiveManagerAccess;
+        return activeManagerAccess;
       }
       return enrollments.some(
         (e) => e.class_id === cls.id && e.linked_user_id === activeUserId,
@@ -180,13 +192,21 @@ export function createSyntheticWorkspace(
 
   const classesGateway: ClassesGateway = {
     async applicationsOpen() {
-      return true;
+      return launchSwitches ? launchSwitches.applicationsOpen : true;
     },
+    ...(launchSwitches
+      ? {
+          async launchStatus(): Promise<LaunchStatus> {
+            return { ...launchSwitches };
+          },
+        }
+      : {}),
     async load(): Promise<WorkspaceData> {
       const list = visibleClasses();
       const ids = new Set(list.map((c) => c.id));
       return {
-        canCreate: hasActiveManagerAccess,
+        canCreate: activeManagerAccess,
+        ...(managerAccess ? { managerAccess: { ...managerAccess } } : {}),
         managerAccessOpen,
         application: application ? { ...application } : null,
         classes: list.map((c) => ({ ...c })),
@@ -212,7 +232,7 @@ export function createSyntheticWorkspace(
           .filter((p) => ids.has(p.class_id))
           .map((p) => ({ ...p, weekdays: [...p.weekdays] })),
         summaries: buildSummaries(list),
-        contacts: hasActiveManagerAccess ? contacts.map((c) => ({ ...c })) : [],
+        contacts: activeManagerAccess ? contacts.map((c) => ({ ...c })) : [],
         consentVersion,
       };
     },
@@ -220,11 +240,56 @@ export function createSyntheticWorkspace(
       if (options.allowedClassActions && !options.allowedClassActions.includes(action)) {
         throw new ClassCommandError("This action is not available in the demo.");
       }
+      if (action === "activate_manager_access") {
+        const existingReceipt = activationReceipts.get(operationId);
+        if (existingReceipt) return { ...existingReceipt };
+        if (!managerAccessOpen) {
+          throw new ClassCommandError(
+            "Beadle manager access is currently paused. Check back later.",
+          );
+        }
+        if (managerAccess?.status === "suspended") {
+          throw new ClassCommandError(
+            "Your manager access is suspended. Contact the operator.",
+          );
+        }
+        if (
+          managerAccess?.status === "none" &&
+          launchSwitches &&
+          launchSwitches.activationOpen !== true
+        ) {
+          throw new ClassCommandError(
+            "New manager access is paused. Please try again later.",
+          );
+        }
+        if (input.notice_version !== PRIVACY_NOTICE_VERSION) {
+          throw new ClassCommandError(
+            "Please review the latest privacy notice before continuing.",
+          );
+        }
+        if (input.responsibility_version !== RESPONSIBILITY_VERSION) {
+          throw new ClassCommandError(
+            "Review the latest manager responsibilities before continuing.",
+          );
+        }
+        managerAccess = {
+          status: "active",
+          classAllowance:
+            managerAccess?.classAllowance ?? DEFAULT_CLASS_ALLOWANCE,
+          activatedAt: managerAccess?.activatedAt ?? new Date().toISOString(),
+          responsibilityVersion: RESPONSIBILITY_VERSION,
+        };
+        activeManagerAccess = managerAccessOpen;
+        consentVersion = PRIVACY_NOTICE_VERSION;
+        const result: ClassCommandResult = { id: activeUserId, state: "active" };
+        activationReceipts.set(operationId, result);
+        return { ...result };
+      }
       if (action === "submit_beadle_application") {
         const existingReceipt = applicationReceipts.get(operationId);
         if (existingReceipt) return { ...existingReceipt };
 
-        if (hasActiveManagerAccess) {
+        if (activeManagerAccess) {
           throw new ClassCommandError(
             "This account already has approved beadle access.",
           );
@@ -282,10 +347,25 @@ export function createSyntheticWorkspace(
         );
       }
       if (action === "create_class") {
-        if (!hasActiveManagerAccess) {
+        if (!activeManagerAccess) {
           throw new ClassCommandError(
             "Main-beadle permission is required. University login alone does not grant management access.",
           );
+        }
+        if (launchSwitches && launchSwitches.classCreationOpen !== true) {
+          throw new ClassCommandError(
+            "New classes are paused. You can still manage existing classes.",
+          );
+        }
+        if (managerAccess) {
+          const usedSlots = classes.filter(
+            (c) => c.main_beadle_id === activeUserId && !c.archived_at,
+          ).length;
+          if (usedSlots >= managerAccess.classAllowance) {
+            throw new ClassCommandError(
+              "Class limit reached. Archive a finished class before creating another.",
+            );
+          }
         }
         const id = `cls-${crypto.randomUUID().slice(0, 8)}`;
         const sem = (input.semester as Semester) ?? "first";
@@ -524,7 +604,7 @@ export function createSyntheticWorkspace(
         return { id, state: "pending" };
       }
       if (action === "set_contacts") {
-        if (!hasActiveManagerAccess) {
+        if (!activeManagerAccess) {
           throw new ClassCommandError(
             "Main-beadle permission is required. University login alone does not grant management access.",
           );
