@@ -101,6 +101,7 @@ function renderBetaReview(rpc: (name: string, params?: unknown) => Promise<RpcRe
 afterEach(() => {
   vi.restoreAllMocks();
   Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+  window.dispatchEvent(new Event("online"));
 });
 
 describe("operator page", () => {
@@ -475,5 +476,98 @@ describe("class slots", () => {
       expect(screen.getByRole("button", { name: "Approve full" })).toBeDisabled();
       expect(screen.getByRole("button", { name: "Change limit" })).toBeDisabled();
     });
+  });
+
+  const reviewed = (granted: number, after: number) =>
+    ok({ id: "r1", status: "approved", granted_slots: granted, allowance_before: 2, allowance_after: after });
+
+  it("announces the server's resulting limit and focuses it after a decision", async () => {
+    const user = userEvent.setup();
+    renderPage(async (name) => (name === "operator_overview" ? ok(slots()) : reviewed(3, 6)));
+    await user.click(await button("Approve full"));
+    await user.click(await button("Yes, approve"));
+    const result = await screen.findByText(/limit is now 6/i);
+    expect(result).toHaveAttribute("role", "status");
+    expect(result).toHaveFocus();
+  });
+
+  it("focuses a decision error and clears it when another action opens", async () => {
+    const user = userEvent.setup();
+    renderPage(async (name) =>
+      name === "operator_overview" ? ok(slots()) : { data: null, status: 409, error: { message: "Request already reviewed." } },
+    );
+    await user.click(await button("Decline"));
+    await user.click(await button("Yes, decline"));
+    expect(await screen.findByRole("alert")).toHaveFocus();
+    await user.click(await button("Change limit"));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("keeps the page, draft and unconfirmed-decision message when a refresh fails", async () => {
+    const user = userEvent.setup();
+    let failing = false;
+    renderPage(async (name) => {
+      if (failing) throw new Error("offline");
+      return name === "operator_overview" ? ok(slots()) : reviewed(3, 5);
+    });
+    await user.click(await button("Decline"));
+    await user.type(screen.getByRole("textbox"), "Half typed");
+    failing = true;
+    await user.click(await button("Refresh"));
+    expect(await screen.findByText(/latest refresh failed/i)).toBeVisible();
+    expect(screen.getByRole("textbox")).toHaveValue("Half typed");
+    await user.click(await button("Yes, decline"));
+    expect(await screen.findByText(/could not be confirmed/i)).toBeVisible();
+  });
+
+  it("hides loaded details once operator access is refused", async () => {
+    const user = userEvent.setup();
+    let denied = false;
+    renderPage(async () => (denied ? { data: null, status: 403, error: { message: "denied" } } : ok(slots())));
+    await button("Refresh");
+    denied = true;
+    await user.click(await button("Refresh"));
+    expect(await screen.findByText("Only the operator account can open this page.")).toBeVisible();
+    expect(screen.queryByText("Three additional sections")).toBeNull();
+  });
+
+  it("asks before another action discards a typed note", async () => {
+    const user = userEvent.setup();
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderPage(async () => ok(slots()));
+    await user.click(await button("Decline"));
+    await user.type(screen.getByRole("textbox"), "Half typed");
+    await user.click(await button("Change limit"));
+    expect(confirm).toHaveBeenCalledOnce();
+    expect(screen.getByRole("textbox")).toHaveValue("Half typed");
+    confirm.mockReturnValue(true);
+    await user.click(await button("Change limit"));
+    expect(screen.getByRole("textbox")).toHaveValue("");
+  });
+
+  it.each([
+    ["Decline", true],
+    ["Approve full", false],
+  ] as const)("on suspension during %s, keeps the draft: %s", async (action, kept) => {
+    const user = userEvent.setup();
+    let data = slots();
+    renderPage(async () => ok(data));
+    await user.click(await button(action));
+    await user.type(screen.getByRole("textbox"), "Half typed");
+    data = slots({ ...request, enabled: false });
+    await user.click(await button("Refresh"));
+    expect(await screen.findByText(/Only declining is available\.$/, { selector: "p" })).toBeVisible();
+    expect(screen.queryByDisplayValue("Half typed") !== null).toBe(kept);
+  });
+
+  it("does not mark an unchanged limit as invalid", async () => {
+    const user = userEvent.setup();
+    renderPage(async () => ok(slots()));
+    await user.click(await button("Change limit"));
+    const limit = screen.getByRole("spinbutton");
+    expect(limit).toHaveAttribute("aria-invalid", "false");
+    await user.clear(limit);
+    expect(limit).toHaveAttribute("aria-invalid", "true");
+    expect(limit).toHaveAccessibleDescription(/whole number from 1 to 10/i);
   });
 });

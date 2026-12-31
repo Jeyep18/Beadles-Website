@@ -113,7 +113,6 @@ type SlotConfirm = {
   id: string;
   mode: "full" | "partial" | "decline";
   expectedAllowance: number;
-  expectedEnabled: boolean;
   count: string;
   note: string;
   triggerKey: string;
@@ -133,7 +132,10 @@ type AppConfirm = {
   triggerKey: string;
 };
 
+type Notice = { panel: "slots" | "managers" | "applications"; tone: "success" | "destructive"; text: string };
+
 class OperatorActionError extends Error {}
+class OperatorAccessError extends Error {}
 
 const MAX_CLASS_SLOTS = 10;
 const MAX_NOTE_LENGTH = 500;
@@ -150,15 +152,15 @@ const APPLICATION_ERRORS = new Map<string, string>([
     "Manager access is suspended.",
     "Manager access for this account is suspended. Restore the account first (see the operations runbook).",
   ],
-  ["Application is no longer pending or does not exist.", "That application was already reviewed. The list has been refreshed."],
+  ["Application is no longer pending or does not exist.", "That application was already reviewed. The list is refreshing."],
 ]);
 
 const SLOT_REVIEW_ERRORS = new Map<string, string>([
   ["Operator access required.", "Only the operator account can review class slot requests."],
-  ["Request already reviewed.", "That class slot request was already reviewed. The list has been refreshed."],
+  ["Request already reviewed.", "That class slot request was already reviewed. The list is refreshing."],
   ["Invalid granted slots.", "Grant between 0 and the number of class slots requested."],
   ["Decision note too long.", "Keep the note to 500 characters or fewer."],
-  ["Manager unavailable.", "This manager is no longer available. The list has been refreshed."],
+  ["Manager unavailable.", "This manager is no longer available. The list is refreshing."],
   [
     "Manager access is suspended.",
     "Manager access for this account is suspended. You can decline this request, or restore the account first (see the operations runbook).",
@@ -171,8 +173,8 @@ const LIMIT_ADJUST_ERRORS = new Map<string, string>([
   ["Invalid class allowance.", "Choose a class slot limit between 1 and 10."],
   ["Decision note too long.", "Keep the note to 500 characters or fewer."],
   ["Adjustment note required.", "Enter a reason for changing this class slot limit."],
-  ["Manager unavailable.", "This manager is no longer available. The list has been refreshed."],
-  ["Class allowance changed.", "That manager's class slot limit changed before your update. The list has been refreshed."],
+  ["Manager unavailable.", "This manager is no longer available. The list is refreshing."],
+  ["Class allowance changed.", "That manager's class slot limit changed before your update. The list is refreshing."],
 ]);
 
 const SETTING_LABELS: Record<string, string> = {
@@ -218,9 +220,7 @@ export function OperatorPage({ userId }: { userId: string }) {
   const [managerEdit, setManagerEdit] = useState<ManagerEdit | null>(null);
   const [appConfirm, setAppConfirm] = useState<AppConfirm | null>(null);
 
-  const [slotNotice, setSlotNotice] = useState<string | null>(null);
-  const [managerNotice, setManagerNotice] = useState<string | null>(null);
-  const [appNotice, setAppNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
 
   const slotConfirmRef = useRef<SlotConfirm | null>(null);
   const managerEditRef = useRef<ManagerEdit | null>(null);
@@ -233,9 +233,7 @@ export function OperatorPage({ userId }: { userId: string }) {
   const slotNoteRef = useRef<HTMLTextAreaElement | null>(null);
   const managerLimitRef = useRef<HTMLInputElement | null>(null);
   const appConfirmBoxRef = useRef<HTMLDivElement | null>(null);
-  const slotAlertRef = useRef<HTMLDivElement | null>(null);
-  const managerAlertRef = useRef<HTMLDivElement | null>(null);
-  const appAlertRef = useRef<HTMLDivElement | null>(null);
+  const noticeRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     slotConfirmRef.current = slotConfirm;
@@ -283,14 +281,11 @@ export function OperatorPage({ userId }: { userId: string }) {
   }, [slotFocusId, slotFocusMode, managerFocusId, appFocusId, appFocusDecision]);
 
   useEffect(() => {
-    if (slotNotice) slotAlertRef.current?.focus();
-  }, [slotNotice]);
-  useEffect(() => {
-    if (managerNotice) managerAlertRef.current?.focus();
-  }, [managerNotice]);
-  useEffect(() => {
-    if (appNotice) appAlertRef.current?.focus();
-  }, [appNotice]);
+    if (notice) noticeRef.current?.focus();
+  }, [notice]);
+
+  const reportProblem = (panel: Notice["panel"], text: string) => setNotice({ panel, tone: "destructive", text });
+  const reportSuccess = (panel: Notice["panel"], text: string) => setNotice({ panel, tone: "success", text });
 
   function reconcileConfirmations(next: OperatorOverview) {
     if (inFlightRef.current) return;
@@ -301,19 +296,15 @@ export function OperatorPage({ userId }: { userId: string }) {
       if (!req) {
         slotConfirmRef.current = null;
         setSlotConfirm(null);
-        setSlotNotice("That class slot request is no longer pending. The list was refreshed.");
+        reportProblem("slots", "That class slot request is no longer pending. The list was refreshed.");
       } else if (req.class_allowance !== currentSlot.expectedAllowance) {
         slotConfirmRef.current = null;
         setSlotConfirm(null);
-        setSlotNotice("That manager's class slot limit changed while you were reviewing. Review the updated limit before deciding.");
-      } else if (req.enabled !== currentSlot.expectedEnabled) {
+        reportProblem("slots", "That manager's class slot limit changed while you were reviewing. Review the updated limit before deciding.");
+      } else if (!req.enabled && currentSlot.mode !== "decline") {
         slotConfirmRef.current = null;
         setSlotConfirm(null);
-        setSlotNotice(
-          req.enabled
-            ? "That manager's access was restored while you were reviewing. Review the updated status before deciding."
-            : "That manager's access was suspended while you were reviewing. Only declining is available.",
-        );
+        reportProblem("slots", "That manager's access was suspended while you were reviewing. Only declining is available.");
       }
     }
 
@@ -323,11 +314,11 @@ export function OperatorPage({ userId }: { userId: string }) {
       if (!mgr) {
         managerEditRef.current = null;
         setManagerEdit(null);
-        setManagerNotice("That manager is no longer in the list. The list was refreshed.");
+        reportProblem("managers", "That manager is no longer in the list. The list was refreshed.");
       } else if (mgr.class_allowance !== currentManager.expectedAllowance) {
         managerEditRef.current = null;
         setManagerEdit(null);
-        setManagerNotice("That manager's class slot limit changed while you were editing. Review the updated limit before trying again.");
+        reportProblem("managers", "That manager's class slot limit changed while you were editing. Review the updated limit before trying again.");
       }
     }
 
@@ -337,11 +328,11 @@ export function OperatorPage({ userId }: { userId: string }) {
       if (!app) {
         appConfirmRef.current = null;
         setAppConfirm(null);
-        setAppNotice("That application is no longer pending. The list was refreshed.");
+        reportProblem("applications", "That application is no longer pending. The list was refreshed.");
       } else if (currentApp.decision === "approved" && app.previously_disabled) {
         appConfirmRef.current = null;
         setAppConfirm(null);
-        setAppNotice("Manager access for this account is suspended. Restore the account first (see the operations runbook).");
+        reportProblem("applications", "Manager access for this account is suspended. Restore the account first (see the operations runbook).");
       }
     }
   }
@@ -357,7 +348,7 @@ export function OperatorPage({ userId }: { userId: string }) {
         const { data, status, error } = await client!.rpc("operator_overview", {}, { get: true }).abortSignal(signal);
         if (error) {
           if (status === 401 || status === 403) {
-            throw new OperatorActionError("Only the operator account can open this page.");
+            throw new OperatorAccessError("Only the operator account can open this page.");
           }
           throw new OperatorActionError("The operator overview could not be loaded. Try again.");
         }
@@ -365,7 +356,7 @@ export function OperatorPage({ userId }: { userId: string }) {
         reconcileConfirmations(next);
         return next;
       } catch (err) {
-        if (err instanceof OperatorActionError) throw err;
+        if (err instanceof OperatorActionError || err instanceof OperatorAccessError) throw err;
         throw new Error("The operator overview could not be loaded. Try again.", { cause: err });
       }
     },
@@ -373,7 +364,7 @@ export function OperatorPage({ userId }: { userId: string }) {
 
   const appDecision = useMutation({
     retry: false,
-    mutationFn: async ({ id, decision: value }: { id: string; decision: Decision }) => {
+    mutationFn: async ({ id, decision: value }: { id: string; decision: Decision; who: string }) => {
       try {
         const { status, error } = await client!.rpc("decide_beta_application", {
           p_application_id: id,
@@ -383,20 +374,23 @@ export function OperatorPage({ userId }: { userId: string }) {
           const mapped = error.message ? APPLICATION_ERRORS.get(error.message) : undefined;
           if (mapped) throw new OperatorActionError(mapped);
           if (status === 409) {
-            throw new OperatorActionError("That application was already reviewed. The list has been refreshed.");
+            throw new OperatorActionError("That application was already reviewed. The list is refreshing.");
           }
           throw new OperatorActionError(
-            "The decision could not be confirmed. The list has been refreshed; check the current state before trying again.",
+            "The decision could not be confirmed. The list is refreshing; check the current state before trying again.",
           );
         }
       } catch (err) {
         if (err instanceof OperatorActionError) throw err;
         throw new Error(
-          "The decision could not be confirmed. The list has been refreshed; check the current state before trying again.",
+          "The decision could not be confirmed. The list is refreshing; check the current state before trying again.",
           { cause: err },
         );
       }
     },
+    onSuccess: (_, { decision: value, who }) =>
+      reportSuccess("applications", `${value === "approved" ? "Approved" : "Declined"} ${who}.`),
+    onError: (error) => reportProblem("applications", error.message),
     onSettled: () => {
       inFlightRef.current = false;
       appConfirmRef.current = null;
@@ -407,9 +401,18 @@ export function OperatorPage({ userId }: { userId: string }) {
 
   const slotDecision = useMutation({
     retry: false,
-    mutationFn: async ({ requestId, grantedSlots, note }: { requestId: string; grantedSlots: number; note: string | null }) => {
+    mutationFn: async ({
+      requestId,
+      grantedSlots,
+      note,
+    }: {
+      requestId: string;
+      grantedSlots: number;
+      note: string | null;
+      who: string;
+    }) => {
       try {
-        const { status, error } = await client!.rpc("review_class_capacity", {
+        const { data, status, error } = await client!.rpc("review_class_capacity", {
           p_request_id: requestId,
           p_granted_slots: grantedSlots,
           p_note: note,
@@ -418,20 +421,29 @@ export function OperatorPage({ userId }: { userId: string }) {
           const mapped = error.message ? SLOT_REVIEW_ERRORS.get(error.message) : undefined;
           if (mapped) throw new OperatorActionError(mapped);
           if (status === 409) {
-            throw new OperatorActionError("That class slot request changed before your decision was saved. The list has been refreshed.");
+            throw new OperatorActionError("That class slot request changed before your decision was saved. The list is refreshing.");
           }
           throw new OperatorActionError(
-            "The decision could not be confirmed. The list has been refreshed; check the current state before trying again.",
+            "The decision could not be confirmed. The list is refreshing; check the current state before trying again.",
           );
         }
+        return data as { granted_slots: number; allowance_after: number };
       } catch (err) {
         if (err instanceof OperatorActionError) throw err;
         throw new Error(
-          "The decision could not be confirmed. The list has been refreshed; check the current state before trying again.",
+          "The decision could not be confirmed. The list is refreshing; check the current state before trying again.",
           { cause: err },
         );
       }
     },
+    onSuccess: (result, { who }) =>
+      reportSuccess(
+        "slots",
+        result.granted_slots > 0
+          ? `Approved ${result.granted_slots} more class ${slotWord(result.granted_slots)} for ${who}. The limit is now ${result.allowance_after}.`
+          : `Declined the request from ${who}. The limit stays ${result.allowance_after}.`,
+      ),
+    onError: (error) => reportProblem("slots", error.message),
     onSettled: () => {
       inFlightRef.current = false;
       slotConfirmRef.current = null;
@@ -452,9 +464,10 @@ export function OperatorPage({ userId }: { userId: string }) {
       classAllowance: number;
       expectedAllowance: number;
       note: string;
+      who: string;
     }) => {
       try {
-        const { status, error } = await client!.rpc("adjust_class_capacity", {
+        const { data, status, error } = await client!.rpc("adjust_class_capacity", {
           p_user_id: targetUserId,
           p_class_allowance: classAllowance,
           p_expected_allowance: expectedAllowance,
@@ -464,20 +477,23 @@ export function OperatorPage({ userId }: { userId: string }) {
           const mapped = error.message ? LIMIT_ADJUST_ERRORS.get(error.message) : undefined;
           if (mapped) throw new OperatorActionError(mapped);
           if (status === 409) {
-            throw new OperatorActionError("That manager's class slot limit changed before your update. The list has been refreshed.");
+            throw new OperatorActionError("That manager's class slot limit changed before your update. The list is refreshing.");
           }
           throw new OperatorActionError(
-            "The limit change could not be confirmed. The list has been refreshed; check the current limit before trying again.",
+            "The limit change could not be confirmed. The list is refreshing; check the current limit before trying again.",
           );
         }
+        return data as { allowance_after: number };
       } catch (err) {
         if (err instanceof OperatorActionError) throw err;
         throw new Error(
-          "The limit change could not be confirmed. The list has been refreshed; check the current limit before trying again.",
+          "The limit change could not be confirmed. The list is refreshing; check the current limit before trying again.",
           { cause: err },
         );
       }
     },
+    onSuccess: (result, { who }) => reportSuccess("managers", `The class slot limit for ${who} is now ${result.allowance_after}.`),
+    onError: (error) => reportProblem("managers", error.message),
     onSettled: () => {
       inFlightRef.current = false;
       managerEditRef.current = null;
@@ -488,7 +504,7 @@ export function OperatorPage({ userId }: { userId: string }) {
 
   if (!client) return <p role="status">The operator page is unavailable here.</p>;
   if (overview.isPending) return <p role="status">Loading operator overview…</p>;
-  if (overview.isError) {
+  if (overview.isError && (!overview.data || overview.error instanceof OperatorAccessError)) {
     return (
       <section aria-labelledby="operator-heading" className="mx-auto grid w-full max-w-3xl gap-4 py-6">
         <h1 id="operator-heading" className="text-xl font-semibold tracking-tight">Operator</h1>
@@ -502,23 +518,26 @@ export function OperatorPage({ userId }: { userId: string }) {
 
   const o = overview.data;
   const anyPending = appDecision.isPending || slotDecision.isPending || limitAdjust.isPending;
-  const canStartAction = online && !anyPending;
-  const canConfirmAction = online && !anyPending && !overview.isFetching;
+  const canAct = online && !anyPending;
   const issues = o.email_counts.failed + o.email_counts.needs_review;
   const hasSlotControls = Boolean(o.capacity_summary && Array.isArray(o.capacity_requests) && Array.isArray(o.managers));
   const totalManagers = o.capacity_summary ? o.capacity_summary.active_managers + o.capacity_summary.suspended : 0;
 
+  function mayDiscardDraft() {
+    const draft = slotConfirm?.note.trim() || managerEdit?.note.trim();
+    return !draft || window.confirm("Discard the note you started?");
+  }
+
   function openSlotConfirm(req: OperatorCapacityRequest, mode: "full" | "partial" | "decline") {
     const maxPartial = Math.min(req.requested_slots - 1, Math.max(0, MAX_CLASS_SLOTS - req.class_allowance));
-    slotDecision.reset();
-    setSlotNotice(null);
+    if (!mayDiscardDraft()) return;
+    setNotice(null);
     setManagerEdit(null);
     setAppConfirm(null);
     setSlotConfirm({
       id: req.id,
       mode,
       expectedAllowance: req.class_allowance,
-      expectedEnabled: req.enabled,
       count: String(Math.max(1, maxPartial)),
       note: "",
       triggerKey: `slot:${req.id}:${mode}`,
@@ -532,8 +551,8 @@ export function OperatorPage({ userId }: { userId: string }) {
   }
 
   function openManagerEdit(mgr: OperatorManager) {
-    limitAdjust.reset();
-    setManagerNotice(null);
+    if (!mayDiscardDraft()) return;
+    setNotice(null);
     setSlotConfirm(null);
     setAppConfirm(null);
     setManagerEdit({
@@ -552,8 +571,8 @@ export function OperatorPage({ userId }: { userId: string }) {
   }
 
   function openAppConfirm(id: string, decision: Decision) {
-    appDecision.reset();
-    setAppNotice(null);
+    if (!mayDiscardDraft()) return;
+    setNotice(null);
     setSlotConfirm(null);
     setManagerEdit(null);
     setAppConfirm({ id, decision, triggerKey: `app:${id}:${decision}` });
@@ -566,7 +585,7 @@ export function OperatorPage({ userId }: { userId: string }) {
   }
 
   function submitSlotDecision(req: OperatorCapacityRequest, confirm: SlotConfirm) {
-    if (!canConfirmAction || inFlightRef.current) return;
+    if (!canAct || inFlightRef.current) return;
     const maxPartial = Math.min(req.requested_slots - 1, Math.max(0, MAX_CLASS_SLOTS - req.class_allowance));
     let grantedSlots = 0;
     if (confirm.mode === "full") {
@@ -580,11 +599,11 @@ export function OperatorPage({ userId }: { userId: string }) {
     if (confirm.note.length > MAX_NOTE_LENGTH) return;
     const trimmed = confirm.note.trim();
     inFlightRef.current = true;
-    slotDecision.mutate({ requestId: req.id, grantedSlots, note: trimmed ? trimmed : null });
+    slotDecision.mutate({ requestId: req.id, grantedSlots, note: trimmed ? trimmed : null, who: req.name || req.email });
   }
 
   function submitManagerLimit(mgr: OperatorManager, edit: ManagerEdit) {
-    if (!canConfirmAction || inFlightRef.current) return;
+    if (!canAct || inFlightRef.current) return;
     const parsed = parsePositiveInt(edit.limit);
     const trimmed = edit.note.trim();
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > MAX_CLASS_SLOTS || parsed === mgr.class_allowance) return;
@@ -595,18 +614,22 @@ export function OperatorPage({ userId }: { userId: string }) {
       classAllowance: parsed,
       expectedAllowance: edit.expectedAllowance,
       note: trimmed,
+      who: mgr.name || mgr.email,
     });
   }
 
-  function submitAppDecision(id: string, value: Decision) {
-    if (!canConfirmAction || inFlightRef.current) return;
+  function submitAppDecision(id: string, value: Decision, who: string) {
+    if (!canAct || inFlightRef.current) return;
     inFlightRef.current = true;
-    appDecision.mutate({ id, decision: value });
+    appDecision.mutate({ id, decision: value, who });
   }
 
-  const slotAlertMessage = slotDecision.isError ? slotDecision.error.message : slotNotice;
-  const managerAlertMessage = limitAdjust.isError ? limitAdjust.error.message : managerNotice;
-  const appAlertMessage = appDecision.isError ? appDecision.error.message : appNotice;
+  const noticeFor = (panel: Notice["panel"]) =>
+    notice?.panel === panel ? (
+      <Alert ref={noticeRef} tabIndex={-1} role={notice.tone === "success" ? "status" : "alert"} variant={notice.tone}>
+        {notice.text}
+      </Alert>
+    ) : null;
 
   return (
     <section ref={sectionRef} aria-labelledby="operator-heading" className="mx-auto grid w-full max-w-3xl min-w-0 gap-5 py-6">
@@ -621,6 +644,12 @@ export function OperatorPage({ userId }: { userId: string }) {
           {overview.isFetching ? "Refreshing…" : "Refresh"}
         </Button>
       </div>
+
+      {overview.isError ? (
+        <Alert role="alert" variant="destructive">
+          The latest refresh failed. Showing details from {fmt(o.generated_at)}.
+        </Alert>
+      ) : null}
 
       {!online ? (
         <Alert role="status" variant="warning">
@@ -668,11 +697,7 @@ export function OperatorPage({ userId }: { userId: string }) {
           title={`Class slot requests (${o.capacity_summary.pending})`}
           description="Oldest first. Decisions apply immediately and cannot be undone here."
         >
-          {slotAlertMessage ? (
-            <Alert ref={slotAlertRef} tabIndex={-1} role="alert" variant="destructive">
-              {slotAlertMessage}
-            </Alert>
-          ) : null}
+          {noticeFor("slots")}
           {o.capacity_requests.length === 0 ? (
             <p className="text-sm text-muted-foreground">No class slot requests are waiting.</p>
           ) : (
@@ -698,7 +723,7 @@ export function OperatorPage({ userId }: { userId: string }) {
                   <li key={req.id} className="grid gap-2.5 py-3.5 text-sm first:pt-0 last:pb-0 [overflow-wrap:anywhere]">
                     <div className="grid gap-1">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="font-medium">{who}</p>
+                        <p id={`slot-who-${req.id}`} className="font-medium">{who}</p>
                         <div className="flex flex-wrap items-center gap-1.5 tabular-nums">
                           {isSuspended ? <Badge variant="destructive">Suspended</Badge> : null}
                           <span className="text-xs font-medium text-muted-foreground">
@@ -730,6 +755,8 @@ export function OperatorPage({ userId }: { userId: string }) {
 
                     {active ? (
                       <div
+                        role="group"
+                        aria-labelledby={`slot-question-${req.id}`}
                         className="grid gap-3 rounded-[var(--radius-inner)] bg-muted/45 p-3"
                         onKeyDown={(e) => {
                           if (e.key === "Escape") {
@@ -738,7 +765,7 @@ export function OperatorPage({ userId }: { userId: string }) {
                           }
                         }}
                       >
-                        <p role="status" className="text-sm font-medium">
+                        <p id={`slot-question-${req.id}`} className="text-sm font-medium">
                           {active.mode === "full"
                             ? `Approve +${req.requested_slots} ${slotWord(req.requested_slots)} for ${who} (new limit ${req.class_allowance + req.requested_slots})?`
                             : active.mode === "partial"
@@ -760,12 +787,13 @@ export function OperatorPage({ userId }: { userId: string }) {
                               step={1}
                               value={active.count}
                               aria-invalid={!validCount}
+                              aria-describedby={`${countId}-hint`}
                               className="max-w-36 tabular-nums"
                               onChange={(e) =>
                                 setSlotConfirm((prev) => (prev ? { ...prev, count: e.target.value } : prev))
                               }
                             />
-                            <p className="text-xs text-muted-foreground tabular-nums">
+                            <p id={`${countId}-hint`} className="text-xs text-muted-foreground tabular-nums">
                               {validCount
                                 ? `New limit: ${req.class_allowance + parsedCount} of ${MAX_CLASS_SLOTS} class slots.`
                                 : `Enter a whole number from 1 to ${maxPartial}.`}
@@ -794,7 +822,7 @@ export function OperatorPage({ userId }: { userId: string }) {
                           <Button
                             size="sm"
                             variant={active.mode === "decline" ? "destructive" : "default"}
-                            disabled={!canConfirmAction || !validCount || !validNote}
+                            disabled={!canAct || !validCount || !validNote}
                             onClick={() => submitSlotDecision(req, active)}
                           >
                             {slotDecision.isPending
@@ -813,8 +841,9 @@ export function OperatorPage({ userId }: { userId: string }) {
                         {canApproveFull ? (
                           <Button
                             data-trigger-key={`slot:${req.id}:full`}
+                            aria-describedby={`slot-who-${req.id}`}
                             size="sm"
-                            disabled={!canStartAction}
+                            disabled={!canAct}
                             onClick={() => openSlotConfirm(req, "full")}
                           >
                             Approve full
@@ -823,9 +852,10 @@ export function OperatorPage({ userId }: { userId: string }) {
                         {canApproveFewer ? (
                           <Button
                             data-trigger-key={`slot:${req.id}:partial`}
+                            aria-describedby={`slot-who-${req.id}`}
                             size="sm"
                             variant="secondary"
-                            disabled={!canStartAction}
+                            disabled={!canAct}
                             onClick={() => openSlotConfirm(req, "partial")}
                           >
                             Approve fewer
@@ -833,9 +863,10 @@ export function OperatorPage({ userId }: { userId: string }) {
                         ) : null}
                         <Button
                           data-trigger-key={`slot:${req.id}:decline`}
+                            aria-describedby={`slot-who-${req.id}`}
                           size="sm"
                           variant="outline"
-                          disabled={!canStartAction}
+                          disabled={!canAct}
                           onClick={() => openSlotConfirm(req, "decline")}
                         >
                           Decline
@@ -880,11 +911,7 @@ export function OperatorPage({ userId }: { userId: string }) {
       ) : null}
 
       <Panel title={`Pending applications (${o.pending_count})`} description="Oldest first. Decisions are final and cannot be undone here.">
-        {appAlertMessage ? (
-          <Alert ref={appAlertRef} tabIndex={-1} role="alert" variant="destructive">
-            {appAlertMessage}
-          </Alert>
-        ) : null}
+        {noticeFor("applications")}
         {o.pending_applications.length === 0 ? (
           <p className="text-sm text-muted-foreground">No applications are waiting.</p>
         ) : (
@@ -894,7 +921,7 @@ export function OperatorPage({ userId }: { userId: string }) {
               return (
                 <li key={app.id} className="grid gap-2.5 py-3.5 text-sm first:pt-0 last:pb-0 [overflow-wrap:anywhere]">
                   <div className="grid gap-0.5">
-                    <p className="font-medium">{app.applicant_name}</p>
+                    <p id={`app-who-${app.id}`} className="font-medium">{app.applicant_name}</p>
                     <p className="select-all text-muted-foreground">{app.applicant_email}</p>
                     {app.referral_source ? <p className="text-muted-foreground">Heard via: {app.referral_source}</p> : null}
                     {app.previously_disabled ? (
@@ -924,8 +951,8 @@ export function OperatorPage({ userId }: { userId: string }) {
                       <Button
                         size="sm"
                         variant={pendingChoice === "approved" ? "default" : "destructive"}
-                        disabled={!canConfirmAction}
-                        onClick={() => submitAppDecision(app.id, pendingChoice)}
+                        disabled={!canAct}
+                        onClick={() => submitAppDecision(app.id, pendingChoice, app.applicant_name)}
                       >
                         {appDecision.isPending ? "Recording…" : pendingChoice === "approved" ? "Yes, approve" : "Yes, decline"}
                       </Button>
@@ -937,17 +964,19 @@ export function OperatorPage({ userId }: { userId: string }) {
                     <div className="flex flex-wrap gap-2">
                       <Button
                         data-trigger-key={`app:${app.id}:approved`}
+                        aria-describedby={`app-who-${app.id}`}
                         size="sm"
-                        disabled={!canStartAction || Boolean(app.previously_disabled)}
+                        disabled={!canAct || Boolean(app.previously_disabled)}
                         onClick={() => openAppConfirm(app.id, "approved")}
                       >
                         Approve
                       </Button>
                       <Button
                         data-trigger-key={`app:${app.id}:denied`}
+                        aria-describedby={`app-who-${app.id}`}
                         size="sm"
                         variant="outline"
-                        disabled={!canStartAction}
+                        disabled={!canAct}
                         onClick={() => openAppConfirm(app.id, "denied")}
                       >
                         Decline
@@ -990,11 +1019,7 @@ export function OperatorPage({ userId }: { userId: string }) {
             <Stat label="Suspended" value={o.capacity_summary.suspended} />
             <Stat label="Pending requests" value={o.capacity_summary.pending} />
           </dl>
-          {managerAlertMessage ? (
-            <Alert ref={managerAlertRef} tabIndex={-1} role="alert" variant="destructive">
-              {managerAlertMessage}
-            </Alert>
-          ) : null}
+          {noticeFor("managers")}
           {o.managers.length === 0 ? (
             <p className="text-sm text-muted-foreground">No managers yet.</p>
           ) : (
@@ -1003,11 +1028,8 @@ export function OperatorPage({ userId }: { userId: string }) {
                 const who = mgr.name || mgr.email;
                 const editing = managerEdit?.userId === mgr.user_id ? managerEdit : null;
                 const parsedLimit = editing ? parsePositiveInt(editing.limit) : NaN;
-                const validLimit =
-                  Number.isInteger(parsedLimit) &&
-                  parsedLimit >= 1 &&
-                  parsedLimit <= MAX_CLASS_SLOTS &&
-                  parsedLimit !== mgr.class_allowance;
+                const limitInRange = Number.isInteger(parsedLimit) && parsedLimit >= 1 && parsedLimit <= MAX_CLASS_SLOTS;
+                const validLimit = limitInRange && parsedLimit !== mgr.class_allowance;
                 const validReason = Boolean(editing && editing.note.trim().length > 0 && editing.note.length <= MAX_NOTE_LENGTH);
                 const limitId = `manager-limit-${mgr.user_id}`;
                 const reasonId = `manager-reason-${mgr.user_id}`;
@@ -1017,7 +1039,7 @@ export function OperatorPage({ userId }: { userId: string }) {
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="grid min-w-0 gap-0.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <p className="font-medium">{who}</p>
+                          <p id={`manager-who-${mgr.user_id}`} className="font-medium">{who}</p>
                           <Badge variant={mgr.enabled ? "secondary" : "destructive"}>
                             {mgr.enabled ? "Active" : "Suspended"}
                           </Badge>
@@ -1030,9 +1052,10 @@ export function OperatorPage({ userId }: { userId: string }) {
                       {!editing ? (
                         <Button
                           data-trigger-key={`manager:${mgr.user_id}`}
+                          aria-describedby={`manager-who-${mgr.user_id}`}
                           size="sm"
                           variant="outline"
-                          disabled={!canStartAction}
+                          disabled={!canAct}
                           onClick={() => openManagerEdit(mgr)}
                         >
                           Change limit
@@ -1042,6 +1065,8 @@ export function OperatorPage({ userId }: { userId: string }) {
 
                     {editing ? (
                       <div
+                        role="group"
+                        aria-labelledby={`manager-who-${mgr.user_id}`}
                         className="grid gap-3 rounded-[var(--radius-inner)] bg-muted/45 p-3"
                         onKeyDown={(e) => {
                           if (e.key === "Escape") {
@@ -1061,14 +1086,17 @@ export function OperatorPage({ userId }: { userId: string }) {
                             max={MAX_CLASS_SLOTS}
                             step={1}
                             value={editing.limit}
-                            aria-invalid={!validLimit}
+                            aria-invalid={!limitInRange}
+                            aria-describedby={`${limitId}-hint`}
                             className="max-w-36 tabular-nums"
                             onChange={(e) =>
                               setManagerEdit((prev) => (prev ? { ...prev, limit: e.target.value } : prev))
                             }
                           />
-                          <p className="text-xs text-muted-foreground">
-                            Lowering keeps existing classes and only blocks new ones.
+                          <p id={`${limitId}-hint`} className="text-xs text-muted-foreground">
+                            {limitInRange
+                              ? `The current limit is ${mgr.class_allowance}. Lowering keeps existing classes and only blocks new ones.`
+                              : `Enter a whole number from 1 to ${MAX_CLASS_SLOTS}.`}
                           </p>
                         </div>
                         <div className="grid gap-1.5">
@@ -1091,7 +1119,7 @@ export function OperatorPage({ userId }: { userId: string }) {
                         <div className="flex flex-wrap items-center gap-2">
                           <Button
                             size="sm"
-                            disabled={!canConfirmAction || !validLimit || !validReason}
+                            disabled={!canAct || !validLimit || !validReason}
                             onClick={() => submitManagerLimit(mgr, editing)}
                           >
                             {limitAdjust.isPending ? "Saving…" : "Save limit"}
