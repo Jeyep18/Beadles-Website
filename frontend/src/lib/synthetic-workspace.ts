@@ -309,7 +309,8 @@ export function createSyntheticWorkspace(
         }
         const trimmedReason =
           typeof input.reason === "string" ? input.reason.trim() : "";
-        if (trimmedReason.length < 10 || trimmedReason.length > 500) {
+        const trimmedReasonLength = [...trimmedReason].length;
+        if (trimmedReasonLength < 10 || trimmedReasonLength > 500) {
           throw new ClassCommandError(
             "Enter a reason between 10 and 500 characters.",
           );

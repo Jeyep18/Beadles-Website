@@ -147,6 +147,7 @@ function CreateClassBody({
   const [attemptedStep4, setAttemptedStep4] = useState(false);
   const [rosterPreviewOpen, setRosterPreviewOpen] = useState(false);
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
+  const [slotRequestOpen, setSlotRequestOpen] = useState(false);
 
   const submittedRef = useRef(false);
   const step1Ref = useRef<HTMLInputElement>(null);
@@ -181,7 +182,8 @@ function CreateClassBody({
     ? resolveCreateClassState(userId, query.data, launchStatus.data)
     : null;
   const wizardVisible =
-    Boolean(query.data) && (keepWizardMounted || access?.state === "can-create");
+    Boolean(query.data) &&
+    (keepWizardMounted || (access?.state === "can-create" && !slotRequestOpen));
 
   useEffect(() => {
     const warnUnload = (event: BeforeUnloadEvent) => {
@@ -267,7 +269,8 @@ function CreateClassBody({
     launchStatus.isPending &&
     launchStatus.fetchStatus !== "idle" &&
     !launchStatus.data &&
-    !keepWizardMounted
+    !keepWizardMounted &&
+    !slotRequestOpen
   ) {
     return (
       <section className="mx-auto grid w-full max-w-2xl min-w-0 gap-5" aria-busy="true">
@@ -281,8 +284,12 @@ function CreateClassBody({
     );
   }
 
-  if (!keepWizardMounted && access && access.state !== "can-create") {
-    if (access.state === "needs-acknowledgment") {
+  if (
+    !keepWizardMounted &&
+    access &&
+    (access.state !== "can-create" || slotRequestOpen)
+  ) {
+    if (access.state === "needs-acknowledgment" && !slotRequestOpen) {
       const managerAccess = query.data.managerAccess;
       const mode =
         managerAccess?.status !== "active"
@@ -301,7 +308,13 @@ function CreateClassBody({
         />
       );
     }
-    return <CreateClassBlockedCard access={access} />;
+    return (
+      <CreateClassBlockedCard
+        access={access}
+        slotRequestOpen={slotRequestOpen}
+        onSlotRequestOpenChange={setSlotRequestOpen}
+      />
+    );
   }
 
   const detailsErrors = validateDetails(details);

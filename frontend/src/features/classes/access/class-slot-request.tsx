@@ -1,10 +1,5 @@
-import {
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-} from "react";
+import { useEffect, useId, useRef, useState } from "react";
+import { useQueryClient } from "@tanstack/react-query";
 import {
   AlertCircle,
   CheckCircle2,
@@ -40,6 +35,7 @@ import { useClassCommand } from "../use-command";
 import {
   MAX_REQUEST_STEP,
   resolveClassSlotRequestState,
+  type CapacityRequestsAvailabilityStatus,
 } from "./slot-request-state";
 
 const MIN_REASON_LENGTH = 10;
@@ -47,33 +43,21 @@ const MAX_REASON_LENGTH = 500;
 const PRIVACY_REMINDER =
   "Do not include classmates' names, attendance or excuse details.";
 
+const DRIFT_ERROR_MESSAGES = new Set([
+  "You already have a pending request for more class slots.",
+  "Capacity request already pending.",
+  "Use your remaining class slots before requesting more.",
+  "Class slots still available.",
+  "Requests for more class slots are paused. Try again later.",
+  "Capacity requests are closed.",
+]);
+
 const MANILA_DATE_FORMAT = new Intl.DateTimeFormat("en-PH", {
   timeZone: "Asia/Manila",
   year: "numeric",
   month: "short",
   day: "numeric",
 });
-
-// Ensures at most one inline slot request form is open per page.
-let activeFormOwnerId: string | null = null;
-const activeFormListeners = new Set<() => void>();
-
-function subscribeActiveForm(listener: () => void) {
-  activeFormListeners.add(listener);
-  return () => {
-    activeFormListeners.delete(listener);
-  };
-}
-
-function getActiveFormOwner() {
-  return activeFormOwnerId;
-}
-
-function setActiveFormOwner(next: string | null) {
-  if (activeFormOwnerId === next) return;
-  activeFormOwnerId = next;
-  for (const listener of activeFormListeners) listener();
-}
 
 function slotWord(count: number): string {
   return count === 1 ? "class slot" : "class slots";
@@ -87,6 +71,20 @@ function formatManilaDate(iso: string): string {
 
 function formatPendingSentence(requestedSlots: number, createdAt: string): string {
   return `Request for ${requestedSlots} more ${slotWord(requestedSlots)} sent on ${formatManilaDate(createdAt)}. John reviews these personally.`;
+}
+
+function SlotFieldError({ id, message }: { id: string; message: string }) {
+  if (!message) return null;
+  return (
+    <p
+      id={id}
+      role="alert"
+      className="flex items-center gap-1.5 text-xs font-medium text-absent"
+    >
+      <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
+      <span>{message}</span>
+    </p>
+  );
 }
 
 function DecisionRow({ decision }: { decision: CapacityRequest }) {
@@ -118,7 +116,7 @@ function DecisionRow({ decision }: { decision: CapacityRequest }) {
   }
 
   return (
-    <div className="grid min-w-0 gap-1.5 rounded-[var(--radius-inner)] border border-border-subtle bg-secondary/35 p-3 text-sm">
+    <div className="grid min-w-0 gap-1.5 py-2.5 text-sm first:pt-0 last:pb-0">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <Badge variant="outline" className={badgeClassName}>
           <Icon aria-hidden="true" className="size-3" />
@@ -148,6 +146,10 @@ export interface ClassSlotRequestSectionProps {
   classAllowance: number;
   capacityRequests: readonly CapacityRequest[] | undefined;
   capacityRequestsOpen: boolean;
+  capacityRequestsStatus?: CapacityRequestsAvailabilityStatus;
+  launchStatusChecking?: boolean;
+  onRetryLaunchStatus?: () => void;
+  onOpenChange?: (open: boolean) => void;
   triggerVariant?: "default" | "outline";
   showDecisionHistory?: boolean;
 }
@@ -159,27 +161,27 @@ export function ClassSlotRequestSection({
   classAllowance,
   capacityRequests,
   capacityRequestsOpen,
+  capacityRequestsStatus = "known",
+  launchStatusChecking = false,
+  onRetryLaunchStatus,
+  onOpenChange,
   triggerVariant = "default",
   showDecisionHistory = false,
 }: ClassSlotRequestSectionProps) {
-  const ownerId = useId();
+  const queryClient = useQueryClient();
   const slotsFieldId = useId();
   const slotsErrorId = useId();
   const reasonFieldId = useId();
   const reasonHintId = useId();
   const reasonErrorId = useId();
 
-  const activeOwner = useSyncExternalStore(
-    subscribeActiveForm,
-    getActiveFormOwner,
-  );
-  const isOpen = activeOwner === ownerId;
-
   const command = useClassCommand(gateway, userId);
+  const [isOpen, setIsOpen] = useState(false);
   const [requestedSlots, setRequestedSlots] = useState("1");
   const [reason, setReason] = useState("");
   const [submitAttempted, setSubmitAttempted] = useState(false);
   const [submitting, setSubmitting] = useState(false);
+  const [failedAttemptSeq, setFailedAttemptSeq] = useState(0);
   const [earlierOpen, setEarlierOpen] = useState(false);
   const [confirmedPending, setConfirmedPending] = useState<{
     id: string | undefined;
@@ -191,13 +193,17 @@ export function ClassSlotRequestSection({
   const firstFieldRef = useRef<HTMLButtonElement>(null);
   const reasonInputRef = useRef<HTMLTextAreaElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
-  const pendingFocusRef = useRef<"open" | "cancel" | "sent" | null>(null);
+  const statusRef = useRef<HTMLDivElement>(null);
+  const serverErrorRef = useRef<HTMLDivElement>(null);
+  const pendingFocusRef = useRef<"open" | "cancel" | null>(null);
+  const prevShowFormRef = useRef(false);
 
   const state = resolveClassSlotRequestState({
     usedSlots,
     classAllowance,
     capacityRequests,
     capacityRequestsOpen,
+    capacityRequestsStatus,
   });
 
   const localPendingStillUnreviewed =
@@ -215,48 +221,54 @@ export function ClassSlotRequestSection({
       : null;
 
   const hasPending = effectivePending !== null;
+  const showForm = isOpen && !hasPending;
 
-  // Release form ownership on unmount so no stale ID lingers across routes.
+  const isOfflineMessage = command.message.startsWith("Offline.");
+  const isUncertainFailure = command.message.startsWith(
+    "The action was not confirmed.",
+  );
+  const hasServerError =
+    command.message.length > 0 &&
+    !command.message.startsWith("Saved.") &&
+    !isOfflineMessage;
+
   useEffect(() => {
-    return () => {
-      if (getActiveFormOwner() === ownerId) {
-        setActiveFormOwner(null);
+    onOpenChange?.(showForm);
+  }, [showForm, onOpenChange]);
+
+  useEffect(() => {
+    const wasShowingForm = prevShowFormRef.current;
+    prevShowFormRef.current = showForm;
+    if (wasShowingForm && !showForm) {
+      pendingFocusRef.current = null;
+      if (hasPending) {
+        resultRef.current?.focus();
+      } else {
+        (triggerButtonRef.current ?? statusRef.current)?.focus();
       }
-    };
-  }, [ownerId]);
-
-  // Close the form if a pending request arrives while open.
-  useEffect(() => {
-    if (hasPending && isOpen) {
-      setActiveFormOwner(null);
-    }
-  }, [hasPending, isOpen]);
-
-  // Move focus into the form on open, and back to the trigger on cancel.
-  useEffect(() => {
-    if (isOpen && pendingFocusRef.current === "open") {
+    } else if (!wasShowingForm && showForm && pendingFocusRef.current === "open") {
       pendingFocusRef.current = null;
       firstFieldRef.current?.focus();
-    } else if (!isOpen && pendingFocusRef.current === "cancel") {
-      pendingFocusRef.current = null;
-      triggerButtonRef.current?.focus();
     }
-  }, [isOpen]);
+  }, [showForm, hasPending]);
 
-  // Move focus to the pending result after sending.
   useEffect(() => {
-    if (hasPending && pendingFocusRef.current === "sent") {
-      pendingFocusRef.current = null;
-      resultRef.current?.focus();
+    if (failedAttemptSeq === 0) return;
+    if (DRIFT_ERROR_MESSAGES.has(command.message)) {
+      void queryClient.invalidateQueries({ queryKey: ["classes", userId] });
+      void queryClient.invalidateQueries({ queryKey: ["launch-status"] });
     }
-  }, [hasPending]);
+    if (showForm && hasServerError) {
+      serverErrorRef.current?.focus();
+    }
+  }, [failedAttemptSeq, command.message, hasServerError, showForm, queryClient, userId]);
 
   if (state.kind === "unsupported") {
     return null;
   }
 
   const trimmedReason = reason.trim();
-  const trimmedLength = trimmedReason.length;
+  const trimmedLength = [...trimmedReason].length;
   const parsedSlots = Number(requestedSlots);
   const maxOptions = state.maxAdditionalSlots;
 
@@ -273,30 +285,23 @@ export function ClassSlotRequestSection({
     slotOptions.sort((a, b) => a - b);
   }
 
-  const slotsError = submitAttempted
-    ? !Number.isInteger(parsedSlots) ||
-      parsedSlots < 1 ||
-      parsedSlots > MAX_REQUEST_STEP
+  const slotsProblem =
+    !Number.isInteger(parsedSlots) ||
+    parsedSlots < 1 ||
+    parsedSlots > MAX_REQUEST_STEP
       ? "Request between 1 and 8 additional class slots."
       : classAllowance + parsedSlots > MAX_CLASS_ALLOWANCE
         ? "A manager can have up to 10 class slots."
-        : ""
-    : "";
+        : "";
 
-  const reasonError =
-    (submitAttempted || trimmedLength > MAX_REASON_LENGTH) &&
-    (trimmedLength < MIN_REASON_LENGTH || trimmedLength > MAX_REASON_LENGTH)
+  const reasonProblem =
+    trimmedLength < MIN_REASON_LENGTH || trimmedLength > MAX_REASON_LENGTH
       ? "Enter a reason between 10 and 500 characters."
       : "";
 
-  const isOfflineMessage = command.message.startsWith("Offline.");
-  const isUncertainFailure = command.message.startsWith(
-    "The action was not confirmed.",
-  );
-  const hasServerError =
-    command.message.length > 0 &&
-    !command.message.startsWith("Saved.") &&
-    !isOfflineMessage;
+  const slotsError = submitAttempted ? slotsProblem : "";
+  const reasonError =
+    submitAttempted || trimmedLength > MAX_REASON_LENGTH ? reasonProblem : "";
 
   function handleOpenForm() {
     setSubmitAttempted(false);
@@ -308,31 +313,26 @@ export function ClassSlotRequestSection({
       setRequestedSlots("1");
     }
     pendingFocusRef.current = "open";
-    setActiveFormOwner(ownerId);
+    setIsOpen(true);
   }
 
   function handleCancelForm() {
     setSubmitAttempted(false);
     pendingFocusRef.current = "cancel";
-    setActiveFormOwner(null);
+    setIsOpen(false);
   }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (submitting || command.busy) return;
+    if (submitting || command.busy || state.kind !== "eligible") return;
     setSubmitAttempted(true);
 
-    if (
-      !Number.isInteger(parsedSlots) ||
-      parsedSlots < 1 ||
-      parsedSlots > MAX_REQUEST_STEP ||
-      classAllowance + parsedSlots > MAX_CLASS_ALLOWANCE
-    ) {
+    if (slotsProblem) {
       firstFieldRef.current?.focus();
       return;
     }
 
-    if (trimmedLength < MIN_REASON_LENGTH || trimmedLength > MAX_REASON_LENGTH) {
+    if (reasonProblem) {
       reasonInputRef.current?.focus();
       return;
     }
@@ -345,7 +345,6 @@ export function ClassSlotRequestSection({
         notice_version: PRIVACY_NOTICE_VERSION,
       });
       if (result) {
-        pendingFocusRef.current = "sent";
         setConfirmedPending({
           id: result.id,
           requestedSlots: parsedSlots,
@@ -354,7 +353,9 @@ export function ClassSlotRequestSection({
         setReason("");
         setRequestedSlots("1");
         setSubmitAttempted(false);
-        setActiveFormOwner(null);
+        setIsOpen(false);
+      } else {
+        setFailedAttemptSeq((seq) => seq + 1);
       }
     } finally {
       setSubmitting(false);
@@ -363,17 +364,29 @@ export function ClassSlotRequestSection({
 
   const latestDecision = state.decisions[0] ?? null;
   const earlierDecisions = state.decisions.slice(1);
-  const showForm = isOpen && !effectivePending;
 
-  const hasContent =
-    Boolean(effectivePending) ||
+  const openFormBlockReason =
+    state.kind === "paused"
+      ? "Requests for more class slots are paused right now."
+      : state.kind === "at-max"
+        ? "10 class slots is the maximum per manager."
+        : state.kind === "below-limit"
+          ? "A class slot is now free. You can create a class without requesting more slots."
+          : state.kind === "status-error"
+            ? "We could not check whether class slot requests are open right now."
+            : state.kind === "status-loading"
+              ? "Checking whether class slot requests are open…"
+              : null;
+
+  const hasTopBlock =
+    hasPending ||
     showForm ||
     state.kind === "eligible" ||
     state.kind === "paused" ||
     state.kind === "at-max" ||
-    Boolean(latestDecision);
+    state.kind === "status-error";
 
-  if (!hasContent) {
+  if (!hasTopBlock && !latestDecision) {
     return null;
   }
 
@@ -383,7 +396,7 @@ export function ClassSlotRequestSection({
         <div
           ref={resultRef}
           tabIndex={-1}
-          className="flex min-w-0 items-start gap-2.5 rounded-[var(--radius-inner)] border border-primary/25 bg-brand-tint/35 p-3 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+          className="flex min-w-0 items-start gap-2.5 text-sm text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
         >
           <Clock
             aria-hidden="true"
@@ -404,6 +417,44 @@ export function ClassSlotRequestSection({
           noValidate
           className="grid min-w-0 gap-3.5"
         >
+          {openFormBlockReason && (
+            <div
+              role="status"
+              className="grid min-w-0 gap-2 border-b border-border-subtle pb-3 text-xs leading-relaxed text-muted-foreground sm:text-sm"
+            >
+              <p className="flex items-start gap-2 text-foreground">
+                {state.kind === "paused" ? (
+                  <PauseCircle
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+                  />
+                ) : (
+                  <Info
+                    aria-hidden="true"
+                    className="mt-0.5 size-4 shrink-0 text-brand-text"
+                  />
+                )}
+                <span>{openFormBlockReason}</span>
+              </p>
+              {state.kind === "status-error" && onRetryLaunchStatus && (
+                <div>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={launchStatusChecking}
+                    onClick={onRetryLaunchStatus}
+                  >
+                    <RefreshCw aria-hidden="true" className="size-3.5" />
+                    <span>
+                      {launchStatusChecking ? "Checking…" : "Check again"}
+                    </span>
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor={slotsFieldId}>How many more class slots?</Label>
             <Select
@@ -429,16 +480,7 @@ export function ClassSlotRequestSection({
                 ))}
               </SelectContent>
             </Select>
-            {slotsError && (
-              <p
-                id={slotsErrorId}
-                role="alert"
-                className="flex items-center gap-1.5 text-xs font-medium text-absent"
-              >
-                <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
-                <span>{slotsError}</span>
-              </p>
-            )}
+            <SlotFieldError id={slotsErrorId} message={slotsError} />
           </div>
 
           <div className="grid min-w-0 gap-1.5">
@@ -480,16 +522,7 @@ export function ClassSlotRequestSection({
             >
               {PRIVACY_REMINDER}
             </p>
-            {reasonError && (
-              <p
-                id={reasonErrorId}
-                role="alert"
-                className="flex items-center gap-1.5 text-xs font-medium text-absent"
-              >
-                <AlertCircle aria-hidden="true" className="size-3.5 shrink-0" />
-                <span>{reasonError}</span>
-              </p>
-            )}
+            <SlotFieldError id={reasonErrorId} message={reasonError} />
           </div>
 
           {isOfflineMessage && (
@@ -499,7 +532,13 @@ export function ClassSlotRequestSection({
           )}
 
           {hasServerError && (
-            <Alert variant="destructive" role="alert">
+            <Alert
+              ref={serverErrorRef}
+              tabIndex={-1}
+              variant="destructive"
+              role="alert"
+              className="focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            >
               <AlertDescription className="[overflow-wrap:anywhere]">
                 {command.message}
               </AlertDescription>
@@ -507,23 +546,25 @@ export function ClassSlotRequestSection({
           )}
 
           <div className="flex flex-wrap items-center gap-2 pt-0.5">
-            <Button
-              type="submit"
-              size="sm"
-              disabled={command.busy || submitting}
-              className="w-full sm:w-auto"
-            >
-              {isUncertainFailure && !submitting && (
-                <RefreshCw aria-hidden="true" className="size-3.5" />
-              )}
-              <span>
-                {submitting
-                  ? "Sending request…"
-                  : isUncertainFailure
-                    ? "Retry request"
-                    : "Send request"}
-              </span>
-            </Button>
+            {state.kind === "eligible" && (
+              <Button
+                type="submit"
+                size="sm"
+                disabled={command.busy || submitting}
+                className="w-full sm:w-auto"
+              >
+                {isUncertainFailure && !submitting && (
+                  <RefreshCw aria-hidden="true" className="size-3.5" />
+                )}
+                <span>
+                  {submitting
+                    ? "Sending request…"
+                    : isUncertainFailure
+                      ? "Retry request"
+                      : "Send request"}
+                </span>
+              </Button>
+            )}
             <Button
               type="button"
               variant="outline"
@@ -555,27 +596,74 @@ export function ClassSlotRequestSection({
       )}
 
       {!effectivePending && !showForm && state.kind === "paused" && (
-        <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground sm:text-sm">
+        <div
+          ref={statusRef}
+          tabIndex={-1}
+          className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:text-sm"
+        >
           <PauseCircle
             aria-hidden="true"
             className="mt-0.5 size-4 shrink-0 text-muted-foreground"
           />
           <span>Requests for more class slots are paused right now.</span>
-        </p>
+        </div>
       )}
 
       {!effectivePending && !showForm && state.kind === "at-max" && (
-        <p className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground sm:text-sm">
+        <div
+          ref={statusRef}
+          tabIndex={-1}
+          className="flex items-start gap-2 text-xs leading-relaxed text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:text-sm"
+        >
           <Info
             aria-hidden="true"
             className="mt-0.5 size-4 shrink-0 text-muted-foreground"
           />
           <span>10 class slots is the maximum per manager.</span>
-        </p>
+        </div>
+      )}
+
+      {!effectivePending && !showForm && state.kind === "status-error" && (
+        <div
+          ref={statusRef}
+          tabIndex={-1}
+          className="grid min-w-0 gap-2 text-xs leading-relaxed text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:text-sm"
+        >
+          <p className="flex items-start gap-2">
+            <AlertCircle
+              aria-hidden="true"
+              className="mt-0.5 size-4 shrink-0 text-muted-foreground"
+            />
+            <span>
+              We could not check whether class slot requests are open right now.
+            </span>
+          </p>
+          {onRetryLaunchStatus && (
+            <div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={launchStatusChecking}
+                onClick={onRetryLaunchStatus}
+              >
+                <RefreshCw aria-hidden="true" className="size-3.5" />
+                <span>
+                  {launchStatusChecking ? "Checking…" : "Check again"}
+                </span>
+              </Button>
+            </div>
+          )}
+        </div>
       )}
 
       {latestDecision && (
-        <div className="grid min-w-0 gap-2">
+        <div
+          className={cn(
+            "grid min-w-0 gap-2",
+            hasTopBlock && "border-t border-border-subtle pt-3",
+          )}
+        >
           <p className="text-xs font-medium text-muted-foreground">
             Latest decision
           </p>
@@ -585,7 +673,7 @@ export function ClassSlotRequestSection({
             <Collapsible
               open={earlierOpen}
               onOpenChange={setEarlierOpen}
-              className="grid min-w-0 gap-2"
+              className="grid min-w-0 gap-1"
             >
               <CollapsibleTrigger
                 type="button"
@@ -604,7 +692,7 @@ export function ClassSlotRequestSection({
                   )}
                 />
               </CollapsibleTrigger>
-              <CollapsibleContent className="grid min-w-0 gap-2">
+              <CollapsibleContent className="grid min-w-0 divide-y divide-border-subtle border-t border-border-subtle pt-2">
                 {earlierDecisions.map((decision) => (
                   <DecisionRow key={decision.id} decision={decision} />
                 ))}

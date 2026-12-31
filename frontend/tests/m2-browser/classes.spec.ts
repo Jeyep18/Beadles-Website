@@ -836,10 +836,9 @@ test("at-limit manager requests more class slots, sees pending status, then sees
 
   await main.getByRole("combobox", { name: /How many more class slots/i }).click();
   await page.getByRole("option", { name: /2 more class slots/i }).click();
-  await main
-    .getByLabel("Reason")
-    .fill("Managing two additional laboratory sections this semester.");
-  await main.getByRole("button", { name: "Send request" }).click();
+  const reasonBox = main.getByLabel("Reason");
+  await reasonBox.fill("Managing two additional laboratory sections this semester.");
+  await reasonBox.press("Control+Enter");
 
   await expect(
     main.getByText(

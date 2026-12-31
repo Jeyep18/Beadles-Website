@@ -1,9 +1,15 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
+import {
+  createMemoryHistory,
+  createRootRoute,
+  createRouter,
+  RouterProvider,
+} from "@tanstack/react-router";
 import type { User } from "@supabase/supabase-js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { AccountPage } from "@/features/account/account-page";
 import { makeRouter } from "@/app/router";
 import { AttendanceContext, type AttendanceGateway } from "@/features/attendance/gateway";
 import { AuthContext } from "@/features/auth/context";
@@ -26,7 +32,7 @@ import {
   RESPONSIBILITY_VERSION,
 } from "@/features/classes/model";
 import { DemoContext, type DemoSession } from "@/features/demo/demo-context";
-import { ClassSlotRequestSection } from "@/features/classes/access";
+import { createSyntheticWorkspace } from "@/lib/synthetic-workspace";
 
 const USER_ID = "user-slot-request-test";
 const USER_EMAIL = "synthetic.beadle@adnu.edu.ph";
@@ -178,6 +184,8 @@ async function renderApp({
   path,
   workspace = makeAtLimitWorkspace(),
   launchStatus = REQUESTS_OPEN,
+  launchStatusError,
+  launchStatusFn,
   load,
   command,
   demo = null,
@@ -185,6 +193,8 @@ async function renderApp({
   path: string;
   workspace?: WorkspaceData;
   launchStatus?: LaunchStatus;
+  launchStatusError?: Error;
+  launchStatusFn?: () => Promise<LaunchStatus>;
   load?: ClassesGateway["load"];
   command?: ClassesGateway["command"];
   demo?: DemoSession | null;
@@ -197,10 +207,17 @@ async function renderApp({
 
   let currentWorkspace = workspace;
   let currentLaunchStatus = launchStatus;
+  let currentLaunchError = launchStatusError;
 
   const classesGateway: ClassesGateway = {
     applicationsOpen: vi.fn(async () => currentLaunchStatus.applicationsOpen),
-    launchStatus: vi.fn(async () => currentLaunchStatus),
+    launchStatus: vi.fn(
+      launchStatusFn ??
+        (async () => {
+          if (currentLaunchError) throw currentLaunchError;
+          return currentLaunchStatus;
+        }),
+    ),
     load: vi.fn(load ?? (async () => currentWorkspace)),
     command: vi.fn(
       command ?? (async (): Promise<CommandResult> => ({ id: "cap-new-1", state: "pending" })),
@@ -247,6 +264,7 @@ async function renderApp({
       currentWorkspace = next;
     },
     setLaunchStatus(next: LaunchStatus) {
+      currentLaunchError = undefined;
       currentLaunchStatus = next;
     },
   };
@@ -483,18 +501,30 @@ describe("Slice E class slot request form and status", () => {
         within(main).getByRole("button", { name: /Retry request|Send request/i }),
       ).toBeDisabled();
 
-      // Background refetch closes requests while form is open: text still preserved!
+      // Background refetch closes requests while form is open: text still preserved, Send hidden
       setOnline(true);
       app.setLaunchStatus({ ...REQUESTS_OPEN, capacityRequestsOpen: false });
       await act(async () => {
         await app.queryClient.invalidateQueries({ queryKey: ["launch-status"] });
         await app.queryClient.invalidateQueries({ queryKey: ["classes", USER_ID] });
       });
+      expect(
+        await within(main).findByText(
+          "Requests for more class slots are paused right now.",
+        ),
+      ).toBeInTheDocument();
       expect(within(main).getByLabelText("Reason")).toHaveValue(typedReason);
+      expect(
+        within(main).queryByRole("button", { name: /Retry request|Send request/i }),
+      ).not.toBeInTheDocument();
 
-      // Retry sends exact same operation ID and succeeds
+      // Re-opening requests brings Retry back with exact same operation ID
+      app.setLaunchStatus(REQUESTS_OPEN);
+      await act(async () => {
+        await app.queryClient.invalidateQueries({ queryKey: ["launch-status"] });
+      });
       await user.click(
-        within(main).getByRole("button", { name: "Retry request" }),
+        await within(main).findByRole("button", { name: "Retry request" }),
       );
       expect(
         await within(main).findByText(/Request for 1 more class slot sent on/i),
@@ -782,63 +812,691 @@ describe("Slice E class slot request form and status", () => {
         screen.queryByRole("heading", { name: "Class slots" }),
       ).not.toBeInTheDocument();
     });
+  });
 
-    it("allows only one request form to be open per page at a time", async () => {
+  describe("PR #33 review fixes", () => {
+    it("1a: preserves typed text when filtering and searching on Classes", async () => {
       const user = userEvent.setup();
-      const queryClient = new QueryClient();
-      const gateway: ClassesGateway = {
-        applicationsOpen: async () => false,
-        load: async () => makeAtLimitWorkspace(),
-        command: async () => ({ id: "cap-1", state: "pending" }),
-      };
+      await renderApp({
+        path: "/classes",
+        workspace: makeAtLimitWorkspace({
+          classes: [
+            makeClass("cls-101", { title: "Automata 1" }),
+            makeClass("cls-102", { title: "Software Engineering" }),
+            makeClass("cls-103", {
+              main_beadle_id: "other-beadle",
+              title: "Discrete Structures",
+            }),
+          ],
+        }),
+      });
 
-      render(
-        <QueryClientProvider client={queryClient}>
-          <div>
-            <div data-testid="first">
-              <ClassSlotRequestSection
-                gateway={gateway}
-                userId={USER_ID}
-                usedSlots={2}
-                classAllowance={2}
-                capacityRequests={[]}
-                capacityRequestsOpen
-              />
-            </div>
-            <div data-testid="second">
-              <ClassSlotRequestSection
-                gateway={gateway}
-                userId={USER_ID}
-                usedSlots={2}
-                classAllowance={2}
-                capacityRequests={[]}
-                capacityRequestsOpen
-              />
-            </div>
-          </div>
-        </QueryClientProvider>,
-      );
-
+      const main = await screen.findByRole("main");
       await user.click(
-        within(screen.getByTestId("first")).getByRole("button", {
+        await within(main).findByRole("button", {
           name: "Request more class slots",
         }),
       );
+      const draft = "Need another slot for our afternoon laboratory section.";
+      await user.type(within(main).getByLabelText("Reason"), draft);
+
+      // Switching role filter to Enrolled hides managed cards
+      await user.click(within(main).getByRole("button", { name: "Enrolled" }));
+      expect(within(main).getByLabelText("Reason")).toHaveValue(draft);
+
+      // Searching for a non-matching query still keeps the form and text mounted
+      await user.click(within(main).getByRole("button", { name: "All" }));
+      await user.type(
+        within(main).getByRole("searchbox", { name: "Search classes" }),
+        "zzzz-no-match",
+      );
+      expect(within(main).getByLabelText("Reason")).toHaveValue(draft);
+    });
+
+    it("1b/1c/2: keeps form mounted and shows why when allowance rises, max 10 is reached, or creation pauses on Classes, /classes/new, /apply, and Account", async () => {
+      const user = userEvent.setup();
+      const draft = "Handling an extra CS lab section this semester.";
+
+      // Classes page: allowance rises -> below limit, then max 10, then creation paused, then back to eligible
+      const classesApp = await renderApp({ path: "/classes" });
+      const main = await screen.findByRole("main");
+      await user.click(
+        await within(main).findByRole("button", {
+          name: "Request more class slots",
+        }),
+      );
+      await user.type(within(main).getByLabelText("Reason"), draft);
+
+      // Allowance raised from 2 -> 4 (now below limit)
+      classesApp.setWorkspace(
+        makeAtLimitWorkspace({
+          managerAccess: {
+            status: "active",
+            classAllowance: 4,
+            activatedAt: "2026-12-20T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+        }),
+      );
+      await act(async () => {
+        await classesApp.queryClient.invalidateQueries({
+          queryKey: ["classes", USER_ID],
+        });
+      });
       expect(
-        within(screen.getByTestId("first")).getByLabelText("Reason"),
+        await within(main).findByText(/class slot is now free/i),
       ).toBeInTheDocument();
-
-      await user.click(
-        within(screen.getByTestId("second")).getByRole("button", {
-          name: "Request more class slots",
-        }),
-      );
+      expect(within(main).getByLabelText("Reason")).toHaveValue(draft);
       expect(
-        within(screen.getByTestId("first")).queryByLabelText("Reason"),
+        within(main).queryByRole("button", { name: /Send request|Retry request/i }),
       ).not.toBeInTheDocument();
       expect(
-        within(screen.getByTestId("second")).getByLabelText("Reason"),
+        within(main).getByRole("button", { name: "Cancel" }),
+      ).toBeEnabled();
+
+      // Allowance raised to 10 (max reached)
+      classesApp.setWorkspace(
+        makeAtLimitWorkspace({
+          managerAccess: {
+            status: "active",
+            classAllowance: 10,
+            activatedAt: "2026-12-20T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+          classes: Array.from({ length: 10 }, (_, i) => makeClass(`c-${i}`)),
+        }),
+      );
+      await act(async () => {
+        await classesApp.queryClient.invalidateQueries({
+          queryKey: ["classes", USER_ID],
+        });
+      });
+      expect(
+        await within(main).findByText(/10 class slots is the maximum/i),
       ).toBeInTheDocument();
+      expect(within(main).getByLabelText("Reason")).toHaveValue(draft);
+      expect(
+        within(main).queryByRole("button", { name: /Send request|Retry request/i }),
+      ).not.toBeInTheDocument();
+
+      // Class creation pauses while back at 2 of 2 (requests still open -> stays mounted)
+      classesApp.setWorkspace(makeAtLimitWorkspace());
+      classesApp.setLaunchStatus({ ...REQUESTS_OPEN, classCreationOpen: false });
+      await act(async () => {
+        await classesApp.queryClient.invalidateQueries({
+          queryKey: ["classes", USER_ID],
+        });
+        await classesApp.queryClient.invalidateQueries({
+          queryKey: ["launch-status"],
+        });
+      });
+      expect(
+        await within(main).findByRole("button", { name: "Send request" }),
+      ).toBeEnabled();
+      expect(within(main).getByLabelText("Reason")).toHaveValue(draft);
+
+      // Eligible again -> Send returns
+      classesApp.setLaunchStatus(REQUESTS_OPEN);
+      await act(async () => {
+        await classesApp.queryClient.invalidateQueries({
+          queryKey: ["launch-status"],
+        });
+      });
+      expect(
+        await within(main).findByRole("button", { name: "Send request" }),
+      ).toBeEnabled();
+      classesApp.view.unmount();
+
+      // Account page (0 decisions): allowance raised while typing keeps form mounted
+      const accountApp = await renderApp({
+        path: "/account",
+        workspace: makeAtLimitWorkspace({ capacityRequests: [] }),
+      });
+      await user.click(
+        await screen.findByRole("button", { name: "Request more class slots" }),
+      );
+      await user.type(screen.getByLabelText("Reason"), draft);
+
+      accountApp.setWorkspace(
+        makeAtLimitWorkspace({
+          capacityRequests: [],
+          managerAccess: {
+            status: "active",
+            classAllowance: 4,
+            activatedAt: "2026-12-20T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+        }),
+      );
+      await act(async () => {
+        await accountApp.queryClient.invalidateQueries({
+          queryKey: ["classes", USER_ID],
+        });
+      });
+      expect(
+        await screen.findByText(/class slot is now free/i),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText("Reason")).toHaveValue(draft);
+      expect(
+        screen.queryByRole("button", { name: /Send request/i }),
+      ).not.toBeInTheDocument();
+      accountApp.view.unmount();
+
+      // /classes/new: allowance raised while typing keeps form mounted instead of swapping to wizard
+      const newApp = await renderApp({ path: "/classes/new" });
+      await user.click(
+        await screen.findByRole("button", { name: "Request more class slots" }),
+      );
+      await user.type(screen.getByLabelText("Reason"), draft);
+
+      newApp.setWorkspace(
+        makeAtLimitWorkspace({
+          managerAccess: {
+            status: "active",
+            classAllowance: 4,
+            activatedAt: "2026-12-20T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+        }),
+      );
+      await act(async () => {
+        await newApp.queryClient.invalidateQueries({
+          queryKey: ["classes", USER_ID],
+        });
+      });
+      expect(
+        await screen.findByText(/class slot is now free/i),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText("Reason")).toHaveValue(draft);
+      newApp.view.unmount();
+
+      // /apply: allowance raised and creation paused while typing keep form mounted
+      const applyApp = await renderApp({ path: "/apply" });
+      await user.click(
+        await screen.findByRole("button", { name: "Request more class slots" }),
+      );
+      await user.type(screen.getByLabelText("Reason"), draft);
+
+      applyApp.setWorkspace(
+        makeAtLimitWorkspace({
+          managerAccess: {
+            status: "active",
+            classAllowance: 4,
+            activatedAt: "2026-12-20T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+        }),
+      );
+      await act(async () => {
+        await applyApp.queryClient.invalidateQueries({
+          queryKey: ["classes", USER_ID],
+        });
+      });
+      expect(
+        await screen.findByText(/class slot is now free/i),
+      ).toBeInTheDocument();
+      expect(screen.getByLabelText("Reason")).toHaveValue(draft);
+    });
+
+    it("3: refetches workspace and launch status after drift errors (already pending, slots available, requests closed)", async () => {
+      const user = userEvent.setup();
+
+      // Case A: lost response saved first send; edited retry hits "already pending" -> refetches and shows pending
+      let attempt = 0;
+      let workspaceA = makeAtLimitWorkspace();
+      const pendingApp = await renderApp({
+        path: "/classes",
+        load: async () => workspaceA,
+        command: async (action, input) => {
+          if (action === "request_class_capacity") {
+            attempt += 1;
+            if (attempt === 1) {
+              // Saved on server, but response lost
+              workspaceA = makeAtLimitWorkspace({
+                capacityRequests: [
+                  makeRequest({
+                    id: "cap-saved-first",
+                    requested_slots: Number(input.requested_slots),
+                    reason: String(input.reason),
+                    created_at: "2026-12-31T08:00:00Z",
+                  }),
+                ],
+              });
+              throw new Error("Lost connection after commit");
+            }
+            throw new ClassCommandError(
+              "You already have a pending request for more class slots.",
+            );
+          }
+          return { id: "ok" };
+        },
+      });
+
+      const mainA = await screen.findByRole("main");
+      await user.click(
+        await within(mainA).findByRole("button", {
+          name: "Request more class slots",
+        }),
+      );
+      await user.type(
+        within(mainA).getByLabelText("Reason"),
+        "Need an extra class slot for our second lab.",
+      );
+      await user.click(within(mainA).getByRole("button", { name: "Send request" }));
+      expect(await within(mainA).findByRole("alert")).toHaveTextContent(
+        /The action was not confirmed/i,
+      );
+
+      // Edit the reason and retry -> hits already-pending -> refetches -> shows saved pending state and moves focus
+      await user.type(within(mainA).getByLabelText("Reason"), " Edited.");
+      await user.click(
+        within(mainA).getByRole("button", { name: /Retry request|Send request/i }),
+      );
+
+      const pendingMsg = await within(mainA).findByText(
+        /Request for 1 more class slot sent on Dec 31, 2026\. John reviews these personally\./,
+      );
+      expect(pendingMsg).toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          pendingMsg.closest("[tabindex='-1']") === document.activeElement ||
+            pendingMsg === document.activeElement,
+        ).toBe(true),
+      );
+      pendingApp.view.unmount();
+
+      // Case B: "Class slots still available." triggers workspace refetch and shows slot-free state
+      let workspaceB = makeAtLimitWorkspace();
+      const freeApp = await renderApp({
+        path: "/classes",
+        load: async () => workspaceB,
+        command: async () => {
+          workspaceB = makeAtLimitWorkspace({
+            managerAccess: {
+              status: "active",
+              classAllowance: 4,
+              activatedAt: "2026-12-20T00:00:00Z",
+              responsibilityVersion: RESPONSIBILITY_VERSION,
+            },
+          });
+          throw new ClassCommandError(
+            "Use your remaining class slots before requesting more.",
+          );
+        },
+      });
+      const mainB = await screen.findByRole("main");
+      await user.click(
+        await within(mainB).findByRole("button", {
+          name: "Request more class slots",
+        }),
+      );
+      await user.type(
+        within(mainB).getByLabelText("Reason"),
+        "Need another class slot for next semester.",
+      );
+      await user.click(within(mainB).getByRole("button", { name: "Send request" }));
+      expect(
+        await within(mainB).findByText(/class slot is now free/i),
+      ).toBeInTheDocument();
+      freeApp.view.unmount();
+
+      // Case C: "Capacity requests are closed." triggers launch-status refetch and shows paused state
+      let currentLaunch = REQUESTS_OPEN;
+      const closedApp = await renderApp({
+        path: "/classes",
+        launchStatusFn: async () => currentLaunch,
+        command: async () => {
+          currentLaunch = { ...REQUESTS_OPEN, capacityRequestsOpen: false };
+          throw new ClassCommandError(
+            "Requests for more class slots are paused. Try again later.",
+          );
+        },
+      });
+      const mainC = await screen.findByRole("main");
+      await user.click(
+        await within(mainC).findByRole("button", {
+          name: "Request more class slots",
+        }),
+      );
+      await user.type(
+        within(mainC).getByLabelText("Reason"),
+        "Need another class slot for a new section.",
+      );
+      await user.click(within(mainC).getByRole("button", { name: "Send request" }));
+      expect(
+        await within(mainC).findByText(
+          "Requests for more class slots are paused right now.",
+        ),
+      ).toBeInTheDocument();
+      closedApp.view.unmount();
+    });
+
+    it("4: counts reason length by Unicode code points (emoji) in the form, counter, and synthetic workspace", async () => {
+      const user = userEvent.setup();
+      const { classesGateway } = await renderApp({ path: "/classes" });
+
+      const main = await screen.findByRole("main");
+      await user.click(
+        await within(main).findByRole("button", {
+          name: "Request more class slots",
+        }),
+      );
+      const reasonInput = within(main).getByLabelText("Reason");
+
+      // 9 emoji = 18 UTF-16 code units, 9 Unicode code points -> rejected
+      await user.click(reasonInput);
+      await user.paste("😀".repeat(9));
+      expect(within(main).getByText("9/500")).toBeInTheDocument();
+      await user.click(within(main).getByRole("button", { name: "Send request" }));
+      expect(
+        within(main).getByText(/between 10 and 500 characters/i),
+      ).toBeInTheDocument();
+      expect(classesGateway.command).not.toHaveBeenCalled();
+
+      // 501 emoji -> rejected
+      await user.clear(reasonInput);
+      await user.click(reasonInput);
+      await user.paste("😀".repeat(501));
+      expect(within(main).getByText("501/500")).toBeInTheDocument();
+      await user.click(within(main).getByRole("button", { name: "Send request" }));
+      expect(classesGateway.command).not.toHaveBeenCalled();
+
+      // 500 emoji = 1000 UTF-16 code units, 500 code points -> accepted!
+      await user.clear(reasonInput);
+      await user.click(reasonInput);
+      await user.paste("😀".repeat(500));
+      expect(within(main).getByText("500/500")).toBeInTheDocument();
+      await user.click(within(main).getByRole("button", { name: "Send request" }));
+      await waitFor(() => expect(classesGateway.command).toHaveBeenCalledTimes(1));
+
+      // Synthetic workspace matches SQL code-point counting on both limits
+      const makeSynth = () =>
+        createSyntheticWorkspace(
+          {
+            classes: [makeClass("c1"), makeClass("c2")],
+            patterns: [],
+            enrollments: [],
+            requests: [],
+            invites: [],
+            contacts: [],
+            sessions: [],
+            drafts: [],
+            records: [],
+            corrections: [],
+          },
+          {
+            activeUserId: USER_ID,
+            activeEmail: USER_EMAIL,
+            managerAccessOpen: true,
+            hasActiveManagerAccess: true,
+            managerAccess: {
+              status: "active",
+              classAllowance: 2,
+              activatedAt: "2026-12-20T00:00:00Z",
+              responsibilityVersion: RESPONSIBILITY_VERSION,
+            },
+            capacityRequests: [],
+            launchStatus: REQUESTS_OPEN,
+            application: null,
+            consentVersion: PRIVACY_NOTICE_VERSION,
+            onSignOut: async () => {},
+          },
+        );
+
+      await expect(
+        makeSynth().classes.command(
+          "request_class_capacity",
+          {
+            requested_slots: 1,
+            reason: "😀".repeat(9),
+            notice_version: PRIVACY_NOTICE_VERSION,
+          },
+          "op-9",
+        ),
+      ).rejects.toThrow("Enter a reason between 10 and 500 characters.");
+
+      await expect(
+        makeSynth().classes.command(
+          "request_class_capacity",
+          {
+            requested_slots: 1,
+            reason: "😀".repeat(501),
+            notice_version: PRIVACY_NOTICE_VERSION,
+          },
+          "op-501",
+        ),
+      ).rejects.toThrow("Enter a reason between 10 and 500 characters.");
+
+      await expect(
+        makeSynth().classes.command(
+          "request_class_capacity",
+          {
+            requested_slots: 1,
+            reason: "😀".repeat(10),
+            notice_version: PRIVACY_NOTICE_VERSION,
+          },
+          "op-10",
+        ),
+      ).resolves.toMatchObject({ state: "pending" });
+
+      await expect(
+        makeSynth().classes.command(
+          "request_class_capacity",
+          {
+            requested_slots: 1,
+            reason: "😀".repeat(500),
+            notice_version: PRIVACY_NOTICE_VERSION,
+          },
+          "op-500",
+        ),
+      ).resolves.toMatchObject({ state: "pending" });
+    });
+
+    it("5: does not claim requests are paused on Account while launch status is loading or failed, and offers Check again after failure", async () => {
+      const user = userEvent.setup();
+
+      async function renderAccountStandalone({
+        workspace,
+        launchStatusFn,
+      }: {
+        workspace: WorkspaceData;
+        launchStatusFn: () => Promise<LaunchStatus>;
+      }) {
+        const queryClient = new QueryClient({
+          defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
+        });
+        const controller = new AuthController(makeAuthGateway(), queryClient);
+        await controller.refresh();
+        const gateway: ClassesGateway = {
+          applicationsOpen: vi.fn(async () => false),
+          launchStatus: vi.fn(launchStatusFn),
+          load: vi.fn(async () => workspace),
+          command: vi.fn(async () => ({ id: "ok" })),
+        };
+        const rootRoute = createRootRoute({
+          component: () => <AccountPage userId={USER_ID} email={USER_EMAIL} />,
+        });
+        const router = createRouter({
+          routeTree: rootRoute,
+          history: createMemoryHistory({ initialEntries: ["/"] }),
+        });
+        return render(
+          <QueryClientProvider client={queryClient}>
+            <AuthContext.Provider value={controller}>
+              <ClassesContext.Provider value={gateway}>
+                <RouterProvider router={router} />
+              </ClassesContext.Provider>
+            </AuthContext.Provider>
+          </QueryClientProvider>,
+        );
+      }
+
+      // Loading state: shows usage and decision, no pause claim, no button
+      let resolveStatus: (status: LaunchStatus) => void = () => {};
+      const loadingView = await renderAccountStandalone({
+        workspace: makeAtLimitWorkspace({
+          capacityRequests: [
+            makeRequest({
+              id: "cap-old",
+              status: "declined",
+              requested_slots: 1,
+              granted_slots: 0,
+              allowance_before: 2,
+              allowance_after: 2,
+              decision_note: "Archive finished section first.",
+              reviewed_at: "2026-12-28T08:00:00Z",
+            }),
+          ],
+        }),
+        launchStatusFn: () =>
+          new Promise((resolve) => {
+            resolveStatus = resolve;
+          }),
+      });
+
+      const heading1 = await screen.findByRole("heading", { name: "Class slots" });
+      const card1 = heading1.closest("[data-slot='card']") as HTMLElement;
+      expect(within(card1).getByText("2 of 2 class slots used")).toBeInTheDocument();
+      expect(
+        within(card1).getByText(/Archive finished section first\./),
+      ).toBeInTheDocument();
+      expect(within(card1).queryByText(/paused/i)).not.toBeInTheDocument();
+      expect(
+        within(card1).queryByRole("button", { name: "Request more class slots" }),
+      ).not.toBeInTheDocument();
+
+      act(() => resolveStatus(REQUESTS_OPEN));
+      expect(
+        await within(card1).findByRole("button", {
+          name: "Request more class slots",
+        }),
+      ).toBeEnabled();
+      loadingView.unmount();
+
+      // Failure state: shows honest retry pattern, never claims paused, recovers on Check again
+      let shouldFail = true;
+      const failedView = await renderAccountStandalone({
+        workspace: makeAtLimitWorkspace({ capacityRequests: [] }),
+        launchStatusFn: async () => {
+          if (shouldFail) throw new Error("Launch status could not be checked.");
+          return REQUESTS_OPEN;
+        },
+      });
+
+      const heading2 = await screen.findByRole("heading", { name: "Class slots" });
+      const card2 = heading2.closest("[data-slot='card']") as HTMLElement;
+      expect(within(card2).getByText("2 of 2 class slots used")).toBeInTheDocument();
+      expect(
+        await within(card2).findByText(/could not check/i),
+      ).toBeInTheDocument();
+      expect(within(card2).queryByText(/paused/i)).not.toBeInTheDocument();
+      expect(
+        within(card2).queryByRole("button", { name: "Request more class slots" }),
+      ).not.toBeInTheDocument();
+
+      shouldFail = false;
+      await user.click(
+        within(card2).getByRole("button", { name: "Check again" }),
+      );
+      expect(
+        await within(card2).findByRole("button", {
+          name: "Request more class slots",
+        }),
+      ).toBeEnabled();
+      failedView.unmount();
+    });
+
+    it("6: moves focus to visible status on cancel when no button remains, on external pending arrival, and keeps focus off body after rejected send", async () => {
+      const user = userEvent.setup();
+
+      // 6a: Rejected send keeps focus off document.body (lands on error alert or inside form)
+      const rejectApp = await renderApp({
+        path: "/classes",
+        command: async () => {
+          throw new ClassCommandError("Invalid capacity reason.");
+        },
+      });
+      const mainR = await screen.findByRole("main");
+      await user.click(
+        await within(mainR).findByRole("button", {
+          name: "Request more class slots",
+        }),
+      );
+      await user.type(
+        within(mainR).getByLabelText("Reason"),
+        "Need another class slot for our lab.",
+      );
+      await user.click(within(mainR).getByRole("button", { name: "Send request" }));
+      const errorAlert = await within(mainR).findByRole("alert");
+      await waitFor(() => {
+        expect(document.activeElement).not.toBe(document.body);
+        expect(
+          document.activeElement === errorAlert ||
+            errorAlert.contains(document.activeElement) ||
+            within(mainR).getByLabelText("Reason").closest("form")?.contains(document.activeElement),
+        ).toBe(true);
+      });
+
+      // 6b: Requests pause while form is open -> Cancel moves focus to visible paused status text
+      rejectApp.setLaunchStatus({ ...REQUESTS_OPEN, capacityRequestsOpen: false });
+      await act(async () => {
+        await rejectApp.queryClient.invalidateQueries({
+          queryKey: ["launch-status"],
+        });
+      });
+      await user.click(within(mainR).getByRole("button", { name: "Cancel" }));
+      const pausedText = await within(mainR).findByText(
+        "Requests for more class slots are paused right now.",
+      );
+      await waitFor(() => {
+        expect(document.activeElement).not.toBe(document.body);
+        expect(
+          pausedText.closest("[tabindex='-1']") === document.activeElement ||
+            pausedText === document.activeElement,
+        ).toBe(true);
+      });
+      rejectApp.view.unmount();
+
+      // 6c: Pending request arrives from elsewhere while form is open -> closes form & moves focus to pending text
+      const extApp = await renderApp({ path: "/classes" });
+      const mainE = await screen.findByRole("main");
+      await user.click(
+        await within(mainE).findByRole("button", {
+          name: "Request more class slots",
+        }),
+      );
+      await user.type(
+        within(mainE).getByLabelText("Reason"),
+        "Typing while another tab submits a request.",
+      );
+
+      extApp.setWorkspace(
+        makeAtLimitWorkspace({
+          capacityRequests: [
+            makeRequest({
+              id: "cap-other-tab",
+              requested_slots: 1,
+              created_at: "2026-12-31T08:00:00Z",
+            }),
+          ],
+        }),
+      );
+      await act(async () => {
+        await extApp.queryClient.invalidateQueries({
+          queryKey: ["classes", USER_ID],
+        });
+      });
+
+      const pendingMsg = await within(mainE).findByText(
+        /Request for 1 more class slot sent on Dec 31, 2026\. John reviews these personally\./,
+      );
+      expect(within(mainE).queryByLabelText("Reason")).not.toBeInTheDocument();
+      await waitFor(() =>
+        expect(
+          pendingMsg.closest("[tabindex='-1']") === document.activeElement ||
+            pendingMsg === document.activeElement,
+        ).toBe(true),
+      );
     });
   });
 

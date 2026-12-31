@@ -1,5 +1,5 @@
 import { SelectionIndicator } from "@/components/ui/selection-indicator";
-import { useContext, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertCircle,
@@ -459,6 +459,17 @@ export function AccountPage({
   const demo = useDemo();
   const { data } = useClassesData(userId);
   const launchStatus = useLaunchStatus({ enabled: !demo && Boolean(gateway) });
+  const [slotRequestOpen, setSlotRequestOpen] = useState(false);
+  const slotUsageRef = useRef<HTMLSpanElement>(null);
+  const prevSlotRequestOpenRef = useRef(false);
+
+  useEffect(() => {
+    const wasOpen = prevSlotRequestOpenRef.current;
+    prevSlotRequestOpenRef.current = slotRequestOpen;
+    if (wasOpen && !slotRequestOpen && document.activeElement === document.body) {
+      slotUsageRef.current?.focus();
+    }
+  }, [slotRequestOpen]);
 
   function handleSignOut() {
     if (!allowAttendanceNavigation()) return;
@@ -476,12 +487,19 @@ export function AccountPage({
   const access = data
     ? resolveCreateClassState(userId, data, launchStatus.data)
     : null;
+  const launchStatusFailed =
+    !launchStatus.data && launchStatus.errorUpdateCount > 0;
+  const capacityRequestsStatus = launchStatus.data
+    ? "known"
+    : launchStatusFailed
+      ? "error"
+      : "loading";
   const showClassSlotsCard = Boolean(
     !demo &&
       gateway &&
       data &&
-      access?.isActiveManager &&
-      data.capacityRequests !== undefined,
+      data.capacityRequests !== undefined &&
+      (access?.isActiveManager || slotRequestOpen),
   );
   const slotRequestState =
     showClassSlotsCard && access && data
@@ -490,12 +508,15 @@ export function AccountPage({
           classAllowance: access.classAllowance,
           capacityRequests: data.capacityRequests,
           capacityRequestsOpen: access.capacityRequestsOpen,
+          capacityRequestsStatus,
         })
       : null;
   const showClassSlotsBody = Boolean(
-    slotRequestState &&
-      (slotRequestState.kind !== "below-limit" ||
-        slotRequestState.decisions.length > 0),
+    slotRequestOpen ||
+      (slotRequestState &&
+        ((slotRequestState.kind !== "below-limit" &&
+          slotRequestState.kind !== "status-loading") ||
+          slotRequestState.decisions.length > 0)),
   );
   const showContactsCard = Boolean(
     gateway &&
@@ -551,7 +572,11 @@ export function AccountPage({
               <h2 className="text-base leading-snug font-semibold tracking-tight">
                 Class slots
               </h2>
-              <span className="text-xs font-medium text-muted-foreground tabular-nums">
+              <span
+                ref={slotUsageRef}
+                tabIndex={-1}
+                className="text-xs font-medium text-muted-foreground tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
                 {formatClassSlotUsage(access.usedSlots, access.classAllowance)}
               </span>
             </div>
@@ -570,6 +595,10 @@ export function AccountPage({
                 classAllowance={access.classAllowance}
                 capacityRequests={data.capacityRequests}
                 capacityRequestsOpen={access.capacityRequestsOpen}
+                capacityRequestsStatus={capacityRequestsStatus}
+                launchStatusChecking={launchStatus.isFetching}
+                onRetryLaunchStatus={() => void launchStatus.refetch()}
+                onOpenChange={setSlotRequestOpen}
                 triggerVariant="outline"
                 showDecisionHistory
               />

@@ -34,6 +34,9 @@ function archiveGuidance(
   classAllowance: number,
   variant: "inline" | "page",
 ): string {
+  if (usedSlots < classAllowance) {
+    return "You have room to create another class now.";
+  }
   const archiveNeeded = usedSlots - classAllowance + 1;
   if (archiveNeeded > 1) {
     return `You currently have ${usedSlots} active classes, above your ${classAllowance}-slot allowance. Archive ${archiveNeeded} finished classes before creating another.`;
@@ -65,7 +68,9 @@ export function AtLimitPanel(props: AtLimitPanelProps) {
               <span>{usageLabel}</span>
             </div>
             <Heading className="text-xl leading-snug font-semibold tracking-tight text-foreground sm:text-2xl">
-              Class slot limit reached
+              {usedSlots < classAllowance
+                ? "Class slot available"
+                : "Class slot limit reached"}
             </Heading>
             <CardDescription className="text-sm leading-relaxed">
               {description}
@@ -110,7 +115,9 @@ export function AtLimitPanel(props: AtLimitPanelProps) {
         />
         <div className="grid min-w-0 gap-0.5">
           <p className="text-sm font-semibold text-foreground">
-            Class slot limit reached
+            {usedSlots < classAllowance
+              ? "Class slot available"
+              : "Class slot limit reached"}
           </p>
           <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
             {description}

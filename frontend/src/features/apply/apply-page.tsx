@@ -693,6 +693,7 @@ function SignedInApplyView({
   const { controller } = useAuth();
   const gateway = useContext(ClassesContext);
   const paused = useVerificationPaused();
+  const [slotRequestOpen, setSlotRequestOpen] = useState(false);
   useEffect(clearApplyIntent, [userId]);
   const classesQuery = useClassesData(userId);
 
@@ -800,7 +801,37 @@ function SignedInApplyView({
   );
 
   let body: ReactNode;
-  if (isSuspended) {
+  if (slotRequestOpen || (!isSuspended && !(launchStatusFailed && !accessClosed) && access.state === "at-limit")) {
+    body = (
+      <AtLimitPanel
+        usedSlots={access.usedSlots}
+        classAllowance={access.classAllowance}
+        variant="page"
+        headingLevel="h2"
+        hasPrimaryRequestAction={canRequestMoreClassSlots({
+          usedSlots: access.usedSlots,
+          classAllowance: access.classAllowance,
+          capacityRequests: data.capacityRequests,
+          capacityRequestsOpen: access.capacityRequestsOpen,
+        })}
+        requestAction={
+          data.capacityRequests !== undefined ? (
+            <ClassSlotRequestSection
+              gateway={gateway}
+              userId={userId}
+              usedSlots={access.usedSlots}
+              classAllowance={access.classAllowance}
+              capacityRequests={data.capacityRequests}
+              capacityRequestsOpen={access.capacityRequestsOpen}
+              onOpenChange={setSlotRequestOpen}
+            />
+          ) : undefined
+        }
+        onBackClick={handleStudentContinue}
+        secondaryAction={signOutButton}
+      />
+    );
+  } else if (isSuspended) {
     body = (
       <SuspendedAccessCard
         headingLevel="h2"
@@ -898,35 +929,6 @@ function SignedInApplyView({
         </div>
       );
     }
-  } else if (access.state === "at-limit") {
-    body = (
-      <AtLimitPanel
-        usedSlots={access.usedSlots}
-        classAllowance={access.classAllowance}
-        variant="page"
-        headingLevel="h2"
-        hasPrimaryRequestAction={canRequestMoreClassSlots({
-          usedSlots: access.usedSlots,
-          classAllowance: access.classAllowance,
-          capacityRequests: data.capacityRequests,
-          capacityRequestsOpen: access.capacityRequestsOpen,
-        })}
-        requestAction={
-          data.capacityRequests !== undefined ? (
-            <ClassSlotRequestSection
-              gateway={gateway}
-              userId={userId}
-              usedSlots={access.usedSlots}
-              classAllowance={access.classAllowance}
-              capacityRequests={data.capacityRequests}
-              capacityRequestsOpen={access.capacityRequestsOpen}
-            />
-          ) : undefined
-        }
-        onBackClick={handleStudentContinue}
-        secondaryAction={signOutButton}
-      />
-    );
   } else if (access.state === "needs-acknowledgment" && !access.isActiveManager) {
     body = (
       <Card className="min-w-0 gap-4 py-5">

@@ -1,4 +1,9 @@
-import { useContext, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useContext,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Link } from "@tanstack/react-router";
 import { Info, PauseCircle, ShieldAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -171,10 +176,12 @@ function CreateClassAtLimitWithRequest({
   access,
   gateway,
   userId,
+  onOpenChange,
 }: {
   access: ClassAccessSummary;
   gateway: ClassesGateway;
   userId: string;
+  onOpenChange: (open: boolean) => void;
 }) {
   const { data } = useClassesData(userId);
   const capacityRequests = data?.capacityRequests;
@@ -200,6 +207,7 @@ function CreateClassAtLimitWithRequest({
             classAllowance={access.classAllowance}
             capacityRequests={capacityRequests}
             capacityRequestsOpen={access.capacityRequestsOpen}
+            onOpenChange={onOpenChange}
           />
         ) : undefined
       }
@@ -209,8 +217,12 @@ function CreateClassAtLimitWithRequest({
 
 export function CreateClassBlockedCard({
   access,
+  slotRequestOpen,
+  onSlotRequestOpenChange,
 }: {
   access: ClassAccessSummary;
+  slotRequestOpen?: boolean;
+  onSlotRequestOpenChange?: (open: boolean) => void;
 }) {
   const authController = useContext(AuthContext);
   const authState = useSyncExternalStore(
@@ -219,14 +231,18 @@ export function CreateClassBlockedCard({
   );
   const gateway = useContext(ClassesContext);
   const demo = useDemo();
+  const [localOpen, setLocalOpen] = useState(false);
+  const isSlotRequestOpen = slotRequestOpen ?? localOpen;
+  const handleOpenChange = onSlotRequestOpenChange ?? setLocalOpen;
 
-  if (access.state === "at-limit") {
+  if (access.state === "at-limit" || isSlotRequestOpen) {
     if (!demo && gateway && authState?.status === "pending-access") {
       return (
         <CreateClassAtLimitWithRequest
           access={access}
           gateway={gateway}
           userId={authState.userId}
+          onOpenChange={handleOpenChange}
         />
       );
     }
