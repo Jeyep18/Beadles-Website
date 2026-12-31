@@ -209,6 +209,8 @@ export function ApplyPage() {
   const launchStatusFailed =
     !launchStatus.data && launchStatus.errorUpdateCount > 0;
   const launchStatusLoading = launchStatus.isLoading && !launchStatusFailed;
+  const launchStatusUnknown =
+    launchStatusFailed || (gateway !== null && launchStatus.isPending);
   const intakeOpen = intake.isSuccess && intake.data;
   const intakeNotice = (
     <ApplicationIntakeNotice
@@ -263,10 +265,14 @@ export function ApplyPage() {
     return (
       <section className="mx-auto my-auto grid w-full max-w-xl gap-4 py-6">
         <h1 className="text-2xl font-semibold">
-          {activationOpen ? "Start managing classes" : "Request beadle access"}
+          {activationOpen
+            ? "Start managing classes"
+            : launchStatusUnknown
+              ? "Class management access"
+              : "Request beadle access"}
         </h1>
         <Alert><AlertDescription>{OPEN_IN_BROWSER}</AlertDescription></Alert>
-        {!activationOpen && !launchStatusFailed && !intakeOpen && intakeNotice}
+        {!activationOpen && !launchStatusUnknown && !intakeOpen && intakeNotice}
       </section>
     );
   }
@@ -287,7 +293,23 @@ export function ApplyPage() {
     void controller.signOut();
   }
 
-  if (launchStatusLoading && !isUnconfigured) {
+  const accountRecovery = state.status === "error" && (
+    <>
+      <Button
+        type="button"
+        variant="outline"
+        disabled={!online}
+        onClick={() => void handleTryAnotherAccount()}
+      >
+        Try another account
+      </Button>
+      <Button type="button" variant="ghost" onClick={handleClearSession}>
+        Sign out / clear session
+      </Button>
+    </>
+  );
+
+  if (launchStatusUnknown && !launchStatusFailed && !isUnconfigured) {
     return (
       <section className="mx-auto my-auto grid w-full max-w-xl gap-4 py-6">
         <header className="grid gap-2">
@@ -298,8 +320,16 @@ export function ApplyPage() {
         </header>
         {state.status === "error" && <p role="alert">{state.message}</p>}
         <p role="status" className="text-sm text-muted-foreground">
-          Checking availability…
+          {online
+            ? "Checking availability…"
+            : "You are offline. Reconnect to check availability."}
         </p>
+        <div className="flex flex-wrap gap-2">
+          {accountRecovery}
+          <Button asChild variant="ghost">
+            <Link to="/">Back to Beadles++</Link>
+          </Button>
+        </div>
       </section>
     );
   }
@@ -352,25 +382,7 @@ export function ApplyPage() {
                   : "Already applied? Sign in to check status"}
               </Button>
             )}
-            {state.status === "error" && (
-              <>
-                <Button
-                  type="button"
-                  variant="outline"
-                  disabled={!online}
-                  onClick={() => void handleTryAnotherAccount()}
-                >
-                  Try another account
-                </Button>
-                <Button
-                  type="button"
-                  variant="ghost"
-                  onClick={handleClearSession}
-                >
-                  Sign out / clear session
-                </Button>
-              </>
-            )}
+            {accountRecovery}
             <Button asChild variant="ghost">
               <Link to="/">Back to Beadles++</Link>
             </Button>
@@ -988,16 +1000,6 @@ function SignedInApplyView({
         </CardContent>
       </Card>
     );
-  } else if (data.application) {
-    body = (
-      <ExistingApplicationCard
-        application={data.application}
-        fallbackEmail={email}
-        accessClosed={accessClosed}
-        onStudentContinue={handleStudentContinue}
-        onSignOut={handleSignOut}
-      />
-    );
   } else if (data.managerAccess?.status === "active") {
     body = (
       <Card className="min-w-0 gap-4 py-5">
@@ -1019,6 +1021,16 @@ function SignedInApplyView({
           {signOutButton}
         </CardContent>
       </Card>
+    );
+  } else if (data.application) {
+    body = (
+      <ExistingApplicationCard
+        application={data.application}
+        fallbackEmail={email}
+        accessClosed={accessClosed}
+        onStudentContinue={handleStudentContinue}
+        onSignOut={handleSignOut}
+      />
     );
   } else if (intakeOpen) {
     body = (
@@ -1043,7 +1055,10 @@ function SignedInApplyView({
       <header className="grid min-w-0 gap-2.5">
         <Badge variant="brand">Beadle access</Badge>
         <h1 id="apply-signedin-heading">
-          {(activationOpen || launchStatusFailed) && !isSuspended
+          {activationOpen ||
+          launchStatusFailed ||
+          isSuspended ||
+          (hasManagerRow && accessClosed)
             ? "Class management access"
             : "Request beadle access"}
         </h1>

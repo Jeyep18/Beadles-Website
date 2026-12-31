@@ -1042,6 +1042,27 @@ describe("Slice D activation and class usage UI", () => {
       ).toBeInTheDocument();
     });
 
+    it("shows a neutral screen with a way back during the first signed-out launch check", async () => {
+      const app = await renderApp({ path: "/", signedIn: false, launchStatus: { ...SELF_SERVICE_OPEN, applicationsOpen: true } });
+      app.view.unmount();
+      app.queryClient.clear();
+      vi.mocked(app.classesGateway.launchStatus!).mockImplementation(() => new Promise(() => {}));
+      const router = makeRouter();
+      router.update({ history: createMemoryHistory({ initialEntries: ["/apply"] }) });
+      render(
+        <QueryClientProvider client={app.queryClient}>
+          <AuthContext.Provider value={app.controller}>
+            <ClassesContext.Provider value={app.classesGateway}>
+              <RouterProvider router={router} />
+            </ClassesContext.Provider>
+          </AuthContext.Provider>
+        </QueryClientProvider>,
+      );
+      expect(await screen.findByText("Checking availability…")).toBeInTheDocument();
+      expect(screen.getByRole("link", { name: "Back to Beadles++" })).toBeInTheDocument();
+      expect(screen.queryByText("Request beadle access")).not.toBeInTheDocument();
+    });
+
     it("keeps account switching available when an auth error and a launch-status failure coincide", async () => {
       await renderApp({
         path: "/apply",
@@ -1058,11 +1079,27 @@ describe("Slice D activation and class usage UI", () => {
       expect(screen.getByRole("button", { name: "Sign out / clear session" })).toBeEnabled();
     });
 
-    it.each(["active", "suspended"] as const)(
-      "never asks an existing %s manager to apply during the global manager pause",
-      async (status) => {
+    it.each([
+      ["active", null],
+      ["active", "pending"],
+      ["active", "denied"],
+      ["suspended", null],
+    ] as const)(
+      "never asks an existing %s manager (application: %s) to apply during the global manager pause",
+      async (status, applicationStatus) => {
         const setup = {
           workspace: makeWorkspace({
+            application: applicationStatus && {
+              id: "app-1",
+              user_id: USER_ID,
+              applicant_email: USER_EMAIL,
+              applicant_name: "Synthetic Manager",
+              referral_source: null,
+              notice_version: PRIVACY_NOTICE_VERSION,
+              status: applicationStatus,
+              submitted_at: "2026-12-01T00:00:00Z",
+              reviewed_at: null,
+            },
             managerAccessOpen: false,
             managerAccess: {
               status,
@@ -1080,8 +1117,9 @@ describe("Slice D activation and class usage UI", () => {
             name: status === "active" ? "Your beadle access is paused" : "Class management is unavailable",
           }),
         ).toBeInTheDocument();
+        expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent("Class management access");
         expect(screen.queryByLabelText(/Full name/i)).not.toBeInTheDocument();
-        expect(screen.queryByText(/Submit your name/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Submit your name|manual review|not approved/i)).not.toBeInTheDocument();
         apply.view.unmount();
 
         await renderApp({ path: "/classes", ...setup });
@@ -1204,10 +1242,8 @@ describe("Slice D activation and class usage UI", () => {
         launchStatus: SELF_SERVICE_OPEN,
       });
 
-      const tryAnother = await screen.findByRole("button", {
-        name: "Try another account",
-      });
-      await user.click(tryAnother);
+      await screen.findByRole("heading", { level: 1, name: "Start managing classes" });
+      await user.click(screen.getByRole("button", { name: "Try another account" }));
 
       await waitFor(() => expect(beginSignIn).toHaveBeenCalledTimes(1));
       expect(signOut).toHaveBeenCalledTimes(1);
