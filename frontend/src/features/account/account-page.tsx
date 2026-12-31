@@ -459,17 +459,21 @@ export function AccountPage({
   const demo = useDemo();
   const { data } = useClassesData(userId);
   const launchStatus = useLaunchStatus({ enabled: !demo && Boolean(gateway) });
-  const [slotRequestOpen, setSlotRequestOpen] = useState(false);
+  const [keepSlotRequestMounted, setKeepSlotRequestMounted] = useState(false);
   const slotUsageRef = useRef<HTMLSpanElement>(null);
-  const prevSlotRequestOpenRef = useRef(false);
+  const prevKeepMountedRef = useRef(false);
 
   useEffect(() => {
-    const wasOpen = prevSlotRequestOpenRef.current;
-    prevSlotRequestOpenRef.current = slotRequestOpen;
-    if (wasOpen && !slotRequestOpen && document.activeElement === document.body) {
+    const wasKept = prevKeepMountedRef.current;
+    prevKeepMountedRef.current = keepSlotRequestMounted;
+    if (
+      wasKept &&
+      !keepSlotRequestMounted &&
+      document.activeElement === document.body
+    ) {
       slotUsageRef.current?.focus();
     }
-  }, [slotRequestOpen]);
+  }, [keepSlotRequestMounted]);
 
   function handleSignOut() {
     if (!allowAttendanceNavigation()) return;
@@ -487,6 +491,7 @@ export function AccountPage({
   const access = data
     ? resolveCreateClassState(userId, data, launchStatus.data)
     : null;
+  const isSuspended = data?.managerAccess?.status === "suspended";
   const launchStatusFailed =
     !launchStatus.data && launchStatus.errorUpdateCount > 0;
   const capacityRequestsStatus = launchStatus.data
@@ -499,7 +504,8 @@ export function AccountPage({
       gateway &&
       data &&
       data.capacityRequests !== undefined &&
-      (access?.isActiveManager || slotRequestOpen),
+      !isSuspended &&
+      (access?.isActiveManager || keepSlotRequestMounted),
   );
   const slotRequestState =
     showClassSlotsCard && access && data
@@ -512,7 +518,7 @@ export function AccountPage({
         })
       : null;
   const showClassSlotsBody = Boolean(
-    slotRequestOpen ||
+    keepSlotRequestMounted ||
       (slotRequestState &&
         ((slotRequestState.kind !== "below-limit" &&
           slotRequestState.kind !== "status-loading") ||
@@ -598,7 +604,7 @@ export function AccountPage({
                 capacityRequestsStatus={capacityRequestsStatus}
                 launchStatusChecking={launchStatus.isFetching}
                 onRetryLaunchStatus={() => void launchStatus.refetch()}
-                onOpenChange={setSlotRequestOpen}
+                onKeepMountedChange={setKeepSlotRequestMounted}
                 triggerVariant="outline"
                 showDecisionHistory
               />

@@ -149,7 +149,7 @@ export interface ClassSlotRequestSectionProps {
   capacityRequestsStatus?: CapacityRequestsAvailabilityStatus;
   launchStatusChecking?: boolean;
   onRetryLaunchStatus?: () => void;
-  onOpenChange?: (open: boolean) => void;
+  onKeepMountedChange?: (keepMounted: boolean) => void;
   triggerVariant?: "default" | "outline";
   showDecisionHistory?: boolean;
 }
@@ -164,7 +164,7 @@ export function ClassSlotRequestSection({
   capacityRequestsStatus = "known",
   launchStatusChecking = false,
   onRetryLaunchStatus,
-  onOpenChange,
+  onKeepMountedChange,
   triggerVariant = "default",
   showDecisionHistory = false,
 }: ClassSlotRequestSectionProps) {
@@ -223,6 +223,7 @@ export function ClassSlotRequestSection({
 
   const hasPending = effectivePending !== null;
   const showForm = isOpen && !hasPending;
+  const keepMounted = showForm || localPendingStillUnreviewed;
 
   const isOfflineMessage = command.message.startsWith("Offline.");
   const isUncertainFailure = command.message.startsWith(
@@ -234,8 +235,8 @@ export function ClassSlotRequestSection({
     !isOfflineMessage;
 
   useEffect(() => {
-    onOpenChange?.(showForm);
-  }, [showForm, onOpenChange]);
+    onKeepMountedChange?.(keepMounted);
+  }, [keepMounted, onKeepMountedChange]);
 
   useEffect(() => {
     const wasShowingForm = prevShowFormRef.current;

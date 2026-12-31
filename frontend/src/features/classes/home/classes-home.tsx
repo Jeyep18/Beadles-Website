@@ -160,18 +160,22 @@ function ClassesHomeBody({
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [semesterFilter, setSemesterFilter] = useState<SemesterFilter>("all");
   const [archivedOpen, setArchivedOpen] = useState(false);
-  const [slotRequestOpen, setSlotRequestOpen] = useState(false);
+  const [keepSlotRequestMounted, setKeepSlotRequestMounted] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
   const slotUsageRef = useRef<HTMLParagraphElement>(null);
-  const prevSlotRequestOpenRef = useRef(false);
+  const prevKeepMountedRef = useRef(false);
 
   useEffect(() => {
-    const wasOpen = prevSlotRequestOpenRef.current;
-    prevSlotRequestOpenRef.current = slotRequestOpen;
-    if (wasOpen && !slotRequestOpen && document.activeElement === document.body) {
+    const wasKept = prevKeepMountedRef.current;
+    prevKeepMountedRef.current = keepSlotRequestMounted;
+    if (
+      wasKept &&
+      !keepSlotRequestMounted &&
+      document.activeElement === document.body
+    ) {
       slotUsageRef.current?.focus();
     }
-  }, [slotRequestOpen]);
+  }, [keepSlotRequestMounted]);
 
   const data = query.data;
 
@@ -232,6 +236,8 @@ function ClassesHomeBody({
   const ownRequests = data.requests.filter((req) => req.user_id === userId);
   const hasInvite = Boolean(readInviteIntent());
   const access = resolveCreateClassState(userId, data, launchStatus.data);
+  const keepSlotPanel =
+    keepSlotRequestMounted && access.state !== "suspended";
   const showCreateAction = !demo && access.canStartCreate;
   const showApplyPrompt =
     !demo &&
@@ -243,7 +249,7 @@ function ClassesHomeBody({
             data.application?.status === "approved"))));
 
   // Empty state when the user belongs to 0 classes
-  if (data.classes.length === 0 && !slotRequestOpen) {
+  if (data.classes.length === 0 && !keepSlotPanel) {
     return (
       <section className="grid min-w-0 gap-5">
         <header className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-3">
@@ -487,7 +493,7 @@ function ClassesHomeBody({
       {/* Managing section pinned on top with one stable slot-request mount */}
       {(managing.length > 0 ||
         (access.isActiveManager && !demo) ||
-        slotRequestOpen) && (
+        keepSlotPanel) && (
         <section
           className="beadle-page-enter grid min-w-0 gap-3"
           aria-label="Managing"
@@ -513,7 +519,7 @@ function ClassesHomeBody({
               </p>
             )}
           </div>
-          {(access.state === "at-limit" || slotRequestOpen) && !demo && (
+          {(access.state === "at-limit" || keepSlotPanel) && !demo && (
             <AtLimitPanel
               usedSlots={access.usedSlots}
               classAllowance={access.classAllowance}
@@ -527,7 +533,7 @@ function ClassesHomeBody({
                     classAllowance={access.classAllowance}
                     capacityRequests={data.capacityRequests}
                     capacityRequestsOpen={access.capacityRequestsOpen}
-                    onOpenChange={setSlotRequestOpen}
+                    onKeepMountedChange={setKeepSlotRequestMounted}
                   />
                 ) : undefined
               }

@@ -1498,6 +1498,207 @@ describe("Slice E class slot request form and status", () => {
         ).toBe(true),
       );
     });
+
+    it("keeps confirmation visible and focused after sending while class creation is paused on Classes, /classes/new, and /apply", async () => {
+      const user = userEvent.setup();
+
+      for (const path of ["/classes", "/classes/new", "/apply"] as const) {
+        let workspace = makeAtLimitWorkspace();
+        const app = await renderApp({
+          path,
+          load: async () => workspace,
+          command: async (action, input) => {
+            if (action === "request_class_capacity") {
+              workspace = makeAtLimitWorkspace({
+                capacityRequests: [
+                  makeRequest({
+                    id: `cap-paused-send-${path}`,
+                    requested_slots: Number(input.requested_slots),
+                    reason: String(input.reason),
+                    created_at: "2026-12-31T08:00:00Z",
+                  }),
+                ],
+              });
+              return { id: `cap-paused-send-${path}`, state: "pending" };
+            }
+            return { id: "ok" };
+          },
+        });
+
+        await user.click(
+          await screen.findByRole("button", { name: "Request more class slots" }),
+        );
+        await user.type(
+          screen.getByLabelText("Reason"),
+          "Assigned as beadle for an extra laboratory section this term.",
+        );
+
+        // Pause class creation while capacity requests remain open
+        app.setLaunchStatus({ ...REQUESTS_OPEN, classCreationOpen: false });
+        await act(async () => {
+          await app.queryClient.invalidateQueries({ queryKey: ["launch-status"] });
+        });
+
+        await user.click(
+          await screen.findByRole("button", { name: "Send request" }),
+        );
+
+        const pendingMsg = await screen.findByText(
+          /Request for 1 more class slot sent on Dec 31, 2026\. John reviews these personally\./,
+        );
+        expect(pendingMsg).toBeInTheDocument();
+        await waitFor(() =>
+          expect(
+            pendingMsg.closest("[tabindex='-1']") === document.activeElement ||
+              pendingMsg === document.activeElement,
+          ).toBe(true),
+        );
+        app.view.unmount();
+      }
+    });
+
+    it("lets manager suspension win over an open form or sent confirmation on /apply, Account, Classes, and /classes/new", async () => {
+      const user = userEvent.setup();
+      const suspendedWorkspace = makeAtLimitWorkspace({
+        canCreate: false,
+        managerAccess: {
+          status: "suspended",
+          classAllowance: 2,
+          activatedAt: "2026-12-20T00:00:00Z",
+          responsibilityVersion: RESPONSIBILITY_VERSION,
+        },
+        classes: [
+          makeClass("cls-enrolled", {
+            main_beadle_id: "other-beadle",
+            title: "Discrete Structures",
+          }),
+        ],
+      });
+
+      // /apply: open form -> suspended -> SuspendedAccessCard wins
+      const applyApp = await renderApp({ path: "/apply" });
+      await user.click(
+        await screen.findByRole("button", { name: "Request more class slots" }),
+      );
+      await user.type(
+        screen.getByLabelText("Reason"),
+        "Draft reason before account suspension.",
+      );
+      applyApp.setWorkspace(suspendedWorkspace);
+      await act(async () => {
+        await applyApp.queryClient.invalidateQueries({
+          queryKey: ["classes", USER_ID],
+        });
+      });
+      expect(
+        await screen.findByRole("heading", {
+          name: /Class management is unavailable/i,
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
+      applyApp.view.unmount();
+
+      // Account: open form -> suspended -> Class slots card hides
+      const accountApp = await renderApp({ path: "/account" });
+      await user.click(
+        await screen.findByRole("button", { name: "Request more class slots" }),
+      );
+      await user.type(
+        screen.getByLabelText("Reason"),
+        "Draft reason on account before suspension.",
+      );
+      accountApp.setWorkspace(suspendedWorkspace);
+      await act(async () => {
+        await accountApp.queryClient.invalidateQueries({
+          queryKey: ["classes", USER_ID],
+        });
+      });
+      await waitFor(() =>
+        expect(
+          screen.queryByRole("heading", { name: "Class slots" }),
+        ).not.toBeInTheDocument(),
+      );
+      expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
+      accountApp.view.unmount();
+
+      // /classes: sent confirmation while creation paused -> suspended -> SuspendedAccessNotice wins
+      let classesWs = makeAtLimitWorkspace();
+      const classesApp = await renderApp({
+        path: "/classes",
+        load: async () => classesWs,
+        command: async (action, input) => {
+          if (action === "request_class_capacity") {
+            classesWs = makeAtLimitWorkspace({
+              capacityRequests: [
+                makeRequest({
+                  id: "cap-before-suspend",
+                  requested_slots: Number(input.requested_slots),
+                  reason: String(input.reason),
+                }),
+              ],
+            });
+            return { id: "cap-before-suspend", state: "pending" };
+          }
+          return { id: "ok" };
+        },
+      });
+      await user.click(
+        await screen.findByRole("button", { name: "Request more class slots" }),
+      );
+      await user.type(
+        screen.getByLabelText("Reason"),
+        "Need another class slot before suspension.",
+      );
+      classesApp.setLaunchStatus({ ...REQUESTS_OPEN, classCreationOpen: false });
+      await act(async () => {
+        await classesApp.queryClient.invalidateQueries({
+          queryKey: ["launch-status"],
+        });
+      });
+      await user.click(
+        await screen.findByRole("button", { name: "Send request" }),
+      );
+      await screen.findByText(/John reviews these personally\./);
+
+      classesWs = suspendedWorkspace;
+      await act(async () => {
+        await classesApp.queryClient.invalidateQueries({
+          queryKey: ["classes", USER_ID],
+        });
+      });
+      expect(
+        await screen.findByText(
+          /Class management is currently unavailable for this account/i,
+        ),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/John reviews these personally\./),
+      ).not.toBeInTheDocument();
+      classesApp.view.unmount();
+
+      // /classes/new: open form -> suspended -> SuspendedAccessCard wins
+      const newApp = await renderApp({ path: "/classes/new" });
+      await user.click(
+        await screen.findByRole("button", { name: "Request more class slots" }),
+      );
+      await user.type(
+        screen.getByLabelText("Reason"),
+        "Draft reason on create-class page before suspension.",
+      );
+      newApp.setWorkspace(suspendedWorkspace);
+      await act(async () => {
+        await newApp.queryClient.invalidateQueries({
+          queryKey: ["classes", USER_ID],
+        });
+      });
+      expect(
+        await screen.findByRole("heading", {
+          name: /Class management is unavailable/i,
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByLabelText("Reason")).not.toBeInTheDocument();
+      newApp.view.unmount();
+    });
   });
 
   describe("Account page Class slots section", () => {

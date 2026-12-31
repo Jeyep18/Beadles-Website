@@ -147,7 +147,7 @@ function CreateClassBody({
   const [attemptedStep4, setAttemptedStep4] = useState(false);
   const [rosterPreviewOpen, setRosterPreviewOpen] = useState(false);
   const [discardDialogOpen, setDiscardDialogOpen] = useState(false);
-  const [slotRequestOpen, setSlotRequestOpen] = useState(false);
+  const [keepSlotRequestMounted, setKeepSlotRequestMounted] = useState(false);
 
   const submittedRef = useRef(false);
   const step1Ref = useRef<HTMLInputElement>(null);
@@ -181,9 +181,12 @@ function CreateClassBody({
   const access = query.data
     ? resolveCreateClassState(userId, query.data, launchStatus.data)
     : null;
+  const keepBlockedForSlotRequest =
+    keepSlotRequestMounted && access?.state !== "suspended";
   const wizardVisible =
     Boolean(query.data) &&
-    (keepWizardMounted || (access?.state === "can-create" && !slotRequestOpen));
+    (keepWizardMounted ||
+      (access?.state === "can-create" && !keepBlockedForSlotRequest));
 
   useEffect(() => {
     const warnUnload = (event: BeforeUnloadEvent) => {
@@ -270,7 +273,7 @@ function CreateClassBody({
     launchStatus.fetchStatus !== "idle" &&
     !launchStatus.data &&
     !keepWizardMounted &&
-    !slotRequestOpen
+    !keepBlockedForSlotRequest
   ) {
     return (
       <section className="mx-auto grid w-full max-w-2xl min-w-0 gap-5" aria-busy="true">
@@ -287,9 +290,12 @@ function CreateClassBody({
   if (
     !keepWizardMounted &&
     access &&
-    (access.state !== "can-create" || slotRequestOpen)
+    (access.state !== "can-create" || keepBlockedForSlotRequest)
   ) {
-    if (access.state === "needs-acknowledgment" && !slotRequestOpen) {
+    if (
+      access.state === "needs-acknowledgment" &&
+      !keepBlockedForSlotRequest
+    ) {
       const managerAccess = query.data.managerAccess;
       const mode =
         managerAccess?.status !== "active"
@@ -311,8 +317,8 @@ function CreateClassBody({
     return (
       <CreateClassBlockedCard
         access={access}
-        slotRequestOpen={slotRequestOpen}
-        onSlotRequestOpenChange={setSlotRequestOpen}
+        keepSlotRequestMounted={keepBlockedForSlotRequest}
+        onKeepSlotRequestMountedChange={setKeepSlotRequestMounted}
       />
     );
   }

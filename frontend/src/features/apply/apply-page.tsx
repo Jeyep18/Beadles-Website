@@ -693,7 +693,7 @@ function SignedInApplyView({
   const { controller } = useAuth();
   const gateway = useContext(ClassesContext);
   const paused = useVerificationPaused();
-  const [slotRequestOpen, setSlotRequestOpen] = useState(false);
+  const [keepSlotRequestMounted, setKeepSlotRequestMounted] = useState(false);
   useEffect(clearApplyIntent, [userId]);
   const classesQuery = useClassesData(userId);
 
@@ -801,7 +801,19 @@ function SignedInApplyView({
   );
 
   let body: ReactNode;
-  if (slotRequestOpen || (!isSuspended && !(launchStatusFailed && !accessClosed) && access.state === "at-limit")) {
+  if (isSuspended) {
+    body = (
+      <SuspendedAccessCard
+        headingLevel="h2"
+        backLabel="Go to classes"
+        onBackClick={handleStudentContinue}
+        secondaryAction={signOutButton}
+      />
+    );
+  } else if (
+    keepSlotRequestMounted ||
+    (!(launchStatusFailed && !accessClosed) && access.state === "at-limit")
+  ) {
     body = (
       <AtLimitPanel
         usedSlots={access.usedSlots}
@@ -823,19 +835,10 @@ function SignedInApplyView({
               classAllowance={access.classAllowance}
               capacityRequests={data.capacityRequests}
               capacityRequestsOpen={access.capacityRequestsOpen}
-              onOpenChange={setSlotRequestOpen}
+              onKeepMountedChange={setKeepSlotRequestMounted}
             />
           ) : undefined
         }
-        onBackClick={handleStudentContinue}
-        secondaryAction={signOutButton}
-      />
-    );
-  } else if (isSuspended) {
-    body = (
-      <SuspendedAccessCard
-        headingLevel="h2"
-        backLabel="Go to classes"
         onBackClick={handleStudentContinue}
         secondaryAction={signOutButton}
       />

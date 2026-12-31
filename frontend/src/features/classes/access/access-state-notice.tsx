@@ -176,12 +176,12 @@ function CreateClassAtLimitWithRequest({
   access,
   gateway,
   userId,
-  onOpenChange,
+  onKeepMountedChange,
 }: {
   access: ClassAccessSummary;
   gateway: ClassesGateway;
   userId: string;
-  onOpenChange: (open: boolean) => void;
+  onKeepMountedChange: (keepMounted: boolean) => void;
 }) {
   const { data } = useClassesData(userId);
   const capacityRequests = data?.capacityRequests;
@@ -207,7 +207,7 @@ function CreateClassAtLimitWithRequest({
             classAllowance={access.classAllowance}
             capacityRequests={capacityRequests}
             capacityRequestsOpen={access.capacityRequestsOpen}
-            onOpenChange={onOpenChange}
+            onKeepMountedChange={onKeepMountedChange}
           />
         ) : undefined
       }
@@ -217,12 +217,12 @@ function CreateClassAtLimitWithRequest({
 
 export function CreateClassBlockedCard({
   access,
-  slotRequestOpen,
-  onSlotRequestOpenChange,
+  keepSlotRequestMounted,
+  onKeepSlotRequestMountedChange,
 }: {
   access: ClassAccessSummary;
-  slotRequestOpen?: boolean;
-  onSlotRequestOpenChange?: (open: boolean) => void;
+  keepSlotRequestMounted?: boolean;
+  onKeepSlotRequestMountedChange?: (keepMounted: boolean) => void;
 }) {
   const authController = useContext(AuthContext);
   const authState = useSyncExternalStore(
@@ -231,18 +231,27 @@ export function CreateClassBlockedCard({
   );
   const gateway = useContext(ClassesContext);
   const demo = useDemo();
-  const [localOpen, setLocalOpen] = useState(false);
-  const isSlotRequestOpen = slotRequestOpen ?? localOpen;
-  const handleOpenChange = onSlotRequestOpenChange ?? setLocalOpen;
+  const [localKeepMounted, setLocalKeepMounted] = useState(false);
+  const isKeepMounted = keepSlotRequestMounted ?? localKeepMounted;
+  const handleKeepMountedChange =
+    onKeepSlotRequestMountedChange ?? setLocalKeepMounted;
 
-  if (access.state === "at-limit" || isSlotRequestOpen) {
+  if (access.state === "suspended") {
+    return (
+      <section className="mx-auto grid w-full max-w-xl min-w-0 gap-4">
+        <SuspendedAccessCard headingLevel="h1" />
+      </section>
+    );
+  }
+
+  if (access.state === "at-limit" || isKeepMounted) {
     if (!demo && gateway && authState?.status === "pending-access") {
       return (
         <CreateClassAtLimitWithRequest
           access={access}
           gateway={gateway}
           userId={authState.userId}
-          onOpenChange={handleOpenChange}
+          onKeepMountedChange={handleKeepMountedChange}
         />
       );
     }
@@ -252,14 +261,6 @@ export function CreateClassBlockedCard({
         classAllowance={access.classAllowance}
         variant="page"
       />
-    );
-  }
-
-  if (access.state === "suspended") {
-    return (
-      <section className="mx-auto grid w-full max-w-xl min-w-0 gap-4">
-        <SuspendedAccessCard headingLevel="h1" />
-      </section>
     );
   }
 
