@@ -522,13 +522,22 @@ describe("class slots", () => {
 
   it("hides loaded details once operator access is refused", async () => {
     const user = userEvent.setup();
-    let denied = false;
-    renderPage(async () => (denied ? { data: null, status: 403, error: { message: "denied" } } : ok(slots())));
+    let answer: () => RpcResult = () => ok(slots());
+    renderPage(async () => answer());
     await button("Refresh");
-    denied = true;
+    answer = () => ({ data: null, status: 403, error: { message: "denied" } });
     await user.click(await button("Refresh"));
     expect(await screen.findByText("Only the operator account can open this page.")).toBeVisible();
     expect(screen.queryByText("Three additional sections")).toBeNull();
+    answer = () => {
+      throw new Error("offline");
+    };
+    await user.click(await button("Try again"));
+    expect(await screen.findByText(/could not be loaded/i)).toBeVisible();
+    expect(screen.queryByText("Three additional sections")).toBeNull();
+    answer = () => ok(slots());
+    await user.click(await button("Try again"));
+    expect(await screen.findByText("Three additional sections")).toBeVisible();
   });
 
   it("asks before another action discards a typed note", async () => {
@@ -558,6 +567,14 @@ describe("class slots", () => {
     await user.click(await button("Refresh"));
     expect(await screen.findByText(/Only declining is available\.$/, { selector: "p" })).toBeVisible();
     expect(screen.queryByDisplayValue("Half typed") !== null).toBe(kept);
+  });
+
+  it("treats an empty success response as unconfirmed", async () => {
+    const user = userEvent.setup();
+    renderPage(async (name) => (name === "operator_overview" ? ok(slots()) : ok(null)));
+    await user.click(await button("Decline"));
+    await user.click(await button("Yes, decline"));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be confirmed/i);
   });
 
   it("does not mark an unchanged limit as invalid", async () => {

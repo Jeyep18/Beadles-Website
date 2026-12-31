@@ -135,7 +135,6 @@ type AppConfirm = {
 type Notice = { panel: "slots" | "managers" | "applications"; tone: "success" | "destructive"; text: string };
 
 class OperatorActionError extends Error {}
-class OperatorAccessError extends Error {}
 
 const MAX_CLASS_SLOTS = 10;
 const MAX_NOTE_LENGTH = 500;
@@ -233,6 +232,7 @@ export function OperatorPage({ userId }: { userId: string }) {
   const slotNoteRef = useRef<HTMLTextAreaElement | null>(null);
   const managerLimitRef = useRef<HTMLInputElement | null>(null);
   const appConfirmBoxRef = useRef<HTMLDivElement | null>(null);
+  const [accessDenied, setAccessDenied] = useState(false);
   const noticeRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
@@ -348,15 +348,17 @@ export function OperatorPage({ userId }: { userId: string }) {
         const { data, status, error } = await client!.rpc("operator_overview", {}, { get: true }).abortSignal(signal);
         if (error) {
           if (status === 401 || status === 403) {
-            throw new OperatorAccessError("Only the operator account can open this page.");
+            setAccessDenied(true);
+            throw new OperatorActionError("Only the operator account can open this page.");
           }
           throw new OperatorActionError("The operator overview could not be loaded. Try again.");
         }
         const next = data as OperatorOverview;
+        setAccessDenied(false);
         reconcileConfirmations(next);
         return next;
       } catch (err) {
-        if (err instanceof OperatorActionError || err instanceof OperatorAccessError) throw err;
+        if (err instanceof OperatorActionError) throw err;
         throw new Error("The operator overview could not be loaded. Try again.", { cause: err });
       }
     },
@@ -427,6 +429,7 @@ export function OperatorPage({ userId }: { userId: string }) {
             "The decision could not be confirmed. The list is refreshing; check the current state before trying again.",
           );
         }
+        if (!data) throw new Error("No decision was returned.");
         return data as { granted_slots: number; allowance_after: number };
       } catch (err) {
         if (err instanceof OperatorActionError) throw err;
@@ -483,6 +486,7 @@ export function OperatorPage({ userId }: { userId: string }) {
             "The limit change could not be confirmed. The list is refreshing; check the current limit before trying again.",
           );
         }
+        if (!data) throw new Error("No limit was returned.");
         return data as { allowance_after: number };
       } catch (err) {
         if (err instanceof OperatorActionError) throw err;
@@ -504,7 +508,7 @@ export function OperatorPage({ userId }: { userId: string }) {
 
   if (!client) return <p role="status">The operator page is unavailable here.</p>;
   if (overview.isPending) return <p role="status">Loading operator overview…</p>;
-  if (overview.isError && (!overview.data || overview.error instanceof OperatorAccessError)) {
+  if (overview.isError && (!overview.data || accessDenied)) {
     return (
       <section aria-labelledby="operator-heading" className="mx-auto grid w-full max-w-3xl gap-4 py-6">
         <h1 id="operator-heading" className="text-xl font-semibold tracking-tight">Operator</h1>
@@ -863,7 +867,7 @@ export function OperatorPage({ userId }: { userId: string }) {
                         ) : null}
                         <Button
                           data-trigger-key={`slot:${req.id}:decline`}
-                            aria-describedby={`slot-who-${req.id}`}
+                          aria-describedby={`slot-who-${req.id}`}
                           size="sm"
                           variant="outline"
                           disabled={!canAct}
@@ -937,6 +941,8 @@ export function OperatorPage({ userId }: { userId: string }) {
                     <div
                       ref={appConfirmBoxRef}
                       tabIndex={-1}
+                      role="group"
+                      aria-labelledby={`app-question-${app.id}`}
                       className="flex flex-wrap items-center gap-2 rounded-[var(--radius-inner)] bg-muted/45 p-3 outline-none"
                       onKeyDown={(e) => {
                         if (e.key === "Escape") {
@@ -945,7 +951,7 @@ export function OperatorPage({ userId }: { userId: string }) {
                         }
                       }}
                     >
-                      <span role="status" className="text-sm font-medium">
+                      <span id={`app-question-${app.id}`} className="text-sm font-medium">
                         {pendingChoice === "approved" ? `Approve ${app.applicant_name}?` : `Decline ${app.applicant_name}?`}
                       </span>
                       <Button
