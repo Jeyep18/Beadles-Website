@@ -18,7 +18,7 @@ What you can try in 2 minutes:
 
 Beadles++ is not an official ADNU system. It is an optional parallel tool that runs alongside the existing university attendance process, and your course professor remains responsible for all attendance decisions and final grades.
 
-Privacy notice (`2026-12-31` once deployed, currently `2026-12-16`): https://beadle-app.pages.dev/privacy
+Privacy notice (`2026-12-31`): https://beadle-app.pages.dev/privacy
 Questions or feedback: jfrancis.espiritu@gmail.com
 
 ---
