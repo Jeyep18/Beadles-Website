@@ -1,11 +1,15 @@
 import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
+import { onlineManager, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
 import type { User } from "@supabase/supabase-js";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { makeRouter } from "@/app/router";
 import { AttendanceContext, type AttendanceGateway } from "@/features/attendance/gateway";
+import {
+  clearApplyIntent,
+  hasApplyIntent,
+} from "@/features/apply/apply-intent";
 import { AuthContext } from "@/features/auth/context";
 import { AuthController } from "@/features/auth/controller";
 import type { AuthGateway } from "@/features/auth/gateway";
@@ -46,6 +50,7 @@ beforeAll(() => {
 });
 
 beforeEach(() => {
+  clearApplyIntent();
   markOnboardingSeen(USER_ID);
   acknowledgeTour(USER_ID);
   vi.stubGlobal(
@@ -65,6 +70,8 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  onlineManager.setOnline(true);
+  window.dispatchEvent(new Event("online"));
 });
 
 function makeClass(id: string, overrides: Partial<ClassRecord> = {}): ClassRecord {
@@ -138,28 +145,39 @@ function makeAuthGateway(signedIn: boolean): AuthGateway {
 async function renderApp({
   path,
   signedIn = true,
+  authGateway,
   workspace = makeWorkspace(),
   launchStatus = SELF_SERVICE_OPEN,
+  launchStatusError,
   load,
   command,
 }: {
   path: string;
   signedIn?: boolean;
+  authGateway?: AuthGateway;
   workspace?: WorkspaceData;
   launchStatus?: LaunchStatus;
+  launchStatusError?: Error;
   load?: ClassesGateway["load"];
   command?: ClassesGateway["command"];
 }) {
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false }, mutations: { retry: false } },
   });
-  const controller = new AuthController(makeAuthGateway(signedIn), queryClient);
+  const controller = new AuthController(
+    authGateway ?? makeAuthGateway(signedIn),
+    queryClient,
+  );
   await controller.refresh();
 
   let currentLaunchStatus = launchStatus;
+  let currentLaunchError = launchStatusError;
   const classesGateway: ClassesGateway = {
     applicationsOpen: vi.fn(async () => currentLaunchStatus.applicationsOpen),
-    launchStatus: vi.fn(async () => currentLaunchStatus),
+    launchStatus: vi.fn(async () => {
+      if (currentLaunchError) throw currentLaunchError;
+      return currentLaunchStatus;
+    }),
     load: vi.fn(load ?? (async () => workspace)),
     command: vi.fn(
       command ?? (async (): Promise<CommandResult> => ({ id: USER_ID, state: "active" })),
@@ -200,7 +218,9 @@ async function renderApp({
     view,
     queryClient,
     classesGateway,
+    controller,
     setLaunchStatus(next: LaunchStatus) {
+      currentLaunchError = undefined;
       currentLaunchStatus = next;
     },
   };
@@ -670,6 +690,517 @@ describe("Slice D activation and class usage UI", () => {
       expect(
         screen.queryByText(/Early access applications are currently closed/i),
       ).not.toBeInTheDocument();
+    });
+  });
+
+  describe("PR #30 review regressions", () => {
+    function setOnline(online: boolean) {
+      vi.spyOn(navigator, "onLine", "get").mockReturnValue(online);
+      act(() => {
+        onlineManager.setOnline(online);
+        window.dispatchEvent(new Event(online ? "online" : "offline"));
+      });
+    }
+
+    it("keeps gated /classes/new screens mounted while offline and preserves activation checkbox + retry operation ID across offline/online", async () => {
+      const gatedCases: Array<{
+        name: string;
+        workspace: WorkspaceData;
+        launchStatus: LaunchStatus;
+        expectedHeading: RegExp;
+      }> = [
+        {
+          name: "needs-acknowledgment",
+          workspace: makeWorkspace(),
+          launchStatus: SELF_SERVICE_OPEN,
+          expectedHeading: /Before you create a class/i,
+        },
+        {
+          name: "at-limit",
+          workspace: makeWorkspace({
+            canCreate: true,
+            managerAccess: {
+              status: "active",
+              classAllowance: 2,
+              activatedAt: "2026-12-30T00:00:00Z",
+              responsibilityVersion: RESPONSIBILITY_VERSION,
+            },
+            classes: [makeClass("c1"), makeClass("c2")],
+          }),
+          launchStatus: SELF_SERVICE_OPEN,
+          expectedHeading: /Class slot limit reached/i,
+        },
+        {
+          name: "suspended",
+          workspace: makeWorkspace({
+            managerAccess: {
+              status: "suspended",
+              classAllowance: 2,
+              activatedAt: "2026-12-30T00:00:00Z",
+              responsibilityVersion: RESPONSIBILITY_VERSION,
+            },
+          }),
+          launchStatus: SELF_SERVICE_OPEN,
+          expectedHeading: /Class management is unavailable/i,
+        },
+        {
+          name: "creation-paused",
+          workspace: makeWorkspace({
+            canCreate: true,
+            managerAccess: {
+              status: "active",
+              classAllowance: 2,
+              activatedAt: "2026-12-30T00:00:00Z",
+              responsibilityVersion: RESPONSIBILITY_VERSION,
+            },
+          }),
+          launchStatus: { ...SELF_SERVICE_OPEN, classCreationOpen: false },
+          expectedHeading: /New classes are paused/i,
+        },
+        {
+          name: "access-paused",
+          workspace: makeWorkspace({ managerAccessOpen: false }),
+          launchStatus: SELF_SERVICE_OPEN,
+          expectedHeading: /Beadle access is paused/i,
+        },
+        {
+          name: "apply-instead",
+          workspace: makeWorkspace(),
+          launchStatus: {
+            applicationsOpen: true,
+            appHold: false,
+            activationOpen: false,
+            classCreationOpen: true,
+          },
+          expectedHeading: /Beadle access required/i,
+        },
+      ];
+
+      for (const testCase of gatedCases) {
+        setOnline(true);
+        const rendered = await renderApp({
+          path: "/classes/new",
+          workspace: testCase.workspace,
+          launchStatus: testCase.launchStatus,
+        });
+        expect(
+          await screen.findByRole("heading", { name: testCase.expectedHeading }),
+          `online ${testCase.name}`,
+        ).toBeInTheDocument();
+
+        setOnline(false);
+        expect(
+          screen.getByRole("heading", { name: testCase.expectedHeading }),
+          `offline ${testCase.name}`,
+        ).toBeInTheDocument();
+        expect(screen.queryByLabelText("Class title")).not.toBeInTheDocument();
+        rendered.view.unmount();
+      }
+
+      // Uncertain activation failure -> offline -> online -> retry uses exact same operation ID
+      setOnline(true);
+      const user = userEvent.setup();
+      let activated = false;
+      let attempts = 0;
+      const { classesGateway } = await renderApp({
+        path: "/classes/new",
+        load: async () =>
+          makeWorkspace(
+            activated
+              ? {
+                  canCreate: true,
+                  managerAccess: {
+                    status: "active",
+                    classAllowance: 2,
+                    activatedAt: "2026-12-31T08:00:00Z",
+                    responsibilityVersion: RESPONSIBILITY_VERSION,
+                  },
+                }
+              : {},
+          ),
+        command: async (action) => {
+          if (action === "activate_manager_access") {
+            attempts += 1;
+            if (attempts === 1) throw new Error("Network drop");
+            activated = true;
+            return { id: USER_ID, state: "active" };
+          }
+          return { id: "ok" };
+        },
+      });
+
+      const checkbox = await screen.findByRole("checkbox");
+      await user.click(checkbox);
+      await user.click(
+        screen.getByRole("button", { name: "Continue to class setup" }),
+      );
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        /The action was not confirmed/,
+      );
+
+      setOnline(false);
+      expect(
+        screen.getByRole("heading", { name: "Before you create a class" }),
+      ).toBeInTheDocument();
+      expect(screen.getByRole("checkbox")).toBeChecked();
+      expect(screen.queryByLabelText("Class title")).not.toBeInTheDocument();
+
+      setOnline(true);
+      await user.click(
+        screen.getByRole("button", { name: "Retry confirmation" }),
+      );
+      expect(await screen.findByText(/1 of 4 · Details/)).toBeInTheDocument();
+      const calls = vi.mocked(classesGateway.command).mock.calls;
+      expect(calls).toHaveLength(2);
+      expect(calls[1]![2]).toBe(calls[0]![2]);
+    });
+
+    it("shows honest launch-status failure with retry on /apply for both managers and non-managers", async () => {
+      const user = userEvent.setup();
+      // Active manager: shows link to classes + honest could-not-check message, not creation paused
+      const mgr = await renderApp({
+        path: "/apply",
+        workspace: makeWorkspace({
+          canCreate: true,
+          managerAccess: {
+            status: "active",
+            classAllowance: 2,
+            activatedAt: "2026-12-30T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+        }),
+        launchStatusError: new Error("Launch status could not be checked."),
+      });
+      expect(
+        await screen.findByText(/could not check/i),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("button", { name: /Check again|Try again/i }),
+      ).toBeEnabled();
+      expect(
+        screen.getByRole("link", { name: /Go to classes/i }),
+      ).toHaveAttribute("href", "/classes");
+      expect(screen.queryByText(/temporarily paused/i)).not.toBeInTheDocument();
+      mgr.view.unmount();
+
+      // Signed-in user without a manager row: does not silently get the manual application form
+      const noRow = await renderApp({
+        path: "/apply",
+        workspace: makeWorkspace(),
+        launchStatus: { ...SELF_SERVICE_OPEN, applicationsOpen: true },
+        launchStatusError: new Error("Launch status could not be checked."),
+      });
+      expect(
+        await screen.findByRole("heading", {
+          level: 2,
+          name: /Could not check class management availability/i,
+        }),
+      ).toBeInTheDocument();
+      expect(screen.queryByLabelText(/Full name/i)).not.toBeInTheDocument();
+      noRow.setLaunchStatus(SELF_SERVICE_OPEN);
+      await user.click(screen.getByRole("button", { name: /Check again/i }));
+      expect(
+        await screen.findByRole("heading", {
+          level: 2,
+          name: /No application needed/i,
+        }),
+      ).toBeInTheDocument();
+      noRow.view.unmount();
+
+      // Signed-out visitor: shows honest could-not-check message instead of manual form or closed notice
+      const signedOut = await renderApp({
+        path: "/apply",
+        signedIn: false,
+        launchStatus: { ...SELF_SERVICE_OPEN, applicationsOpen: true },
+        launchStatusError: new Error("Launch status could not be checked."),
+      });
+      expect(
+        await screen.findByRole("heading", {
+          level: 2,
+          name: /Could not check class management availability/i,
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.queryByText(/Step 1\. Verify your @adnu\.edu\.ph account/i),
+      ).not.toBeInTheDocument();
+      signedOut.view.unmount();
+    });
+
+    it("keeps slot usage and at-limit explanation visible on My Classes when filters hide managed classes", async () => {
+      const user = userEvent.setup();
+      await renderApp({
+        path: "/classes",
+        workspace: makeWorkspace({
+          canCreate: true,
+          managerAccess: {
+            status: "active",
+            classAllowance: 2,
+            activatedAt: "2026-12-30T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+          classes: [
+            makeClass("cls-101", { title: "Automata 1" }),
+            makeClass("cls-102", { title: "Software Engineering" }),
+            makeClass("cls-103", {
+              main_beadle_id: "other-beadle",
+              title: "Discrete Structures",
+            }),
+          ],
+        }),
+        launchStatus: SELF_SERVICE_OPEN,
+      });
+
+      const main = await screen.findByRole("main");
+      await within(main).findByText("Automata 1");
+
+      // Filter by Enrolled so Managing cards are hidden
+      await user.click(within(main).getByRole("button", { name: "Enrolled" }));
+      expect(
+        within(main).getByText("2 of 2 class slots used"),
+      ).toBeInTheDocument();
+      expect(
+        within(main).getByText(/Archiving a finished class frees a slot/i),
+      ).toBeInTheDocument();
+
+      // Search for a non-matching query
+      await user.click(within(main).getByRole("button", { name: "All" }));
+      await user.type(
+        within(main).getByRole("searchbox", { name: "Search classes" }),
+        "zzzz-no-match",
+      );
+      expect(
+        within(main).getByText("2 of 2 class slots used"),
+      ).toBeInTheDocument();
+      expect(
+        within(main).getByText(/Archiving a finished class frees a slot/i),
+      ).toBeInTheDocument();
+    });
+
+    it("treats changed semester, school year, term months, and units as dirty so the wizard stays mounted and warns on leave", async () => {
+      const user = userEvent.setup();
+      const { queryClient, setLaunchStatus } = await renderApp({
+        path: "/classes/new",
+        workspace: makeWorkspace({
+          canCreate: true,
+          managerAccess: {
+            status: "active",
+            classAllowance: 2,
+            activatedAt: "2026-12-30T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+        }),
+        launchStatus: SELF_SERVICE_OPEN,
+      });
+
+      await screen.findByLabelText("Class title");
+      await user.click(screen.getByRole("combobox", { name: "Semester" }));
+      await user.click(screen.getByRole("option", { name: "Second semester" }));
+
+      setLaunchStatus({ ...SELF_SERVICE_OPEN, classCreationOpen: false });
+      await act(async () => {
+        await queryClient.invalidateQueries({ queryKey: ["launch-status"] });
+      });
+
+      // Wizard stays mounted even though creation closed in the background
+      expect(screen.getByRole("combobox", { name: "Semester" })).toHaveTextContent(
+        "Second semester",
+      );
+      expect(
+        screen.queryByRole("heading", { name: /New classes are paused/i }),
+      ).not.toBeInTheDocument();
+
+      // Leaving prompts discard confirmation
+      await user.click(screen.getByRole("button", { name: "Back to classes" }));
+      expect(
+        await screen.findByRole("alertdialog", { name: "Discard class setup?" }),
+      ).toBeInTheDocument();
+    });
+
+    it("shows the suspended message (never the application form) during global manager pause on /apply", async () => {
+      await renderApp({
+        path: "/apply",
+        workspace: makeWorkspace({
+          canCreate: false,
+          managerAccessOpen: false,
+          managerAccess: {
+            status: "suspended",
+            classAllowance: 2,
+            activatedAt: "2026-12-10T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+        }),
+        launchStatus: {
+          applicationsOpen: true,
+          appHold: false,
+          activationOpen: false,
+          classCreationOpen: false,
+        },
+      });
+
+      expect(
+        await screen.findByText(/Class management is unavailable/i),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("link", { name: DEFAULT_PRIVACY_CONTACT }),
+      ).toHaveAttribute("href", `mailto:${DEFAULT_PRIVACY_CONTACT}`);
+      expect(screen.queryByLabelText(/Full name/i)).not.toBeInTheDocument();
+    });
+
+    it("shows AtLimitPanel with h2 and Sign out on /apply for an active manager at limit even when activation is closed", async () => {
+      await renderApp({
+        path: "/apply",
+        workspace: makeWorkspace({
+          canCreate: true,
+          managerAccess: {
+            status: "active",
+            classAllowance: 2,
+            activatedAt: "2026-12-30T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+          classes: [makeClass("c1"), makeClass("c2")],
+        }),
+        launchStatus: {
+          applicationsOpen: false,
+          appHold: false,
+          activationOpen: false,
+          classCreationOpen: true,
+        },
+      });
+
+      expect(
+        await screen.findByRole("heading", {
+          level: 2,
+          name: /Class slot limit reached/i,
+        }),
+      ).toBeInTheDocument();
+      expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
+      expect(
+        screen.getByRole("button", { name: /Sign out/i }),
+      ).toBeInTheDocument();
+    });
+
+    it("tells managers above a lowered allowance how many classes must be archived before creating another", async () => {
+      await renderApp({
+        path: "/classes",
+        workspace: makeWorkspace({
+          canCreate: true,
+          managerAccess: {
+            status: "active",
+            classAllowance: 2,
+            activatedAt: "2026-12-30T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+          classes: [
+            makeClass("c1", { title: "Class 1" }),
+            makeClass("c2", { title: "Class 2" }),
+            makeClass("c3", { title: "Class 3" }),
+            makeClass("c4", { title: "Class 4" }),
+          ],
+        }),
+        launchStatus: SELF_SERVICE_OPEN,
+      });
+
+      const main = await screen.findByRole("main");
+      expect(
+        await within(main).findByText("4 of 2 class slots used"),
+      ).toBeInTheDocument();
+      expect(
+        within(main).getByText(/Archive 3 finished classes before creating another/i),
+      ).toBeInTheDocument();
+    });
+
+    it("preserves /apply intent when clicking Try another account after an auth error", async () => {
+      const user = userEvent.setup();
+      const beginSignIn = vi.fn(async () => undefined);
+      const signOut = vi.fn(async () => undefined);
+      const errorAuthGateway: AuthGateway = {
+        onChange: () => () => {},
+        getUser: async () => {
+          throw new Error("Wrong Google account.");
+        },
+        eligibleProfile: async () => false,
+        beginSignIn,
+        exchangeCode: async () => {},
+        signOut,
+      };
+
+      await renderApp({
+        path: "/apply",
+        authGateway: errorAuthGateway,
+        launchStatus: SELF_SERVICE_OPEN,
+      });
+
+      const tryAnother = await screen.findByRole("button", {
+        name: "Try another account",
+      });
+      await user.click(tryAnother);
+
+      await waitFor(() => expect(beginSignIn).toHaveBeenCalledTimes(1));
+      expect(signOut).toHaveBeenCalledTimes(1);
+      expect(hasApplyIntent()).toBe(true);
+    });
+
+    it("uses first-time wording without 'first class' when an active manager has null responsibilityVersion, and 'updated' wording only for an older non-null version", async () => {
+      const nullVer = await renderApp({
+        path: "/classes/new",
+        workspace: makeWorkspace({
+          canCreate: true,
+          managerAccess: {
+            status: "active",
+            classAllowance: 2,
+            activatedAt: null,
+            responsibilityVersion: null,
+          },
+        }),
+        launchStatus: SELF_SERVICE_OPEN,
+      });
+
+      expect(
+        await screen.findByRole("heading", { name: "Before you create a class" }),
+      ).toBeInTheDocument();
+      expect(screen.queryByText(/first class/i)).not.toBeInTheDocument();
+      expect(screen.queryByText(/updated/i)).not.toBeInTheDocument();
+      nullVer.view.unmount();
+
+      await renderApp({
+        path: "/classes/new",
+        workspace: makeWorkspace({
+          canCreate: true,
+          managerAccess: {
+            status: "active",
+            classAllowance: 2,
+            activatedAt: "2026-11-01T00:00:00Z",
+            responsibilityVersion: "2026-01-01",
+          },
+        }),
+        launchStatus: SELF_SERVICE_OPEN,
+      });
+
+      expect(
+        await screen.findByRole("heading", {
+          name: "Review updated responsibilities",
+        }),
+      ).toBeInTheDocument();
+      expect(
+        screen.getByRole("heading", { level: 2, name: "Beadle responsibilities" }),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps role='alert' outside aria-live and scopes inline AtLimitPanel live region to text only", async () => {
+      const { AtLimitPanel } = await import("@/features/classes/access");
+      const { container } = render(
+        <AtLimitPanel
+          variant="inline"
+          usedSlots={2}
+          classAllowance={2}
+          requestAction={<button type="button">Request extra slots</button>}
+        />,
+      );
+      const status = within(container).getByRole("status");
+      expect(status).toHaveTextContent(/Class slot limit reached/i);
+      const slot = container.querySelector('[data-slot="capacity-request-action"]');
+      expect(slot).not.toBeNull();
+      expect(status.contains(slot)).toBe(false);
     });
   });
 });

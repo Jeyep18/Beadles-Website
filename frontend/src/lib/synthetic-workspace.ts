@@ -64,9 +64,7 @@ export interface SyntheticOptions {
   activeEmail: string;
   managerAccessOpen: boolean;
   hasActiveManagerAccess: boolean;
-  /** Optional self-service manager access state. Omit for legacy/demo fallback. */
   managerAccess?: WorkspaceData["managerAccess"];
-  /** Optional launch switches. Omit for legacy/demo fallback. */
   launchStatus?: LaunchStatus;
   application: BeadleApplication | null;
   consentVersion: string | null;

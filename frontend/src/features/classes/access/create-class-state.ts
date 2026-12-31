@@ -12,16 +12,10 @@ export type CreateClassState =
 
 export interface ClassAccessSummary {
   state: CreateClassState;
-  /** Unarchived classes where the user is main beadle. */
   usedSlots: number;
-  /** Active managed class allowance for this account. */
   classAllowance: number;
-  /** True when Create a class should be offered (ready or needs one-time acknowledgment). */
   canStartCreate: boolean;
-  /** True when this account has active manager access and should see class slot usage. */
   isActiveManager: boolean;
-  activationOpen: boolean;
-  classCreationOpen: boolean;
   capacityRequestsOpen: boolean;
 }
 
@@ -44,10 +38,6 @@ export function formatClassSlotUsage(
   return `${usedSlots} of ${classAllowance} ${unit} used`;
 }
 
-/**
- * Resolves the caller's create-class state from workspace data and server launch switches.
- * Missing switches count as closed. Gateways without managerAccess fall back to canCreate.
- */
 export function resolveCreateClassState(
   userId: string,
   data: Pick<
@@ -74,8 +64,6 @@ export function resolveCreateClassState(
       classAllowance: DEFAULT_CLASS_ALLOWANCE,
       canStartCreate: state === "can-create",
       isActiveManager: false,
-      activationOpen,
-      classCreationOpen,
       capacityRequestsOpen,
     };
   }
@@ -114,8 +102,6 @@ export function resolveCreateClassState(
     canStartCreate:
       state === "can-create" || state === "needs-acknowledgment",
     isActiveManager,
-    activationOpen,
-    classCreationOpen,
     capacityRequestsOpen,
   };
 }

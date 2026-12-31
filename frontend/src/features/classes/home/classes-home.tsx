@@ -468,6 +468,22 @@ function ClassesHomeBody({
         </div>
       </div>
 
+      {/* Keep slot usage and at-limit guidance visible even when search/filters hide managed classes */}
+      {managing.length === 0 && access.isActiveManager && !demo && (
+        <div className="grid min-w-0 gap-3">
+          <p className="text-xs font-medium text-muted-foreground tabular-nums">
+            {formatClassSlotUsage(access.usedSlots, access.classAllowance)}
+          </p>
+          {access.state === "at-limit" && (
+            <AtLimitPanel
+              usedSlots={access.usedSlots}
+              classAllowance={access.classAllowance}
+              variant="inline"
+            />
+          )}
+        </div>
+      )}
+
       {/* Managing section pinned on top */}
       {managing.length > 0 && (
         <section className="beadle-page-enter grid min-w-0 gap-3" aria-label="Managing">

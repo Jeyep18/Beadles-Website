@@ -40,9 +40,9 @@ import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useAuth } from "@/features/auth/context";
 import { BETA_REVIEW_PREFIX } from "@/features/beta/review-intent";
 import type { ClassRecord } from "@/features/classes/gateway";
+import { resolveCreateClassState } from "@/features/classes/access";
 import {
   classRole,
-  resolveCreateClassState,
   useClassesData,
   useLaunchStatus,
 } from "@/features/classes/queries";

@@ -9,7 +9,6 @@ import {
   CardDescription,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { Checkbox } from "@/components/ui/checkbox";
 import type { ClassesGateway } from "../gateway";
@@ -24,10 +23,15 @@ const RESPONSIBILITIES: readonly string[] = [
   "Share attendance reports only with the professor.",
 ];
 
+export type AcknowledgmentMode =
+  | "first-time-new"
+  | "first-time-existing"
+  | "updated";
+
 export interface ResponsibilityAcknowledgmentProps {
   gateway: ClassesGateway;
   userId: string;
-  isReacknowledgment?: boolean;
+  mode?: AcknowledgmentMode;
   refreshError?: boolean;
   onRetryRefresh?: () => void;
   onBack?: () => void;
@@ -36,7 +40,7 @@ export interface ResponsibilityAcknowledgmentProps {
 export function ResponsibilityAcknowledgment({
   gateway,
   userId,
-  isReacknowledgment = false,
+  mode = "first-time-new",
   refreshError = false,
   onRetryRefresh,
   onBack,
@@ -56,6 +60,17 @@ export function ResponsibilityAcknowledgment({
     command.message.length > 0 &&
     !command.message.startsWith("Saved.") &&
     !isOfflineMessage;
+
+  const pageHeading =
+    mode === "updated"
+      ? "Review updated responsibilities"
+      : "Before you create a class";
+  const cardLead =
+    mode === "updated"
+      ? "Confirm the updated responsibilities once before creating another class."
+      : mode === "first-time-existing"
+        ? "Confirm these five responsibilities once before creating a class."
+        : "Confirm these five responsibilities once before setting up your first class.";
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -102,26 +117,22 @@ export function ResponsibilityAcknowledgment({
           id={headingId}
           className="text-2xl font-semibold tracking-tight sm:text-3xl"
         >
-          {isReacknowledgment
-            ? "Review updated responsibilities"
-            : "Before you create a class"}
+          {pageHeading}
         </h1>
       </div>
 
       <form onSubmit={handleSubmit} noValidate>
         <Card className="min-w-0">
           <CardHeader className="gap-1.5">
-            <CardTitle className="flex items-center gap-2 text-lg">
+            <h2 className="flex items-center gap-2 text-lg leading-snug font-semibold tracking-tight text-foreground">
               <ShieldCheck
                 aria-hidden="true"
                 className="size-5 shrink-0 text-brand-text"
               />
               <span>Beadle responsibilities</span>
-            </CardTitle>
+            </h2>
             <CardDescription className="text-sm leading-relaxed">
-              {isReacknowledgment
-                ? "Confirm the updated responsibilities once before creating another class."
-                : "Confirm these five responsibilities once before setting up your first class."}
+              {cardLead}
             </CardDescription>
           </CardHeader>
 
@@ -184,35 +195,38 @@ export function ResponsibilityAcknowledgment({
               </Alert>
             )}
 
-            <div aria-live="polite" className="grid gap-2">
-              {hasErrorMessage && (
-                <Alert variant="destructive" role="alert">
-                  <AlertDescription className="[overflow-wrap:anywhere]">
-                    {command.message}
-                  </AlertDescription>
-                </Alert>
-              )}
+            {(hasErrorMessage ||
+              (activatedAwaitingRefresh && refreshError && onRetryRefresh)) && (
+              <div className="grid gap-2">
+                {hasErrorMessage && (
+                  <Alert variant="destructive" role="alert">
+                    <AlertDescription className="[overflow-wrap:anywhere]">
+                      {command.message}
+                    </AlertDescription>
+                  </Alert>
+                )}
 
-              {activatedAwaitingRefresh && refreshError && onRetryRefresh && (
-                <Alert variant="warning" role="alert" className="grid gap-2.5">
-                  <AlertDescription>
-                    Your responsibilities were confirmed, but your workspace
-                    could not refresh. Refresh to continue to class setup.
-                  </AlertDescription>
-                  <div>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={onRetryRefresh}
-                    >
-                      <RefreshCw aria-hidden="true" className="size-3.5" />
-                      <span>Refresh workspace</span>
-                    </Button>
-                  </div>
-                </Alert>
-              )}
-            </div>
+                {activatedAwaitingRefresh && refreshError && onRetryRefresh && (
+                  <Alert variant="warning" role="alert" className="grid gap-2.5">
+                    <AlertDescription>
+                      Your responsibilities were confirmed, but your workspace
+                      could not refresh. Refresh to continue to class setup.
+                    </AlertDescription>
+                    <div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={onRetryRefresh}
+                      >
+                        <RefreshCw aria-hidden="true" className="size-3.5" />
+                        <span>Refresh workspace</span>
+                      </Button>
+                    </div>
+                  </Alert>
+                )}
+              </div>
+            )}
           </CardContent>
 
           <CardFooter className="flex flex-wrap items-center justify-end gap-3 border-t border-border-subtle pt-5">

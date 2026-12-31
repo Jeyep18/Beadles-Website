@@ -36,8 +36,9 @@ import { isInAppBrowser, OPEN_IN_BROWSER } from "@/features/auth/policy";
 import { acknowledgeTour, markOnboardingSeen } from "@/features/auth/onboarding";
 import {
   AtLimitPanel,
+  CreationPausedCard,
   resolveCreateClassState,
-  SupportContactInline,
+  SuspendedAccessCard,
 } from "@/features/classes/access";
 import { ClassesContext } from "@/features/classes/context";
 import {
@@ -206,6 +207,7 @@ export function ApplyPage() {
   const classCreationOpen =
     launchStatus.isSuccess && launchStatus.data.classCreationOpen === true;
   const launchStatusLoading = launchStatus.isLoading && !launchStatus.data;
+  const launchStatusFailed = launchStatus.isError && !launchStatus.data;
   const intakeOpen = intake.isSuccess && intake.data;
   const intakeNotice = (
     <ApplicationIntakeNotice
@@ -249,6 +251,8 @@ export function ApplyPage() {
         intakeNotice={intakeNotice}
         launchStatus={launchStatus.data}
         launchStatusLoading={launchStatusLoading}
+        launchStatusFailed={launchStatusFailed}
+        onRetryLaunchStatus={() => void launchStatus.refetch()}
       />
     );
   }
@@ -260,7 +264,7 @@ export function ApplyPage() {
           {activationOpen ? "Start managing classes" : "Request beadle access"}
         </h1>
         <Alert><AlertDescription>{OPEN_IN_BROWSER}</AlertDescription></Alert>
-        {!activationOpen && !intakeOpen && intakeNotice}
+        {!activationOpen && !launchStatusFailed && !intakeOpen && intakeNotice}
       </section>
     );
   }
@@ -269,10 +273,9 @@ export function ApplyPage() {
 
   async function handleTryAnotherAccount() {
     if (!allowAttendanceNavigation()) return;
-    setApplyIntent();
     await controller.signOut();
     if (controller.getSnapshot().status === "signed-out") {
-      await controller.signIn();
+      await controller.signIn(setApplyIntent);
     }
   }
 
@@ -280,6 +283,62 @@ export function ApplyPage() {
     if (!allowAttendanceNavigation()) return;
     clearApplyIntent();
     void controller.signOut();
+  }
+
+  if (launchStatusFailed && !isUnconfigured) {
+    return (
+      <section className="mx-auto my-auto grid w-full max-w-xl gap-4 py-6">
+        <header className="grid gap-2">
+          <Badge variant="brand" className="justify-self-start">
+            Beadle access
+          </Badge>
+          <h1>Class management access</h1>
+        </header>
+        {state.status === "error" && <p role="alert">{state.message}</p>}
+        <Card className="py-5">
+          <CardHeader className="gap-2">
+            <ShieldAlert
+              aria-hidden="true"
+              className="size-5 text-destructive"
+            />
+            <h2 className="text-xl leading-snug font-semibold tracking-tight text-foreground">
+              Could not check class management availability
+            </h2>
+            <CardDescription>
+              Beadles++ could not check whether self-service activation or
+              applications are open right now. Check your connection and try
+              again.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              onClick={() => void launchStatus.refetch()}
+            >
+              <RefreshCw aria-hidden="true" className="size-4" />
+              <span>Check again</span>
+            </Button>
+            {online && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => {
+                  setApplyIntent();
+                  void controller.signIn();
+                }}
+              >
+                {state.status === "error" && state.timedOut
+                  ? "Try again"
+                  : "Already applied? Sign in to check status"}
+              </Button>
+            )}
+            <Button asChild variant="ghost">
+              <Link to="/">Back to Beadles++</Link>
+            </Button>
+          </CardContent>
+        </Card>
+      </section>
+    );
   }
 
   if (activationOpen && !isUnconfigured) {
@@ -303,9 +362,9 @@ export function ApplyPage() {
 
         <Card className="min-w-0 gap-4 py-5">
           <CardHeader className="gap-1">
-            <CardTitle className="text-lg">
+            <h2 className="text-lg leading-snug font-semibold tracking-tight text-foreground">
               Sign in with your @adnu.edu.ph account
-            </CardTitle>
+            </h2>
             <CardDescription>
               {classCreationOpen
                 ? "After signing in, you can confirm your responsibilities and open class setup right away."
@@ -565,6 +624,8 @@ function SignedInApplyView({
   intakeNotice,
   launchStatus,
   launchStatusLoading,
+  launchStatusFailed,
+  onRetryLaunchStatus,
 }: {
   userId: string;
   email: string;
@@ -573,6 +634,8 @@ function SignedInApplyView({
   intakeNotice: ReactNode;
   launchStatus: LaunchStatus | undefined;
   launchStatusLoading: boolean;
+  launchStatusFailed: boolean;
+  onRetryLaunchStatus: () => void;
 }) {
   const { controller } = useAuth();
   const gateway = useContext(ClassesContext);
@@ -669,15 +732,240 @@ function SignedInApplyView({
   if (!data) return null;
 
   const accessClosed = data.managerAccessOpen === false;
+  const isSuspended = data.managerAccess?.status === "suspended";
   const access = resolveCreateClassState(userId, data, launchStatus);
   const activationOpen = launchStatus?.activationOpen === true;
-  const isSuspended =
-    data.managerAccess?.status === "suspended" && !accessClosed;
-  const selfServiceNoManager =
-    activationOpen &&
-    !accessClosed &&
-    !isSuspended &&
-    data.managerAccess?.status === "none";
+  const hasManagerRow = data.managerAccess
+    ? data.managerAccess.status !== "none"
+    : data.canCreate;
+
+  const signOutButton = (
+    <Button type="button" variant="ghost" onClick={handleSignOut}>
+      <LogOut aria-hidden="true" className="size-4" />
+      <span>Sign out</span>
+    </Button>
+  );
+
+  let body: ReactNode;
+  if (isSuspended) {
+    body = (
+      <SuspendedAccessCard
+        headingLevel="h2"
+        backLabel="Go to classes"
+        onBackClick={handleStudentContinue}
+        secondaryAction={signOutButton}
+      />
+    );
+  } else if (launchStatusFailed && !accessClosed) {
+    if (hasManagerRow) {
+      body = (
+        <Card className="min-w-0 gap-4 py-5">
+          <CardHeader className="gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <Badge variant="brand">
+                <ShieldCheck aria-hidden="true" className="size-3.5" />
+                <span>Approved</span>
+              </Badge>
+            </div>
+            <h2 className="text-xl leading-snug font-semibold tracking-tight text-foreground">
+              Your beadle access is active
+            </h2>
+            <CardDescription>
+              You can open your existing classes now. We could not check whether
+              new class creation is open right now.
+            </CardDescription>
+          </CardHeader>
+          <CardContent className="grid min-w-0 gap-3">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <Button asChild>
+                <Link to="/classes" onClick={handleStudentContinue}>
+                  <span>Go to classes</span>
+                  <ArrowRight aria-hidden="true" className="size-4" />
+                </Link>
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onRetryLaunchStatus}
+              >
+                <RefreshCw aria-hidden="true" className="size-4" />
+                <span>Check again</span>
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      );
+    } else {
+      body = (
+        <div className="grid min-w-0 gap-4">
+          <Card className="min-w-0 gap-4 py-5">
+            <CardHeader className="gap-1.5">
+              <ShieldAlert
+                aria-hidden="true"
+                className="size-5 text-destructive"
+              />
+              <h2 className="text-xl leading-snug font-semibold tracking-tight text-foreground">
+                Could not check class management availability
+              </h2>
+              <CardDescription>
+                Beadles++ could not check whether self-service activation or
+                applications are open right now. Check your connection and try
+                again.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex flex-wrap gap-2">
+                <Button type="button" onClick={onRetryLaunchStatus}>
+                  <RefreshCw aria-hidden="true" className="size-4" />
+                  <span>Check again</span>
+                </Button>
+                <Button asChild variant="outline">
+                  <Link to="/classes" onClick={handleStudentContinue}>
+                    Continue as student
+                  </Link>
+                </Button>
+              </div>
+              {signOutButton}
+            </CardContent>
+          </Card>
+          {data.application && (
+            <ExistingApplicationCard
+              application={data.application}
+              fallbackEmail={email}
+              accessClosed={accessClosed}
+              onStudentContinue={handleStudentContinue}
+              onSignOut={handleSignOut}
+            />
+          )}
+        </div>
+      );
+    }
+  } else if (access.state === "at-limit") {
+    body = (
+      <AtLimitPanel
+        usedSlots={access.usedSlots}
+        classAllowance={access.classAllowance}
+        variant="page"
+        headingLevel="h2"
+        onBackClick={handleStudentContinue}
+        secondaryAction={signOutButton}
+      />
+    );
+  } else if (access.state === "needs-acknowledgment" && !access.isActiveManager) {
+    body = (
+      <Card className="min-w-0 gap-4 py-5">
+        <CardHeader className="gap-1.5">
+          <h2 className="text-xl leading-snug font-semibold tracking-tight text-foreground">
+            No application needed
+          </h2>
+          <CardDescription className="text-sm leading-relaxed">
+            {data.application?.status === "pending"
+              ? "Self-service class management is open, so you do not need to wait for your pending request to be reviewed. Confirm your beadle responsibilities once to create your first class."
+              : "Any verified @adnu.edu.ph account can now manage classes without waiting for manual approval. Confirm your beadle responsibilities once to create your first class."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="grid min-w-0 gap-3">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <Button asChild>
+              <Link to="/classes/new" onClick={handleStudentContinue}>
+                <span>Create a class</span>
+                <ArrowRight aria-hidden="true" className="size-4" />
+              </Link>
+            </Button>
+            <Button variant="outline" asChild>
+              <Link to="/classes" onClick={handleStudentContinue}>
+                Go to classes
+              </Link>
+            </Button>
+          </div>
+          <div className="flex justify-end border-t border-border-subtle pt-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={handleSignOut}
+            >
+              <LogOut aria-hidden="true" className="size-4" />
+              <span>Sign out</span>
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+    );
+  } else if (access.state === "creation-paused" && !access.isActiveManager) {
+    body = (
+      <CreationPausedCard
+        isActiveManager={false}
+        headingLevel="h2"
+        backLabel="Go to classes"
+        onBackClick={handleStudentContinue}
+        secondaryAction={signOutButton}
+      />
+    );
+  } else if (
+    access.state === "can-create" ||
+    access.state === "needs-acknowledgment" ||
+    access.state === "creation-paused"
+  ) {
+    body = (
+      <Card className="min-w-0 gap-4 py-5">
+        <CardHeader className="gap-1.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant="brand">
+              <ShieldCheck aria-hidden="true" className="size-3.5" />
+              <span>Approved</span>
+            </Badge>
+          </div>
+          <h2 className="text-xl leading-snug font-semibold tracking-tight text-foreground">
+            Your beadle access is active
+          </h2>
+          <CardDescription>
+            {access.state === "creation-paused"
+              ? "New class creation is temporarily paused. You can still manage your existing classes."
+              : "This university account can create classes, review student join requests, save private attendance drafts, and publish session marks in Beadles++."}
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center gap-2.5">
+          <Button asChild>
+            <Link to="/classes" onClick={handleStudentContinue}>
+              <span>Go to classes</span>
+              <ArrowRight aria-hidden="true" className="size-4" />
+            </Link>
+          </Button>
+          {access.canStartCreate && (
+            <Button variant="outline" asChild>
+              <Link to="/classes/new" onClick={handleStudentContinue}>
+                Create class
+              </Link>
+            </Button>
+          )}
+        </CardContent>
+      </Card>
+    );
+  } else if (data.application) {
+    body = (
+      <ExistingApplicationCard
+        application={data.application}
+        fallbackEmail={email}
+        accessClosed={accessClosed}
+        onStudentContinue={handleStudentContinue}
+        onSignOut={handleSignOut}
+      />
+    );
+  } else if (intakeOpen) {
+    body = (
+      <ApplicationFormCard
+        gateway={gateway}
+        userId={userId}
+        email={email}
+        accessClosed={accessClosed}
+        onStudentContinue={handleStudentContinue}
+        onSignOut={handleSignOut}
+      />
+    );
+  } else {
+    body = intakeNotice;
+  }
 
   return (
     <section
@@ -687,7 +975,7 @@ function SignedInApplyView({
       <header className="grid min-w-0 gap-2.5">
         <Badge variant="brand">Beadle access</Badge>
         <h1 id="apply-signedin-heading">
-          {activationOpen && !isSuspended
+          {(activationOpen || launchStatusFailed) && !isSuspended
             ? "Class management access"
             : "Request beadle access"}
         </h1>
@@ -697,6 +985,7 @@ function SignedInApplyView({
             Signed in as{" "}
             <span className="font-medium text-foreground">{email}</span>.
             {!activationOpen &&
+              !launchStatusFailed &&
               !isSuspended &&
               intakeOpen &&
               !data.canCreate &&
@@ -719,153 +1008,7 @@ function SignedInApplyView({
         </Alert>
       )}
 
-      {isSuspended ? (
-        <Card className="min-w-0 gap-4 py-5">
-          <CardHeader className="gap-1.5">
-            <CardTitle className="text-xl">
-              Class management is unavailable
-            </CardTitle>
-            <CardDescription className="text-sm leading-relaxed">
-              This account cannot create or manage classes right now. You can
-              still view classes you are enrolled in as a student.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="grid min-w-0 gap-4">
-            <p className="text-sm text-muted-foreground">
-              For questions about your account, contact <SupportContactInline />
-              .
-            </p>
-            <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-              <Button asChild>
-                <Link to="/classes" onClick={handleStudentContinue}>
-                  Go to classes
-                </Link>
-              </Button>
-              <Button type="button" variant="ghost" onClick={handleSignOut}>
-                <LogOut aria-hidden="true" className="size-4" />
-                <span>Sign out</span>
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      ) : selfServiceNoManager ? (
-        access.state === "needs-acknowledgment" ? (
-          <Card className="min-w-0 gap-4 py-5">
-            <CardHeader className="gap-1.5">
-              <CardTitle className="text-xl">No application needed</CardTitle>
-              <CardDescription className="text-sm leading-relaxed">
-                {data.application?.status === "pending"
-                  ? "Self-service class management is open, so you do not need to wait for your pending request to be reviewed. Confirm your beadle responsibilities once to create your first class."
-                  : "Any verified @adnu.edu.ph account can now manage classes without waiting for manual approval. Confirm your beadle responsibilities once to create your first class."}
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="grid min-w-0 gap-3">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <Button asChild>
-                  <Link to="/classes/new" onClick={handleStudentContinue}>
-                    <span>Create a class</span>
-                    <ArrowRight aria-hidden="true" className="size-4" />
-                  </Link>
-                </Button>
-                <Button variant="outline" asChild>
-                  <Link to="/classes" onClick={handleStudentContinue}>
-                    Go to classes
-                  </Link>
-                </Button>
-              </div>
-              <div className="flex justify-end border-t border-border-subtle pt-3">
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  onClick={handleSignOut}
-                >
-                  <LogOut aria-hidden="true" className="size-4" />
-                  <span>Sign out</span>
-                </Button>
-              </div>
-            </CardContent>
-          </Card>
-        ) : (
-          <Card className="min-w-0 gap-4 py-5">
-            <CardHeader className="gap-1.5">
-              <CardTitle className="text-xl">New classes are paused</CardTitle>
-              <CardDescription className="text-sm leading-relaxed">
-                Creating new classes is temporarily paused right now. You can
-                still join classes as a student and check back later.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex flex-wrap items-center justify-between gap-2">
-              <Button asChild>
-                <Link to="/classes" onClick={handleStudentContinue}>
-                  Go to classes
-                </Link>
-              </Button>
-              <Button type="button" variant="ghost" onClick={handleSignOut}>
-                <LogOut aria-hidden="true" className="size-4" />
-                <span>Sign out</span>
-              </Button>
-            </CardContent>
-          </Card>
-        )
-      ) : activationOpen && access.state === "at-limit" ? (
-        <AtLimitPanel
-          usedSlots={access.usedSlots}
-          classAllowance={access.classAllowance}
-          variant="page"
-        />
-      ) : data.canCreate ? (
-        <Card className="min-w-0 gap-4 py-5">
-          <CardHeader className="gap-1.5">
-            <div className="flex flex-wrap items-center gap-2">
-              <Badge variant="brand">
-                <ShieldCheck aria-hidden="true" className="size-3.5" />
-                <span>Approved</span>
-              </Badge>
-            </div>
-            <CardTitle className="text-xl">
-              Your beadle access is active
-            </CardTitle>
-            <CardDescription>
-              {access.state === "creation-paused"
-                ? "New class creation is temporarily paused. You can still manage your existing classes."
-                : "This university account can create classes, review student join requests, save private attendance drafts, and publish session marks in Beadles++."}
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap items-center gap-2.5">
-            <Button asChild>
-              <Link to="/classes" onClick={handleStudentContinue}>
-                <span>Go to classes</span>
-                <ArrowRight aria-hidden="true" className="size-4" />
-              </Link>
-            </Button>
-            {access.canStartCreate && (
-              <Button variant="outline" asChild>
-                <Link to="/classes/new" onClick={handleStudentContinue}>
-                  Create class
-                </Link>
-              </Button>
-            )}
-          </CardContent>
-        </Card>
-      ) : data.application ? (
-        <ExistingApplicationCard
-          application={data.application}
-          fallbackEmail={email}
-          accessClosed={accessClosed}
-          onStudentContinue={handleStudentContinue}
-          onSignOut={handleSignOut}
-        />
-      ) : intakeOpen ? (
-        <ApplicationFormCard
-          gateway={gateway}
-          userId={userId}
-          email={email}
-          accessClosed={accessClosed}
-          onStudentContinue={handleStudentContinue}
-          onSignOut={handleSignOut}
-        />
-      ) : intakeNotice}
+      {body}
     </section>
   );
 }

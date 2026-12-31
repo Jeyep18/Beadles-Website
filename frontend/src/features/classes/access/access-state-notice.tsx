@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { Info, PauseCircle, ShieldAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -8,7 +9,6 @@ import {
   CardDescription,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { APPLY_PATH } from "@/features/apply/apply-intent";
 import { getPrivacyContact } from "../model";
@@ -73,6 +73,90 @@ export function CreationPausedNotice({
   );
 }
 
+export function SuspendedAccessCard({
+  headingLevel = "h1",
+  backLabel = "Back to classes",
+  onBackClick,
+  secondaryAction,
+}: {
+  headingLevel?: "h1" | "h2";
+  backLabel?: string;
+  onBackClick?: () => void;
+  secondaryAction?: ReactNode;
+}) {
+  const Heading = headingLevel === "h2" ? "h2" : "h1";
+  return (
+    <Card className="min-w-0">
+      <CardHeader className="gap-2">
+        <Info
+          aria-hidden="true"
+          className="size-5 shrink-0 text-muted-foreground"
+        />
+        <Heading className="text-xl leading-snug font-semibold tracking-tight text-foreground sm:text-2xl">
+          Class management is unavailable
+        </Heading>
+        <CardDescription className="text-sm leading-relaxed">
+          This account cannot create or manage classes right now. You can still
+          view classes you are enrolled in as a student.
+        </CardDescription>
+      </CardHeader>
+      <CardContent className="text-sm text-muted-foreground">
+        For questions about your account, contact <SupportContactInline />.
+      </CardContent>
+      <CardFooter className="flex flex-wrap items-center justify-between gap-2">
+        <Button asChild>
+          <Link to="/classes" onClick={onBackClick}>
+            {backLabel}
+          </Link>
+        </Button>
+        {secondaryAction}
+      </CardFooter>
+    </Card>
+  );
+}
+
+export function CreationPausedCard({
+  isActiveManager,
+  headingLevel = "h1",
+  backLabel = "Back to classes",
+  onBackClick,
+  secondaryAction,
+}: {
+  isActiveManager: boolean;
+  headingLevel?: "h1" | "h2";
+  backLabel?: string;
+  onBackClick?: () => void;
+  secondaryAction?: ReactNode;
+}) {
+  const Heading = headingLevel === "h2" ? "h2" : "h1";
+  return (
+    <Card className="min-w-0">
+      <CardHeader className="gap-2">
+        <PauseCircle
+          aria-hidden="true"
+          className="size-5 shrink-0 text-brand-text"
+        />
+        <Heading className="text-xl leading-snug font-semibold tracking-tight text-foreground sm:text-2xl">
+          New classes are paused
+        </Heading>
+        <CardDescription className="text-sm leading-relaxed">
+          {isActiveManager
+            ? "Creating new classes is temporarily paused. You can still manage your existing classes."
+            : "Creating new classes is temporarily paused right now. You can still join a class as a student."}
+        </CardDescription>
+      </CardHeader>
+      <CardFooter className="flex flex-wrap items-center justify-between gap-2">
+        <Button asChild>
+          <Link to="/classes" onClick={onBackClick}>
+            {backLabel}
+          </Link>
+        </Button>
+        {secondaryAction}
+      </CardFooter>
+    </Card>
+  );
+}
+
 export function CreateClassBlockedCard({
   access,
 }: {
@@ -91,29 +175,7 @@ export function CreateClassBlockedCard({
   if (access.state === "suspended") {
     return (
       <section className="mx-auto grid w-full max-w-xl min-w-0 gap-4">
-        <Card className="min-w-0">
-          <CardHeader className="gap-2">
-            <Info
-              aria-hidden="true"
-              className="size-5 shrink-0 text-muted-foreground"
-            />
-            <CardTitle className="text-xl">
-              <h1>Class management is unavailable</h1>
-            </CardTitle>
-            <CardDescription className="text-sm leading-relaxed">
-              This account cannot create or manage classes right now. You can
-              still view classes you are enrolled in as a student.
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="text-sm text-muted-foreground">
-            For questions about your account, contact <SupportContactInline />.
-          </CardContent>
-          <CardFooter>
-            <Button asChild>
-              <Link to="/classes">Back to classes</Link>
-            </Button>
-          </CardFooter>
-        </Card>
+        <SuspendedAccessCard headingLevel="h1" />
       </section>
     );
   }
@@ -121,27 +183,10 @@ export function CreateClassBlockedCard({
   if (access.state === "creation-paused") {
     return (
       <section className="mx-auto grid w-full max-w-xl min-w-0 gap-4">
-        <Card className="min-w-0">
-          <CardHeader className="gap-2">
-            <PauseCircle
-              aria-hidden="true"
-              className="size-5 shrink-0 text-brand-text"
-            />
-            <CardTitle className="text-xl">
-              <h1>New classes are paused</h1>
-            </CardTitle>
-            <CardDescription className="text-sm leading-relaxed">
-              {access.isActiveManager
-                ? "Creating new classes is temporarily paused. You can still manage your existing classes."
-                : "Creating new classes is temporarily paused right now. You can still join a class as a student."}
-            </CardDescription>
-          </CardHeader>
-          <CardFooter>
-            <Button asChild>
-              <Link to="/classes">Back to classes</Link>
-            </Button>
-          </CardFooter>
-        </Card>
+        <CreationPausedCard
+          isActiveManager={access.isActiveManager}
+          headingLevel="h1"
+        />
       </section>
     );
   }
@@ -155,9 +200,9 @@ export function CreateClassBlockedCard({
               aria-hidden="true"
               className="size-5 shrink-0 text-brand-text"
             />
-            <CardTitle className="text-xl">
-              <h1>Beadle access is paused</h1>
-            </CardTitle>
+            <h1 className="text-xl leading-snug font-semibold tracking-tight text-foreground sm:text-2xl">
+              Beadle access is paused
+            </h1>
             <CardDescription className="text-sm leading-relaxed">
               Class management and new classes are temporarily paused. Student
               classes and published attendance remain available.
@@ -181,9 +226,9 @@ export function CreateClassBlockedCard({
             aria-hidden="true"
             className="size-5 shrink-0 text-brand-text"
           />
-          <CardTitle className="text-xl">
-            <h1>Beadle access required</h1>
-          </CardTitle>
+          <h1 className="text-xl leading-snug font-semibold tracking-tight text-foreground sm:text-2xl">
+            Beadle access required
+          </h1>
           <CardDescription className="text-sm leading-relaxed">
             Only approved beadle accounts can create and manage classes while
             self-service activation is closed.

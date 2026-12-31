@@ -8,11 +8,14 @@ export {
 export { AtLimitPanel, type AtLimitPanelProps } from "./at-limit-panel";
 export {
   ResponsibilityAcknowledgment,
+  type AcknowledgmentMode,
   type ResponsibilityAcknowledgmentProps,
 } from "./responsibility-acknowledgment";
 export {
   CreateClassBlockedCard,
+  CreationPausedCard,
   CreationPausedNotice,
   SupportContactInline,
+  SuspendedAccessCard,
   SuspendedAccessNotice,
 } from "./access-state-notice";

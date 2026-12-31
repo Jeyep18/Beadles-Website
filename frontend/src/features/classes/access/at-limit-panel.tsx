@@ -8,42 +8,66 @@ import {
   CardDescription,
   CardFooter,
   CardHeader,
-  CardTitle,
 } from "@/components/ui/card";
 import { formatClassSlotUsage } from "./create-class-state";
 
-export interface AtLimitPanelProps {
-  usedSlots: number;
-  classAllowance: number;
-  /** Optional slot where Slice E mounts the extra-class-slots request action/form. */
-  requestAction?: ReactNode;
-  variant?: "inline" | "page";
+export type AtLimitPanelProps =
+  | {
+      variant?: "inline";
+      usedSlots: number;
+      classAllowance: number;
+      requestAction?: ReactNode;
+    }
+  | {
+      variant: "page";
+      usedSlots: number;
+      classAllowance: number;
+      headingLevel?: "h1" | "h2";
+      requestAction?: ReactNode;
+      onBackClick?: () => void;
+      secondaryAction?: ReactNode;
+    };
+
+function archiveGuidance(
+  usedSlots: number,
+  classAllowance: number,
+  variant: "inline" | "page",
+): string {
+  const archiveNeeded = usedSlots - classAllowance + 1;
+  if (archiveNeeded > 1) {
+    return `You currently have ${usedSlots} active classes, above your ${classAllowance}-slot allowance. Archive ${archiveNeeded} finished classes before creating another.`;
+  }
+  if (variant === "page") {
+    const slotWord = classAllowance === 1 ? "slot" : "slots";
+    return `You are using all ${classAllowance} of your active class ${slotWord}. Archiving a finished class frees a slot right away.`;
+  }
+  return "Archiving a finished class frees a slot right away so you can create another.";
 }
 
-export function AtLimitPanel({
-  usedSlots,
-  classAllowance,
-  requestAction,
-  variant = "inline",
-}: AtLimitPanelProps) {
-  const usageLabel = formatClassSlotUsage(usedSlots, classAllowance);
+export function AtLimitPanel(props: AtLimitPanelProps) {
+  const { usedSlots, classAllowance, requestAction } = props;
 
-  if (variant === "page") {
+  if (props.variant === "page") {
+    const Heading = props.headingLevel === "h2" ? "h2" : "h1";
+    const usageLabel = formatClassSlotUsage(usedSlots, classAllowance);
+    const description = archiveGuidance(usedSlots, classAllowance, "page");
+
     return (
       <section className="mx-auto grid w-full max-w-xl min-w-0 gap-4">
         <Card className="min-w-0">
           <CardHeader className="gap-2">
             <div className="flex items-center gap-2 text-xs font-semibold text-muted-foreground tabular-nums">
-              <Archive aria-hidden="true" className="size-4 shrink-0 text-brand-text" />
+              <Archive
+                aria-hidden="true"
+                className="size-4 shrink-0 text-brand-text"
+              />
               <span>{usageLabel}</span>
             </div>
-            <CardTitle className="text-xl">
-              <h1>Class slot limit reached</h1>
-            </CardTitle>
+            <Heading className="text-xl leading-snug font-semibold tracking-tight text-foreground sm:text-2xl">
+              Class slot limit reached
+            </Heading>
             <CardDescription className="text-sm leading-relaxed">
-              You are using all {classAllowance} of your active class{" "}
-              {classAllowance === 1 ? "slot" : "slots"}. Archiving a finished
-              class frees a slot right away.
+              {description}
             </CardDescription>
           </CardHeader>
           {requestAction && (
@@ -54,22 +78,24 @@ export function AtLimitPanel({
               {requestAction}
             </CardContent>
           )}
-          <CardFooter className="flex flex-wrap gap-2">
+          <CardFooter className="flex flex-wrap items-center justify-between gap-2">
             <Button asChild variant={requestAction ? "outline" : "default"}>
-              <Link to="/classes">Back to classes</Link>
+              <Link to="/classes" onClick={props.onBackClick}>
+                Back to classes
+              </Link>
             </Button>
+            {props.secondaryAction}
           </CardFooter>
         </Card>
       </section>
     );
   }
 
+  const description = archiveGuidance(usedSlots, classAllowance, "inline");
+
   return (
-    <div
-      role="status"
-      className="grid min-w-0 gap-2.5 rounded-[var(--radius-outer)] border border-border bg-surface-raised p-4 shadow-raised sm:flex sm:items-center sm:justify-between sm:gap-4"
-    >
-      <div className="flex min-w-0 items-start gap-3">
+    <div className="grid min-w-0 gap-2.5 rounded-[var(--radius-outer)] border border-border bg-surface-raised p-4 shadow-raised sm:flex sm:items-center sm:justify-between sm:gap-4">
+      <div role="status" className="flex min-w-0 items-start gap-3">
         <Archive
           aria-hidden="true"
           className="mt-0.5 size-4 shrink-0 text-brand-text"
@@ -79,16 +105,12 @@ export function AtLimitPanel({
             Class slot limit reached
           </p>
           <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-            Archiving a finished class frees a slot right away so you can create
-            another.
+            {description}
           </p>
         </div>
       </div>
       {requestAction && (
-        <div
-          data-slot="capacity-request-action"
-          className="shrink-0"
-        >
+        <div data-slot="capacity-request-action" className="shrink-0">
           {requestAction}
         </div>
       )}

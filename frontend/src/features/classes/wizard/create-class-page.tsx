@@ -103,18 +103,33 @@ function CreateClassBody({
   const command = useClassCommand(gateway, userId);
 
   const today = localToday();
-  const initialSchoolYear = defaultSchoolYear(today);
+  const [initialDefaults] = useState(() => {
+    const school_year = defaultSchoolYear(today);
+    const { term_start_month, term_end_month } = defaultTermMonths(
+      "first",
+      school_year,
+    );
+    return {
+      semester: "first" as const,
+      school_year,
+      term_start_month,
+      term_end_month,
+      units: 3,
+    };
+  });
 
   const [step, setStep] = useState<WizardStep>(1);
   const [details, setDetails] = useState<ClassDetailsDraft>(() => ({
     title: "",
     code: "",
     section: "",
-    semester: "first",
-    school_year: initialSchoolYear,
-    ...defaultTermMonths("first", initialSchoolYear),
+    semester: initialDefaults.semester,
+    school_year: initialDefaults.school_year,
+    term_start_month: initialDefaults.term_start_month,
+    term_end_month: initialDefaults.term_end_month,
   }));
-  const [units, setUnits] = useState(3);
+  const [units, setUnits] = useState(initialDefaults.units);
+  const [submitting, setSubmitting] = useState(false);
   const [patterns, setPatterns] = useState<EditablePattern[]>(() => [
     makePattern(),
   ]);
@@ -150,13 +165,18 @@ function CreateClassBody({
     details.title.trim().length > 0 ||
     details.code.trim().length > 0 ||
     details.section.trim().length > 0 ||
+    details.semester !== initialDefaults.semester ||
+    details.school_year !== initialDefaults.school_year ||
+    details.term_start_month !== initialDefaults.term_start_month ||
+    details.term_end_month !== initialDefaults.term_end_month ||
+    units !== initialDefaults.units ||
     patterns.some((p) => p.weekdays.length > 0) ||
     beadleSurname.trim().length > 0 ||
     beadleGivenName.trim().length > 0 ||
     rows.some((r) => !isRowEmpty(r)) ||
     verified ||
     consentAttested;
-  const keepWizardMounted = step > 1 || isDirty || command.busy;
+  const keepWizardMounted = step > 1 || isDirty || submitting;
   const access = query.data
     ? resolveCreateClassState(userId, query.data, launchStatus.data)
     : null;
@@ -166,16 +186,18 @@ function CreateClassBody({
   useEffect(() => {
     const warnUnload = (event: BeforeUnloadEvent) => {
       if (
+        wizardVisible &&
         !submittedRef.current &&
-        (isDirty || command.busy)
+        (isDirty || submitting)
       ) {
         event.preventDefault();
       }
     };
     const warnNavigate = (event: Event) => {
       if (
+        wizardVisible &&
         !submittedRef.current &&
-        (isDirty || command.busy) &&
+        (isDirty || submitting) &&
         !window.confirm("Leave class setup? Your unsaved details will be lost.")
       ) {
         event.preventDefault();
@@ -187,7 +209,7 @@ function CreateClassBody({
       window.removeEventListener("beforeunload", warnUnload);
       window.removeEventListener("beadle-attendance-navigation", warnNavigate);
     };
-  }, [isDirty, command.busy]);
+  }, [wizardVisible, isDirty, submitting]);
 
   useEffect(() => {
     if (!wizardVisible) return;
@@ -261,11 +283,18 @@ function CreateClassBody({
 
   if (!keepWizardMounted && access && access.state !== "can-create") {
     if (access.state === "needs-acknowledgment") {
+      const managerAccess = query.data.managerAccess;
+      const mode =
+        managerAccess?.status !== "active"
+          ? "first-time-new"
+          : managerAccess.responsibilityVersion === null
+            ? "first-time-existing"
+            : "updated";
       return (
         <ResponsibilityAcknowledgment
           gateway={gateway}
           userId={userId}
-          isReacknowledgment={query.data.managerAccess?.status === "active"}
+          mode={mode}
           refreshError={query.isError}
           onRetryRefresh={() => void query.refetch()}
           onBack={() => void navigate({ to: "/classes" })}
@@ -340,7 +369,7 @@ function CreateClassBody({
   }
 
   function handleExitClick() {
-    if (!submittedRef.current && isDirty && !command.busy) {
+    if (!submittedRef.current && isDirty && !submitting) {
       setDiscardDialogOpen(true);
       return;
     }
@@ -403,34 +432,39 @@ function CreateClassBody({
       }),
     );
 
-    void command.run(
-      "create_class",
-      {
-        title: details.title.trim(),
-        code: details.code.trim(),
-        section: details.section.trim(),
-        semester: details.semester,
-        school_year: details.school_year,
-        term_start_month: details.term_start_month,
-        term_end_month: details.term_end_month,
-        units,
-        patterns: cleanPatterns,
-        names: composedNames,
-        verified: true,
-        consent_attested: true,
-        notice_version: PRIVACY_NOTICE_VERSION,
-        ...(composedBeadleName ? { beadle_name: composedBeadleName } : {}),
-      },
-      (result) => {
-        if (result.id) {
-          submittedRef.current = true;
-          void navigate({
-            to: "/classes/$classId",
-            params: { classId: result.id },
-          });
-        }
-      },
-    );
+    setSubmitting(true);
+    void command
+      .run(
+        "create_class",
+        {
+          title: details.title.trim(),
+          code: details.code.trim(),
+          section: details.section.trim(),
+          semester: details.semester,
+          school_year: details.school_year,
+          term_start_month: details.term_start_month,
+          term_end_month: details.term_end_month,
+          units,
+          patterns: cleanPatterns,
+          names: composedNames,
+          verified: true,
+          consent_attested: true,
+          notice_version: PRIVACY_NOTICE_VERSION,
+          ...(composedBeadleName ? { beadle_name: composedBeadleName } : {}),
+        },
+        (result) => {
+          if (result.id) {
+            submittedRef.current = true;
+            void navigate({
+              to: "/classes/$classId",
+              params: { classId: result.id },
+            });
+          }
+        },
+      )
+      .finally(() => {
+        setSubmitting(false);
+      });
   }
 
   const verifyError =
