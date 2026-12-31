@@ -1016,6 +1016,80 @@ describe("Slice D activation and class usage UI", () => {
       ).toBeInTheDocument();
     });
 
+    it("never flashes the manual application page while a signed-out launch check loads, fails or retries", async () => {
+      const user = userEvent.setup();
+      const app = await renderApp({
+        path: "/apply",
+        signedIn: false,
+        launchStatus: { ...SELF_SERVICE_OPEN, applicationsOpen: true },
+        launchStatusError: new Error("Launch status could not be checked."),
+      });
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Class management access" }),
+      ).toBeInTheDocument();
+      expect(await screen.findByRole("button", { name: "Check again" })).toBeEnabled();
+
+      let finish: (status: LaunchStatus) => void = () => {};
+      vi.mocked(app.classesGateway.launchStatus!).mockImplementation(
+        () => new Promise((resolve) => { finish = resolve; }),
+      );
+      await user.click(screen.getByRole("button", { name: "Check again" }));
+      expect(await screen.findByRole("button", { name: "Checking…" })).toBeDisabled();
+      expect(screen.queryByText("Request beadle access")).not.toBeInTheDocument();
+      act(() => finish(SELF_SERVICE_OPEN));
+      expect(
+        await screen.findByRole("heading", { level: 1, name: "Start managing classes" }),
+      ).toBeInTheDocument();
+    });
+
+    it("keeps account switching available when an auth error and a launch-status failure coincide", async () => {
+      await renderApp({
+        path: "/apply",
+        authGateway: {
+          ...makeAuthGateway(true),
+          getUser: async () => {
+            throw new Error("Wrong Google account.");
+          },
+        },
+        launchStatusError: new Error("Launch status could not be checked."),
+      });
+      expect(await screen.findByRole("button", { name: "Check again" })).toBeInTheDocument();
+      expect(screen.getByRole("button", { name: "Try another account" })).toBeEnabled();
+      expect(screen.getByRole("button", { name: "Sign out / clear session" })).toBeEnabled();
+    });
+
+    it.each(["active", "suspended"] as const)(
+      "never asks an existing %s manager to apply during the global manager pause",
+      async (status) => {
+        const setup = {
+          workspace: makeWorkspace({
+            managerAccessOpen: false,
+            managerAccess: {
+              status,
+              classAllowance: 2,
+              activatedAt: "2026-12-10T00:00:00Z",
+              responsibilityVersion: RESPONSIBILITY_VERSION,
+            },
+          }),
+          launchStatus: { ...SELF_SERVICE_OPEN, applicationsOpen: true, activationOpen: false },
+        };
+        const apply = await renderApp({ path: "/apply", ...setup });
+        expect(
+          await screen.findByRole("heading", {
+            level: 2,
+            name: status === "active" ? "Your beadle access is paused" : "Class management is unavailable",
+          }),
+        ).toBeInTheDocument();
+        expect(screen.queryByLabelText(/Full name/i)).not.toBeInTheDocument();
+        expect(screen.queryByText(/Submit your name/i)).not.toBeInTheDocument();
+        apply.view.unmount();
+
+        await renderApp({ path: "/classes", ...setup });
+        expect(await screen.findByText("Beadle manager access is currently paused")).toBeInTheDocument();
+        expect(screen.queryByRole("link", { name: /Request beadle access/i })).not.toBeInTheDocument();
+      },
+    );
+
     it("shows the suspended message (never the application form) during global manager pause on /apply", async () => {
       await renderApp({
         path: "/apply",

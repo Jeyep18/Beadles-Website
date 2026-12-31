@@ -224,7 +224,9 @@ function ClassesHomeBody({
   const showApplyPrompt =
     !demo &&
     (access.state === "apply-instead" ||
-      (access.state === "access-paused" && !data.canCreate));
+      (access.state === "access-paused" &&
+        !data.canCreate &&
+        (data.managerAccess?.status ?? "none") === "none"));
 
   // Empty state when the user belongs to 0 classes
   if (data.classes.length === 0) {

@@ -206,8 +206,9 @@ export function ApplyPage() {
     launchStatus.isSuccess && launchStatus.data.activationOpen === true;
   const classCreationOpen =
     launchStatus.isSuccess && launchStatus.data.classCreationOpen === true;
-  const launchStatusLoading = launchStatus.isLoading && !launchStatus.data;
-  const launchStatusFailed = launchStatus.isError && !launchStatus.data;
+  const launchStatusFailed =
+    !launchStatus.data && launchStatus.errorUpdateCount > 0;
+  const launchStatusLoading = launchStatus.isLoading && !launchStatusFailed;
   const intakeOpen = intake.isSuccess && intake.data;
   const intakeNotice = (
     <ApplicationIntakeNotice
@@ -252,6 +253,7 @@ export function ApplyPage() {
         launchStatus={launchStatus.data}
         launchStatusLoading={launchStatusLoading}
         launchStatusFailed={launchStatusFailed}
+        launchStatusChecking={launchStatus.isFetching}
         onRetryLaunchStatus={() => void launchStatus.refetch()}
       />
     );
@@ -285,6 +287,23 @@ export function ApplyPage() {
     void controller.signOut();
   }
 
+  if (launchStatusLoading && !isUnconfigured) {
+    return (
+      <section className="mx-auto my-auto grid w-full max-w-xl gap-4 py-6">
+        <header className="grid gap-2">
+          <Badge variant="brand" className="justify-self-start">
+            Beadle access
+          </Badge>
+          <h1>Class management access</h1>
+        </header>
+        {state.status === "error" && <p role="alert">{state.message}</p>}
+        <p role="status" className="text-sm text-muted-foreground">
+          Checking availability…
+        </p>
+      </section>
+    );
+  }
+
   if (launchStatusFailed && !isUnconfigured) {
     return (
       <section className="mx-auto my-auto grid w-full max-w-xl gap-4 py-6">
@@ -313,10 +332,11 @@ export function ApplyPage() {
           <CardContent className="flex flex-wrap gap-2">
             <Button
               type="button"
+              disabled={launchStatus.isFetching}
               onClick={() => void launchStatus.refetch()}
             >
               <RefreshCw aria-hidden="true" className="size-4" />
-              <span>Check again</span>
+              <span>{launchStatus.isFetching ? "Checking…" : "Check again"}</span>
             </Button>
             {online && (
               <Button
@@ -331,6 +351,25 @@ export function ApplyPage() {
                   ? "Try again"
                   : "Already applied? Sign in to check status"}
               </Button>
+            )}
+            {state.status === "error" && (
+              <>
+                <Button
+                  type="button"
+                  variant="outline"
+                  disabled={!online}
+                  onClick={() => void handleTryAnotherAccount()}
+                >
+                  Try another account
+                </Button>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  onClick={handleClearSession}
+                >
+                  Sign out / clear session
+                </Button>
+              </>
             )}
             <Button asChild variant="ghost">
               <Link to="/">Back to Beadles++</Link>
@@ -625,6 +664,7 @@ function SignedInApplyView({
   launchStatus,
   launchStatusLoading,
   launchStatusFailed,
+  launchStatusChecking,
   onRetryLaunchStatus,
 }: {
   userId: string;
@@ -635,6 +675,7 @@ function SignedInApplyView({
   launchStatus: LaunchStatus | undefined;
   launchStatusLoading: boolean;
   launchStatusFailed: boolean;
+  launchStatusChecking: boolean;
   onRetryLaunchStatus: () => void;
 }) {
   const { controller } = useAuth();
@@ -786,10 +827,11 @@ function SignedInApplyView({
               <Button
                 type="button"
                 variant="outline"
+                disabled={launchStatusChecking}
                 onClick={onRetryLaunchStatus}
               >
                 <RefreshCw aria-hidden="true" className="size-4" />
-                <span>Check again</span>
+                <span>{launchStatusChecking ? "Checking…" : "Check again"}</span>
               </Button>
             </div>
           </CardContent>
@@ -815,9 +857,13 @@ function SignedInApplyView({
             </CardHeader>
             <CardContent className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex flex-wrap gap-2">
-                <Button type="button" onClick={onRetryLaunchStatus}>
+                <Button
+                  type="button"
+                  disabled={launchStatusChecking}
+                  onClick={onRetryLaunchStatus}
+                >
                   <RefreshCw aria-hidden="true" className="size-4" />
-                  <span>Check again</span>
+                  <span>{launchStatusChecking ? "Checking…" : "Check again"}</span>
                 </Button>
                 <Button asChild variant="outline">
                   <Link to="/classes" onClick={handleStudentContinue}>
@@ -952,6 +998,28 @@ function SignedInApplyView({
         onSignOut={handleSignOut}
       />
     );
+  } else if (data.managerAccess?.status === "active") {
+    body = (
+      <Card className="min-w-0 gap-4 py-5">
+        <CardHeader className="gap-1.5">
+          <h2 className="text-xl leading-snug font-semibold tracking-tight text-foreground">
+            Your beadle access is paused
+          </h2>
+          <CardDescription>
+            Class management is temporarily paused for everyone. Your classes
+            and records are kept, and you do not need to apply again.
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-wrap items-center justify-between gap-2">
+          <Button asChild>
+            <Link to="/classes" onClick={handleStudentContinue}>
+              Go to classes
+            </Link>
+          </Button>
+          {signOutButton}
+        </CardContent>
+      </Card>
+    );
   } else if (intakeOpen) {
     body = (
       <ApplicationFormCard
@@ -986,7 +1054,7 @@ function SignedInApplyView({
             <span className="font-medium text-foreground">{email}</span>.
             {!activationOpen &&
               !launchStatusFailed &&
-              !isSuspended &&
+              !hasManagerRow &&
               intakeOpen &&
               !data.canCreate &&
               !data.application &&
