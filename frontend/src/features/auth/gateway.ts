@@ -4,6 +4,7 @@ import {
   type User,
 } from "@supabase/supabase-js";
 import type { PublicConfig } from "@/lib/config";
+import { reportFailedResponse } from "@/lib/error-report";
 import { hasUniversityEmail, UNIVERSITY_DOMAIN } from "./policy";
 
 export interface AuthGateway {
@@ -33,12 +34,14 @@ export function createBackend(config: PublicConfig) {
   const exchange = new AbortController();
   const client = createClient(config.url, config.key, {
     global: {
-      fetch(input, init) {
+      async fetch(input, init) {
         const url = new URL(input instanceof Request ? input.url : input.toString());
         if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "pkce") {
           return fetch(input, { ...init, signal: exchange.signal });
         }
-        return fetch(input, init);
+        const response = await fetch(input, init);
+        void reportFailedResponse(url, response);
+        return response;
       },
     },
     auth: {

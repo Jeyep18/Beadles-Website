@@ -27,10 +27,12 @@ import {
   NewVersionNotice,
 } from "./lazy-pages";
 import { Suspense } from "react";
+import { reportError } from "@/lib/error-report";
 
 const root = createRootRoute({
   component: AppShell,
   pendingComponent: PageLoading,
+  onCatch: (error) => reportError("screen", error),
   errorComponent: ({ error }) =>
     isStaleChunkError(error) ? (
       <NewVersionNotice />

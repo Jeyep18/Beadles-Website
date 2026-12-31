@@ -108,6 +108,13 @@ describe("beta email", () => {
       .toBe("Beadles++ daily summary");
   });
 
+  it("lists app errors in the digest", () => {
+    const errors = ["3x m3_command 57014 on /classes/$ (Chrome, index-abc)"];
+    const email = makeEmail({ ...digestJob, errorCount: 3, errors }, domainConfig);
+    expect(email.subject).toContain("3 app errors");
+    expect(email.text).toContain(`App errors: 3\n${errors[0]}`);
+  });
+
   it("renders the daily operator digest with counts, switches and one operator link", () => {
     const email = makeEmail(digestJob, domainConfig);
     expect(email.to).toEqual(["jfespiritu@adnu.edu.ph"]);

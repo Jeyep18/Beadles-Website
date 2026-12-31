@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import { Component, type ReactNode } from "react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { reportError } from "@/lib/error-report";
 
 export class ErrorBoundary extends Component<
   { children: ReactNode },
@@ -11,6 +12,10 @@ export class ErrorBoundary extends Component<
 
   static getDerivedStateFromError() {
     return { failed: true };
+  }
+
+  componentDidCatch(error: unknown) {
+    reportError("screen", error);
   }
 
   render() {

@@ -14,6 +14,7 @@ import {
 import { captureInviteIntent } from "@/features/classes/invite-intent";
 import { readConfig } from "@/lib/config";
 import { BackendClientContext } from "@/lib/backend-client-context";
+import { startErrorReporting } from "@/lib/error-report";
 import { initTheme } from "@/lib/theme";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { makeRouter } from "@/app/router";
@@ -72,6 +73,7 @@ function startApp(root: HTMLElement) {
     },
   });
   const config = readConfig(import.meta.env, window.location.origin);
+  if (import.meta.env.PROD && config.ok) startErrorReporting(config.value);
   captureInviteIntent(new URL(window.location.href), () =>
     window.history.replaceState(null, "", "/"),
   );

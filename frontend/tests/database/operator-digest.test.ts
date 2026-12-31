@@ -55,6 +55,46 @@ describe("operator digest (real embedded PostgreSQL)", () => {
     expect(await digests()).toEqual([]);
   });
 
+  it("counts app errors, refuses personal data and deletes reports after 30 days", async () => {
+    const report = {
+      source: "server", name: "m3_command", code: "57014", screen: "/classes/$",
+      position: "", release: "index-abc", browser: "Chrome",
+    };
+    const send = (input: object) =>
+      db.transaction(async (tx) => {
+        await tx.exec("set local role anon");
+        await tx.query("select public.report_app_error($1::jsonb)", [JSON.stringify(input)]);
+      });
+    await send(report);
+    await send(report);
+    for (const bad of [
+      { name: "Dela Cruz, Juan" }, { screen: `/classes/${uid(1)}` }, { code: email(1) },
+      { release: "https://app.test/join" }, { position: "Juan" }, { browser: "Juan" }, { source: undefined },
+    ]) {
+      const failure = await send({ ...report, ...bad }).then(() => null, (error: Error) => error);
+      expect(failure?.message).toBe("Invalid error report.");
+    }
+    await expect(db.transaction(async (tx) => {
+      await tx.exec("set local role anon");
+      await tx.query("select * from private.error_reports");
+    })).rejects.toThrow(/permission denied/i);
+
+    const [{ summary }] = (await q<{ summary: object }>("select private.operator_digest_summary() summary")) as [{ summary: object }];
+    expect(summary).toMatchObject({
+      errorCount: 2, errors: ["2x m3_command 57014 on /classes/$ (Chrome, index-abc)"],
+    });
+    await db.exec(`insert into private.error_reports(day,source,name,code,screen,position,release,browser)
+      select day - 31, source, 'Old', code, screen, position, release, browser from private.error_reports`);
+    expect(await enqueue()).toBe(true);
+    expect(await q("select name from private.error_reports")).toEqual([{ name: "m3_command" }]);
+
+    await db.exec(`insert into private.error_reports(source,name,code,screen,position,release,browser)
+      select 'script', 'Flood' || n, '', '/', '', 'x', 'Other' from generate_series(1, 199) n`);
+    await send({ ...report, name: "OneTooMany" });
+    expect(await q("select 1 from private.error_reports where name = 'OneTooMany'")).toEqual([]);
+    await db.exec("delete from private.error_reports; delete from private.beta_email_queue where kind = 'digest'");
+  });
+
   it("queues one digest per day when an application is pending", async () => {
     await q(
       `insert into public.beadle_applications(user_id,applicant_email,applicant_name,notice_version)
