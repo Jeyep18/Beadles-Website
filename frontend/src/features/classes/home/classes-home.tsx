@@ -48,12 +48,20 @@ import type {
 import { readInviteIntent } from "../invite-intent";
 import { JoinClassForm, OwnJoinRequestsList } from "../join/join-form";
 import { useDemo } from "@/features/demo/demo-context";
+import {
+  AtLimitPanel,
+  CreationPausedNotice,
+  formatClassSlotUsage,
+  resolveCreateClassState,
+  SuspendedAccessNotice,
+} from "../access";
 import { formatPattern } from "../model";
 import {
   classListFor,
   classRole,
   patternsFor,
   useClassesData,
+  useLaunchStatus,
 } from "../queries";
 import {
   formatClassSemester,
@@ -146,6 +154,7 @@ function ClassesHomeBody({
 }) {
   const query = useClassesData(userId);
   const demo = useDemo();
+  const launchStatus = useLaunchStatus({ enabled: !demo });
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [semesterFilter, setSemesterFilter] = useState<SemesterFilter>("all");
@@ -210,7 +219,16 @@ function ClassesHomeBody({
 
   const ownRequests = data.requests.filter((req) => req.user_id === userId);
   const hasInvite = Boolean(readInviteIntent());
-  const accessClosed = data.managerAccessOpen === false;
+  const access = resolveCreateClassState(userId, data, launchStatus.data);
+  const showCreateAction = !demo && access.canStartCreate;
+  const showApplyPrompt =
+    !demo &&
+    (access.state === "apply-instead" ||
+      (access.state === "access-paused" &&
+        !data.canCreate &&
+        ((data.managerAccess?.status ?? "none") === "none" ||
+          (data.managerAccess?.status === "active" &&
+            data.application?.status === "approved"))));
 
   // Empty state when the user belongs to 0 classes
   if (data.classes.length === 0) {
@@ -220,10 +238,10 @@ function ClassesHomeBody({
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             Classes
           </h1>
-          {data.canCreate && (
-            <Button asChild size="sm">
+          {showCreateAction && (
+            <Button asChild variant="secondary" size="sm">
               <Link to="/classes/new">
-                <Plus className="size-4" aria-hidden="true" />
+                <Plus className="size-4 text-brand-text" aria-hidden="true" />
                 Create class
               </Link>
             </Button>
@@ -231,7 +249,11 @@ function ClassesHomeBody({
         </header>
 
         {query.isError && <RefreshWarning />}
-        {accessClosed && <ManagerAccessClosedBanner />}
+        {access.state === "access-paused" && <ManagerAccessClosedBanner />}
+        {!demo && access.state === "suspended" && <SuspendedAccessNotice />}
+        {!demo && access.state === "creation-paused" && (
+          <CreationPausedNotice isActiveManager={access.isActiveManager} />
+        )}
 
         <div className="grid min-h-[320px] min-w-0 content-start gap-4">
           <Card className="mx-auto w-full max-w-xl min-w-0">
@@ -271,16 +293,16 @@ function ClassesHomeBody({
 
               <JoinClassForm gateway={gateway} userId={userId} compact />
 
-              {data.canCreate ? (
+              {showCreateAction ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-4 text-sm text-muted-foreground">
                   <span>Setting up attendance for a section?</span>
                   <Button asChild variant="outline" size="sm">
                     <Link to="/classes/new">Create a class</Link>
                   </Button>
                 </div>
-              ) : (
+              ) : showApplyPrompt ? (
                 <BeadleBetaPrompt data={data} />
-              )}
+              ) : null}
             </CardContent>
           </Card>
 
@@ -325,7 +347,7 @@ function ClassesHomeBody({
     <section
       className={cn(
         "grid min-w-0 gap-5",
-        data.canCreate && !demo && "pb-24 sm:pb-0",
+        showCreateAction && "pb-24 sm:pb-0",
       )}
     >
       <header className="flex min-h-11 min-w-0 items-center justify-between gap-2.5">
@@ -338,7 +360,7 @@ function ClassesHomeBody({
             <Button asChild variant="outline" size="sm">
               <Link to="/join">Join class</Link>
             </Button>
-            {data.canCreate && (
+            {showCreateAction && (
               <div className="fixed right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-30 sm:static sm:z-auto">
                 <Button
                   asChild
@@ -357,7 +379,11 @@ function ClassesHomeBody({
       </header>
 
       {query.isError && <RefreshWarning />}
-      {accessClosed && <ManagerAccessClosedBanner />}
+      {access.state === "access-paused" && <ManagerAccessClosedBanner />}
+      {!demo && access.state === "suspended" && <SuspendedAccessNotice />}
+      {!demo && access.state === "creation-paused" && access.isActiveManager && (
+        <CreationPausedNotice isActiveManager />
+      )}
 
       {/* Compact capsule search + filter bar */}
       <div className="grid min-w-0 gap-2 sm:flex sm:items-center sm:justify-between sm:gap-3">
@@ -446,17 +472,47 @@ function ClassesHomeBody({
         </div>
       </div>
 
+      {/* Keep slot usage and at-limit guidance visible even when search/filters hide managed classes */}
+      {managing.length === 0 && access.isActiveManager && !demo && (
+        <div className="grid min-w-0 gap-3">
+          <p className="text-xs font-medium text-muted-foreground tabular-nums">
+            {formatClassSlotUsage(access.usedSlots, access.classAllowance)}
+          </p>
+          {access.state === "at-limit" && (
+            <AtLimitPanel
+              usedSlots={access.usedSlots}
+              classAllowance={access.classAllowance}
+              variant="inline"
+            />
+          )}
+        </div>
+      )}
+
       {/* Managing section pinned on top */}
       {managing.length > 0 && (
         <section className="beadle-page-enter grid min-w-0 gap-3" aria-label="Managing">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold tracking-tight text-foreground">
-              Managing
-            </h2>
-            <Badge variant="brand" className="tabular-nums">
-              {managing.length}
-            </Badge>
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            <div className="flex items-center gap-2">
+              <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                Managing
+              </h2>
+              <Badge variant="brand" className="tabular-nums">
+                {managing.length}
+              </Badge>
+            </div>
+            {access.isActiveManager && !demo && (
+              <p className="text-xs font-medium text-muted-foreground tabular-nums">
+                {formatClassSlotUsage(access.usedSlots, access.classAllowance)}
+              </p>
+            )}
           </div>
+          {access.state === "at-limit" && !demo && (
+            <AtLimitPanel
+              usedSlots={access.usedSlots}
+              classAllowance={access.classAllowance}
+              variant="inline"
+            />
+          )}
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">
             {managing.map((row) => (
               <ManagingClassCard key={row.id} row={row} data={data} />
@@ -572,7 +628,7 @@ function ClassesHomeBody({
         </Collapsible>
       )}
 
-      {!data.canCreate && <BeadleBetaPrompt data={data} />}
+      {showApplyPrompt && <BeadleBetaPrompt data={data} />}
     </section>
   );
 }
