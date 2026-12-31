@@ -184,12 +184,17 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
       `<p><a href="${escapeHtml(url)}">${action}</a></p>`,
       "<p>Beadles++</p>",
     ].join("");
-    const needsAction = job.pendingApplications + job.emailIssues;
+    const needsAction = job.pendingApplications || job.pendingCapacityRequests || job.emailIssues;
+    const subjectCounts = [
+      plural(job.pendingApplications, "pending application"),
+      ...(job.pendingCapacityRequests ? [plural(job.pendingCapacityRequests, "pending capacity request")] : []),
+      plural(job.emailIssues, "email issue"),
+    ];
     return {
       from,
       to: [job.recipient],
       subject: needsAction
-        ? `Beadles++ daily summary: ${plural(job.pendingApplications, "pending application")}, ${plural(job.emailIssues, "email issue")}`
+        ? `Beadles++ daily summary: ${subjectCounts.join(", ")}`
         : "Beadles++ daily summary",
       text,
       ...(plainTextOnly ? {} : { html }),

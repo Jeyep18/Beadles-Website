@@ -89,7 +89,7 @@ describe("class capacity requests", () => {
     requested_slots: 2, reason: "  More synthetic classes  ", notice_version: NOTICE, ...extra,
   });
   const review = (id: unknown, slots: number, user = 6) =>
-    asUser(db, user, "select public.review_class_capacity($1,$2,'Decision note') r", [id, slots]);
+    asUser(db, user, "select public.review_class_capacity($1,$2,'\t Decision note\r\n') r", [id, slots]);
   const adjust = (target: number, value: number, expected: number, user = 6) =>
     asUser(db, user, "select public.adjust_class_capacity($1,$2,$3,'Synthetic change') r",
       [uid(target), value, expected]);
@@ -112,7 +112,13 @@ describe("class capacity requests", () => {
     await expect(request(1)).rejects.toThrow("Capacity requests are closed.");
     await controls("null,null,true,null,'Resume synthetic requests'");
     await db.query("update public.pilot_beadles set enabled=false where user_id=$1", [uid(5)]);
-    await adjust(5, 3, 2);
+    await expect(asUser(db, 6, "select public.adjust_class_capacity($1,3,2,$2)", [uid(5), "x".repeat(501)]))
+      .rejects.toThrow("Decision note too long.");
+    await asUser(db, 6, "select public.adjust_class_capacity($1,3,2,$2)", [uid(5), "\t Synthetic change\r\n"]);
+    expect((await db.query(
+      "select details->>'note' as note from public.audit_events where operation='adjust_class_capacity' and entity_id=$1",
+      [uid(5)],
+    )).rows).toEqual([{ note: "Synthetic change" }]);
     await expect(request(5)).rejects.toThrow("Manager access is suspended.");
     expect(await overview()).toMatchObject({
       capacity_summary: { suspended: 1 },
@@ -155,7 +161,8 @@ describe("class capacity requests", () => {
 
   it("supports decline, resubmission, partial grants and ceiling checks", async () => {
     const first = await request(2);
-    expect(await review(first.id, 0)).toMatchObject([{ r: { status: "declined" } }]);
+    expect(await asUser(db, 6, "select public.review_class_capacity($1,0,$2) r", [first.id, "\t \r\n"]))
+      .toMatchObject([{ r: { status: "declined", decision_note: null } }]);
     const second = await request(2);
     await adjust(2, 9, 2);
     await expect(review(second.id, 2)).rejects.toThrow("Class allowance exceeds 10.");

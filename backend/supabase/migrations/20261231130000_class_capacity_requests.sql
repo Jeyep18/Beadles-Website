@@ -67,7 +67,7 @@ begin
   update public.class_capacity_requests set
     status = case when p_granted_slots = 0 then 'declined'
       when p_granted_slots = requested_slots then 'approved' else 'partially_approved' end,
-    granted_slots = p_granted_slots, decision_note = nullif(btrim(p_note), ''),
+    granted_slots = p_granted_slots, decision_note = nullif(btrim(p_note, E' \t\r\n'), ''),
     allowance_before = manager.class_allowance, allowance_after = manager.class_allowance + p_granted_slots,
     reviewed_at = now()
   where id = req.id returning * into req;
@@ -84,6 +84,7 @@ create function private.adjust_class_capacity(
   p_user_id uuid, p_class_allowance integer, p_expected_allowance integer, p_note text
 ) returns jsonb language plpgsql security definer set search_path = '' as $$
 declare
+  adjustment_note text := nullif(btrim(p_note, E' \t\r\n'), '');
   previous integer;
   result jsonb;
 begin
@@ -92,7 +93,10 @@ begin
   if p_class_allowance is null or p_class_allowance not between 1 and 10 then
     raise exception using errcode = '22023', message = 'Invalid class allowance.';
   end if;
-  if nullif(btrim(p_note, E' \t\r\n'), '') is null then
+  if length(p_note) > 500 then
+    raise exception using errcode = '22023', message = 'Decision note too long.';
+  end if;
+  if adjustment_note is null then
     raise exception using errcode = '22023', message = 'Adjustment note required.';
   end if;
   select class_allowance into previous from public.pilot_beadles where user_id = p_user_id for update;
@@ -105,7 +109,7 @@ begin
   update public.pilot_beadles set class_allowance = p_class_allowance where user_id = p_user_id;
   result := jsonb_build_object('user_id', p_user_id, 'allowance_before', previous, 'allowance_after', p_class_allowance);
   insert into public.audit_events(actor_id, operation, entity_id, details)
-    values(auth.uid(), 'adjust_class_capacity', p_user_id, result || jsonb_build_object('note', btrim(p_note)));
+    values(auth.uid(), 'adjust_class_capacity', p_user_id, result || jsonb_build_object('note', adjustment_note));
   return result;
 end;
 $$;
