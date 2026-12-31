@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ContactKind, RecordKind, Semester, Weekday } from "./model";
+import { DEFAULT_CLASS_ALLOWANCE, type ContactKind, type RecordKind, type Semester, type Weekday } from "./model";
 
 export interface ClassRecord {
   id: string;
@@ -515,7 +515,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         canCreate,
         managerAccess: {
           status: !manager ? "none" : permissionEnabled ? "active" : "suspended",
-          classAllowance: manager?.class_allowance ?? 2,
+          classAllowance: manager?.class_allowance ?? DEFAULT_CLASS_ALLOWANCE,
           activatedAt: manager?.activated_at ?? null,
           responsibilityVersion: manager?.responsibility_version ?? null,
         },

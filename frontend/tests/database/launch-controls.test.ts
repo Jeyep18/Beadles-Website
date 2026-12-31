@@ -140,4 +140,26 @@ describe("runtime launch controls (real embedded PostgreSQL)", () => {
         .rows[0]!.n,
     ).toBe(1);
   });
+
+  it("reports the latest change across launch and capacity history", async () => {
+    await set("p_app_hold => false");
+    await db.query("select private.set_class_capacity_controls(true, true, true, 22, 'capacity')");
+    expect(await state()).toMatchObject({
+      last_change: {
+        setting: "class_capacity", note: "capacity",
+        value: { activation_open: true, creation_open: true, requests_open: true, active_class_ceiling: 22 },
+      },
+    });
+    await set("p_app_hold => true");
+    expect(await state()).toMatchObject({ last_change: { setting: "app_hold", value: true } });
+  });
+
+  it("keeps existing switches and closes all capacity gates if the row is missing", async () => {
+    await db.exec("delete from private.class_capacity_controls");
+    expect(await status()).toEqual({ ...closedCapacity, applications_open: false, app_hold: true });
+    expect(await state()).toMatchObject({
+      app_hold: true, activation_open: false, creation_open: false, requests_open: false,
+      active_class_ceiling: 0,
+    });
+  });
 });

@@ -5,13 +5,6 @@ declare
   patch record;
   definition text;
 begin
-  if to_regclass('public.beadle_applications') is null and not exists (
-    select 1 from information_schema.columns
-    where table_schema = 'public' and table_name = 'classes' and column_name = 'archived_at'
-  ) then
-    return;
-  end if;
-
   alter table public.pilot_beadles
     add column class_allowance smallint not null default 2 check (class_allowance between 1 and 10),
     add column activated_at timestamptz,
@@ -75,10 +68,10 @@ begin
     select jsonb_build_object(
       'applications_open', public.beadle_applications_open(),
       'app_hold', coalesce((select app_hold from private.launch_controls where id), true),
-      'activation_open', activation_open,
-      'class_creation_open', creation_open,
-      'capacity_requests_open', requests_open
-    ) from private.class_capacity_controls where id;
+      'activation_open', coalesce((select activation_open from private.class_capacity_controls where id), false),
+      'class_creation_open', coalesce((select creation_open from private.class_capacity_controls where id), false),
+      'capacity_requests_open', coalesce((select requests_open from private.class_capacity_controls where id), false)
+    );
   $$;
 
   create function private.active_responsibility_version()
@@ -90,9 +83,21 @@ begin
   for patch in select * from (values
     ('private.launch_state()', $old$select jsonb_build_object(
     'applications_open',$old$,
-      $new$select (select to_jsonb(c) - 'id' from private.class_capacity_controls c where id)
-      || jsonb_build_object(
+      $new$select coalesce(
+      (select to_jsonb(c) - 'id' from private.class_capacity_controls c where id),
+      jsonb_build_object('activation_open', false, 'creation_open', false,
+        'requests_open', false, 'active_class_ceiling', 0)
+    ) || jsonb_build_object(
     'applications_open',$new$),
+    ('private.launch_state()',
+      'from private.launch_control_history order by id desc limit 1',
+      $new$from (
+         select changed_at, id, setting, to_jsonb(new_value) as new_value, note
+         from private.launch_control_history
+         union all
+         select changed_at, id, 'class_capacity', new_state, note
+         from private.class_capacity_history
+       ) history order by changed_at desc, id desc, setting limit 1$new$),
     ('private.review_beadle_application(uuid,text,text)',
       'on conflict (user_id) do update set enabled = true;',
       $new$on conflict (user_id) do nothing;
