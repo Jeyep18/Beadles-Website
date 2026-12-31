@@ -14,11 +14,11 @@ https://beadle-app.pages.dev/demo
 What you can try in 2 minutes:
 - Take attendance as the beadle in *Automata 1* (Present, Late, Absent with Excused flag, publish, corrections, and PDF export).
 - Switch to *Software Engineering* to see the student-only view (your own published marks only).
-- Leave quick feedback directly inside the demo to help shape the first release before early-access beadle applications are planned to open on January 12.
+- Leave quick feedback directly inside the demo to help shape the first release before early access is planned to open on January 12.
 
 Beadles++ is not an official ADNU system. It is an optional parallel tool that runs alongside the existing university attendance process, and your course professor remains responsible for all attendance decisions and final grades.
 
-Privacy notice (`2026-12-16`): https://beadle-app.pages.dev/privacy
+Privacy notice (`2026-12-31` once deployed, currently `2026-12-16`): https://beadle-app.pages.dev/privacy
 Questions or feedback: jfrancis.espiritu@gmail.com
 
 ---
@@ -38,7 +38,7 @@ How privacy and consent work:
 - Student sign-in is completely optional. If you sign in with your `@adnu.edu.ph` Google account, you only see your own published marks.
 - Class records stay up through the semester and a 3-month recovery period after the semester ends, then are automatically deleted.
 
-Any verified `@adnu.edu.ph` account can now start managing a class directly after a one-time responsibility acknowledgment in the app — no application wait or extra email code needed. Each beadle starts with up to 2 active classes (joined and archived classes do not count), and beadles handling more classes can request extra slots in the app up to 10 active classes.
+Any verified `@adnu.edu.ph` account can now start managing a class directly after confirming the beadle responsibilities once in the app. No manual application or extra email code is needed. Each beadle starts with up to 2 active classes (joined and archived classes do not count). Archive a finished class to free a slot, or request more slots in the app up to 10 active classes. John reviews each request personally.
 
 Get started with your `@adnu.edu.ph` account:
 https://beadle-app.pages.dev/
@@ -65,16 +65,16 @@ A few important things to know up front:
 ### Quick FAQ (Self-service draft)
 
 **How do beadles get started?**
-Sign in with your verified `@adnu.edu.ph` Google account at https://beadle-app.pages.dev/. On your first class creation, complete the one-time responsibility acknowledgment to activate class management immediately — no manual application or extra email code is required.
+Sign in with your verified `@adnu.edu.ph` Google account at https://beadle-app.pages.dev/. Confirm the beadle responsibilities once to start managing classes. No manual application or extra email code is needed.
 
 **How many classes can I manage?**
-Every beadle starts with 2 active managed classes. Classes you join as a student and archived classes do not count toward your limit. If you manage more than 2 active classes, you can request extra slots (up to 10 active classes) right from the app once you reach your limit; requests are reviewed manually and decisions show directly in the app.
+Every beadle starts with 2 active managed classes. Classes you join as a student and archived classes do not count toward your limit. Archive a finished class to free a slot. If you need more than 2 active classes, you can request extra slots up to 10 active classes in the app once you reach your limit. John reviews each request and decisions show in the app.
 
 **What if I want to check, correct, or remove my data without creating an account?**
 You can ask your class beadle for routine spelling or mark fixes, or contact me directly at jfrancis.espiritu@gmail.com for RA 10173 access, correction, consent withdrawal, or erasure requests even if you never signed in to Beadles++.
 
 **Where can I read the privacy notice and data rules?**
-The full notice (`2026-12-16`) is public without signing in at https://beadle-app.pages.dev/privacy.
+The full notice (`2026-12-31`) is public without signing in at https://beadle-app.pages.dev/privacy.
 
 **How does the AF indicator work?**
 Beadles++ flags a student for AF review after 4 published absences in a class, including excused absences. Late marks do not count. The indicator is review-only, and your course professor determines the final attendance outcome.
@@ -125,7 +125,7 @@ Beadle applications open today for the first batch of classes, and class workspa
 You can ask your class beadle for routine spelling or mark fixes, or contact me directly at jfrancis.espiritu@gmail.com for RA 10173 access, correction, consent withdrawal, or erasure requests even if you never signed in to Beadles++.
 
 **Where can I read the privacy notice and data rules?**
-The full notice (`2026-12-16`) is public without signing in at https://beadle-app.pages.dev/privacy.
+The full notice (`2026-12-31` after the self-service notice update, or `2026-12-16` on the Dec 24 build) is public without signing in at https://beadle-app.pages.dev/privacy.
 
 **How does the AF indicator work?**
 Beadles++ flags a student for AF review after 4 published absences in a class, including excused absences. Late marks do not count. The indicator is review-only, and your course professor determines the final attendance outcome.

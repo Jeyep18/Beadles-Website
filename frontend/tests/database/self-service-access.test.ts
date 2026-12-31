@@ -2,7 +2,9 @@
 import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { PRIVACY_NOTICE_VERSION as NOTICE, RESPONSIBILITY_VERSION } from "../../src/features/classes/model";
+import { RESPONSIBILITY_VERSION } from "../../src/features/classes/model";
+
+const NOTICE = "2026-12-16";
 
 const uid = (n: number) => `96000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const op = () => crypto.randomUUID();
