@@ -6,7 +6,10 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
-type Status = { applications_open: boolean; app_hold: boolean };
+const closedCapacity = {
+  activation_open: false, class_creation_open: false, capacity_requests_open: false,
+};
+type Status = typeof closedCapacity & { applications_open: boolean; app_hold: boolean };
 
 describe("runtime launch controls (real embedded PostgreSQL)", () => {
   const db = new PGlite();
@@ -54,8 +57,8 @@ describe("runtime launch controls (real embedded PostgreSQL)", () => {
   });
 
   it("starts closed with the hold on, matching production", async () => {
-    expect(await status()).toEqual({ applications_open: false, app_hold: true });
-    expect(await status("authenticated")).toEqual({ applications_open: false, app_hold: true });
+    expect(await status()).toEqual({ ...closedCapacity, applications_open: false, app_hold: true });
+    expect(await status("authenticated")).toEqual({ ...closedCapacity, applications_open: false, app_hold: true });
     expect(await state()).toMatchObject({
       applications_open: false,
       manager_access_open: false,
@@ -83,7 +86,7 @@ describe("runtime launch controls (real embedded PostgreSQL)", () => {
 
     const opened = await set("p_applications_open => true, p_note => 'launch day'");
     expect(opened).toMatchObject({ applications_open: true, manager_access_open: false, app_hold: true });
-    expect(await status()).toEqual({ applications_open: true, app_hold: true });
+    expect(await status()).toEqual({ ...closedCapacity, applications_open: true, app_hold: true });
     // The existing intake gate follows the switch.
     expect(
       (await asRole<{ o: boolean }>("anon", "select public.beadle_applications_open() as o"))[0]!.o,
@@ -92,7 +95,7 @@ describe("runtime launch controls (real embedded PostgreSQL)", () => {
     // Repeating the same value is a no-op and adds no history row.
     await set("p_applications_open => true");
     await set("p_app_hold => false, p_manager_access_open => true");
-    expect(await status()).toEqual({ applications_open: true, app_hold: false });
+    expect(await status()).toEqual({ ...closedCapacity, applications_open: true, app_hold: false });
     expect(
       (await db.query<{ o: boolean }>("select private.manager_access_open() as o")).rows[0]!.o,
     ).toBe(true);
@@ -107,7 +110,7 @@ describe("runtime launch controls (real embedded PostgreSQL)", () => {
 
     // Recover: put everything back to the prelaunch state in one call.
     await set("false, false, true, 'restore prelaunch'");
-    expect(await status()).toEqual({ applications_open: false, app_hold: true });
+    expect(await status()).toEqual({ ...closedCapacity, applications_open: false, app_hold: true });
 
     expect(await history()).toEqual([
       { setting: "applications_open", old_value: false, new_value: true, note: "launch day" },
@@ -136,5 +139,27 @@ describe("runtime launch controls (real embedded PostgreSQL)", () => {
       (await db.query<{ n: number }>("select count(*)::int n from public.pilot_beadles where enabled"))
         .rows[0]!.n,
     ).toBe(1);
+  });
+
+  it("reports the latest change across launch and capacity history", async () => {
+    await set("p_app_hold => false");
+    await db.query("select private.set_class_capacity_controls(true, true, true, 22, 'capacity')");
+    expect(await state()).toMatchObject({
+      last_change: {
+        setting: "class_capacity", note: "capacity",
+        value: { activation_open: true, creation_open: true, requests_open: true, active_class_ceiling: 22 },
+      },
+    });
+    await set("p_app_hold => true");
+    expect(await state()).toMatchObject({ last_change: { setting: "app_hold", value: true } });
+  });
+
+  it("keeps existing switches and closes all capacity gates if the row is missing", async () => {
+    await db.exec("delete from private.class_capacity_controls");
+    expect(await status()).toEqual({ ...closedCapacity, applications_open: false, app_hold: true });
+    expect(await state()).toMatchObject({
+      app_hold: true, activation_open: false, creation_open: false, requests_open: false,
+      active_class_ceiling: 0,
+    });
   });
 });

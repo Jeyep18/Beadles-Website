@@ -303,6 +303,34 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
     return { gateway, ordersByTable, rangesByTable };
   }
 
+  it("reads the public capacity switches", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: {
+      applications_open: false, app_hold: false, activation_open: true,
+      class_creation_open: false, capacity_requests_open: true,
+    }, error: null });
+    const gateway = createClassesGateway({ rpc } as unknown as SupabaseClient);
+    expect(await gateway.launchStatus!()).toEqual({
+      applicationsOpen: false, appHold: false, activationOpen: true,
+      classCreationOpen: false, capacityRequestsOpen: true,
+    });
+  });
+
+  it("distinguishes no approval, suspension and active approval", async () => {
+    for (const status of ["none", "suspended", "active"]) {
+      const { gateway } = makePaginatedMock({
+        pilot_beadles: status === "none" ? [] : [{
+          enabled: status === "active", class_allowance: 4,
+          activated_at: "2026-12-31", responsibility_version: "2026-12-31",
+        }],
+      });
+      expect((await gateway.load("u1")).managerAccess).toEqual({
+        status, classAllowance: status === "none" ? 2 : 4,
+        activatedAt: status === "none" ? null : "2026-12-31",
+        responsibilityVersion: status === "none" ? null : "2026-12-31",
+      });
+    }
+  });
+
   it("paginates enrollments and join requests past 1,000 rows with deterministic ordering", async () => {
     const enrollments = Array.from({ length: 2350 }, (_, i) => ({
       id: `e-${String(i).padStart(4, "0")}`,
@@ -484,6 +512,12 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
         "Class limit reached.",
         "Class limit reached. Archive a finished class before creating another.",
       ],
+      ["Manager activation is closed.", "New manager access is paused. Please try again later."],
+      ["Manager access is suspended.", "Your manager access is suspended. Contact the operator."],
+      ["Manager responsibilities have changed.", "Review the latest manager responsibilities before continuing."],
+      ["Class creation is closed.", "New classes are paused. You can still manage existing classes."],
+      ["Platform class capacity reached.", "All class slots are in use. Please try again later."],
+      ["Weekly class creation limit reached.", "You have reached your seven-day class creation limit. Please try again later."],
       [WRITE_BUDGET_MESSAGE, WRITE_BUDGET_MESSAGE],
     ] as const) {
       rpc.mockResolvedValueOnce({ data: null, error: { message: serverMsg } });

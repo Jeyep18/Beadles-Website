@@ -101,6 +101,7 @@ beforeAll(async () => {
     [uid(1), uid(2)],
   );
   await db.query("select private.set_manager_access_open(true)");
+  await db.query("select private.set_class_capacity_controls(p_creation_open => true)");
 }, 30000);
 
 afterAll(async () => {
@@ -254,7 +255,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     enrollmentIds = roster.map((r) => r.id);
   });
 
-  it("allows multi-class per beadle and enforces a cap of 10 active classes", async () => {
+  it("allows multi-class per beadle and enforces an assigned allowance of 10 active classes", async () => {
     const second = await m2(1, "create_class", {
       ...V5_CLASS_META,
       title: "Data Structures",
@@ -269,7 +270,7 @@ describe("V3 class-first flow, schedules, contacts, privacy and modality", () =>
     });
     secondClassId = second.id as string;
 
-    // Beadle 2 creates 10 active classes (mixing legacy and V3) and hits cap on 11th
+    await db.query("update public.pilot_beadles set class_allowance=10 where user_id=$1", [uid(2)]);
     const b2Classes: string[] = [];
     for (let i = 1; i <= 10; i++) {
       const res = await m2(2, "create_class", {
