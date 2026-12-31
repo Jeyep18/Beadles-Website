@@ -36,6 +36,8 @@ import { isInAppBrowser, OPEN_IN_BROWSER } from "@/features/auth/policy";
 import { acknowledgeTour, markOnboardingSeen } from "@/features/auth/onboarding";
 import {
   AtLimitPanel,
+  canRequestMoreClassSlots,
+  ClassSlotRequestSection,
   CreationPausedCard,
   resolveCreateClassState,
   SuspendedAccessCard,
@@ -903,6 +905,24 @@ function SignedInApplyView({
         classAllowance={access.classAllowance}
         variant="page"
         headingLevel="h2"
+        hasPrimaryRequestAction={canRequestMoreClassSlots({
+          usedSlots: access.usedSlots,
+          classAllowance: access.classAllowance,
+          capacityRequests: data.capacityRequests,
+          capacityRequestsOpen: access.capacityRequestsOpen,
+        })}
+        requestAction={
+          data.capacityRequests !== undefined ? (
+            <ClassSlotRequestSection
+              gateway={gateway}
+              userId={userId}
+              usedSlots={access.usedSlots}
+              classAllowance={access.classAllowance}
+              capacityRequests={data.capacityRequests}
+              capacityRequestsOpen={access.capacityRequestsOpen}
+            />
+          ) : undefined
+        }
         onBackClick={handleStudentContinue}
         secondaryAction={signOutButton}
       />

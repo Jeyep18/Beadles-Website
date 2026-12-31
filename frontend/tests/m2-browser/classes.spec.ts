@@ -3,6 +3,7 @@
 import { test, expect, type Page } from "@playwright/test";
 import type {
   BeadleApplication,
+  CapacityRequest,
   ClassRecord,
   Enrollment,
   JoinRequest,
@@ -30,9 +31,11 @@ async function setup(
     classAllowance?: number;
     responsibilityVersion?: string | null;
     hasClass?: boolean;
+    managedClassCount?: number;
     hasSecondStudentClass?: boolean;
     skipOnboarding?: boolean;
     application?: BeadleApplication | null;
+    capacityRequests?: CapacityRequest[];
   } = {},
 ) {
   const {
@@ -42,11 +45,12 @@ async function setup(
     classCreationOpen = true,
     capacityRequestsOpen = false,
     suspended = false,
-    classAllowance = DEFAULT_CLASS_ALLOWANCE,
     hasClass = false,
+    managedClassCount,
     hasSecondStudentClass = false,
     skipOnboarding = true,
   } = options;
+  let currentClassAllowance = options.classAllowance ?? DEFAULT_CLASS_ALLOWANCE;
   let isManager = manager;
   let isSuspended = suspended;
   let respVersion: string | null =
@@ -56,6 +60,8 @@ async function setup(
         ? RESPONSIBILITY_VERSION
         : null;
   let application: BeadleApplication | null = options.application ?? null;
+  let capacityRequests: CapacityRequest[] = [...(options.capacityRequests ?? [])];
+  const capacityReceipts = new Map<string, { id: string; state: string }>();
   let createdCount = 0;
   const user = {
     id: userId,
@@ -96,7 +102,29 @@ async function setup(
   const enrollments: Enrollment[] = [];
   const requests: JoinRequest[] = [];
 
-  if (hasClass) {
+  if (managedClassCount && managedClassCount > 0) {
+    for (let i = 0; i < managedClassCount; i += 1) {
+      const id =
+        i === 0
+          ? classId
+          : `10000000-0000-4000-8000-${String(i + 10).padStart(12, "0")}`;
+      classes.push({
+        id,
+        main_beadle_id: userId,
+        title: `Managed class ${i + 1}`,
+        code: `SYN${101 + i}`,
+        section: String.fromCharCode(65 + i),
+        term: "First semester 2026–2027",
+        semester: "first",
+        school_year: "2026-2027",
+        units: 3,
+        timezone: "Asia/Manila",
+        revision: 1,
+        roster_revision: 1,
+        archived_at: null,
+      });
+    }
+  } else if (hasClass) {
     classes.push({
       id: classId,
       main_beadle_id: manager ? userId : "other-manager",
@@ -193,7 +221,7 @@ async function setup(
             {
               user_id: userId,
               enabled: !isSuspended,
-              class_allowance: classAllowance,
+              class_allowance: currentClassAllowance,
               activated_at: "2026-11-28T00:00:00Z",
               responsibility_version: respVersion,
             },
@@ -201,6 +229,8 @@ async function setup(
         : [];
     else if (url.pathname.endsWith("/beadle_applications"))
       body = application ? [application] : [];
+    else if (url.pathname.endsWith("/class_capacity_requests"))
+      body = capacityRequests;
     else if (url.pathname.endsWith("/privacy_consents"))
       body = [{ notice_version: PRIVACY_NOTICE_VERSION, accepted_at: "2026-11-27T00:00:00Z" }];
     else if (url.pathname.endsWith("/beadle_contacts")) body = [];
@@ -254,7 +284,38 @@ async function setup(
         p_input: Record<string, unknown>;
       };
       commands.push({ action, input });
-      if (action === "activate_manager_access") {
+      if (action === "request_class_capacity") {
+        const opId = String(input.operation_id ?? "");
+        const existingReceipt = capacityReceipts.get(opId);
+        if (existingReceipt) {
+          body = existingReceipt;
+        } else {
+          const requestedSlots = Number(input.requested_slots);
+          const id = `cap-synthetic-${capacityRequests.length + 1}`;
+          capacityRequests = [
+            {
+              id,
+              user_id: userId,
+              requested_slots: requestedSlots,
+              reason: String(input.reason ?? "").trim(),
+              status: "pending",
+              granted_slots: null,
+              allowance_before: currentClassAllowance,
+              allowance_after: null,
+              decision_note: null,
+              created_at: "2026-12-31T08:00:00Z",
+              reviewed_at: null,
+              notice_version: String(
+                input.notice_version ?? PRIVACY_NOTICE_VERSION,
+              ),
+            },
+            ...capacityRequests,
+          ];
+          const receipt = { id, state: "pending" };
+          if (opId) capacityReceipts.set(opId, receipt);
+          body = receipt;
+        }
+      } else if (action === "activate_manager_access") {
         isManager = true;
         isSuspended = false;
         respVersion = String(input.responsibility_version ?? RESPONSIBILITY_VERSION);
@@ -263,7 +324,7 @@ async function setup(
         const activeOwned = classes.filter(
           (c) => c.main_beadle_id === userId && !c.archived_at,
         ).length;
-        if (activeOwned >= classAllowance) {
+        if (activeOwned >= currentClassAllowance) {
           await route.fulfill({
             status: 400,
             contentType: "application/json",
@@ -378,7 +439,32 @@ async function setup(
     });
   });
 
-  return { commands };
+  return {
+    commands,
+    applyCapacityDecision(decision: {
+      status: "approved" | "partially_approved" | "declined";
+      grantedSlots: number;
+      note: string | null;
+      reviewedAt?: string;
+    }) {
+      const pending = capacityRequests.find((r) => r.status === "pending");
+      if (!pending) return;
+      const after = currentClassAllowance + decision.grantedSlots;
+      currentClassAllowance = after;
+      capacityRequests = capacityRequests.map((r) =>
+        r.id === pending.id
+          ? {
+              ...r,
+              status: decision.status,
+              granted_slots: decision.grantedSlots,
+              allowance_after: after,
+              decision_note: decision.note,
+              reviewed_at: decision.reviewedAt ?? "2026-12-31T09:00:00Z",
+            }
+          : r,
+      );
+    },
+  };
 }
 
 test("permitted main beadle creates class via V3 wizard without 320px overflow", async ({
@@ -723,4 +809,78 @@ test("new user acknowledges once, creates two classes, and is stopped at the cla
     "create_class",
     "create_class",
   ]);
+});
+
+test("at-limit manager requests more class slots, sees pending status, then sees a simulated decision", async ({
+  page,
+}) => {
+  const { commands, applyCapacityDecision } = await setup(page, {
+    manager: true,
+    activationOpen: true,
+    classCreationOpen: true,
+    capacityRequestsOpen: true,
+    classAllowance: 2,
+    managedClassCount: 2,
+  });
+
+  await page.goto("/classes");
+  const main = page.getByRole("main");
+  await expect(main.getByText("2 of 2 class slots used")).toBeVisible();
+
+  await main.getByRole("button", { name: "Request more class slots" }).click();
+  await expect(
+    main.getByText(
+      "Do not include classmates' names, attendance or excuse details.",
+    ),
+  ).toBeVisible();
+
+  await main.getByRole("combobox", { name: /How many more class slots/i }).click();
+  await page.getByRole("option", { name: /2 more class slots/i }).click();
+  await main
+    .getByLabel("Reason")
+    .fill("Managing two additional laboratory sections this semester.");
+  await main.getByRole("button", { name: "Send request" }).click();
+
+  await expect(
+    main.getByText(
+      /Request for 2 more class slots sent on Dec 31, 2026\. John reviews these personally\./,
+    ),
+  ).toBeVisible();
+  await expect(main.getByLabel("Reason")).toHaveCount(0);
+  expect(commands[0]?.action).toBe("request_class_capacity");
+  expect(commands[0]?.input).toMatchObject({
+    requested_slots: 2,
+    reason: "Managing two additional laboratory sections this semester.",
+    notice_version: PRIVACY_NOTICE_VERSION,
+  });
+
+  // Simulate an operator partly approving 1 of 2 slots with a note
+  applyCapacityDecision({
+    status: "partially_approved",
+    grantedSlots: 1,
+    note: "Added 1 slot for your next section.",
+    reviewedAt: "2026-12-31T10:00:00Z",
+  });
+
+  await page.goto("/account");
+  await expect(
+    page.getByRole("heading", { name: "Class slots" }),
+  ).toBeVisible();
+  await expect(page.getByText("2 of 3 class slots used")).toBeVisible();
+  await expect(page.getByText("Partly approved")).toBeVisible();
+  await expect(
+    page.getByText("Approved 1 of 2 requested class slots."),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Added 1 slot for your next section."),
+  ).toBeVisible();
+
+  await page.setViewportSize({ width: 320, height: 640 });
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => document.documentElement.scrollWidth <= window.innerWidth,
+      ),
+    )
+    .toBe(true);
 });

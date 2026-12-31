@@ -50,6 +50,7 @@ import { JoinClassForm, OwnJoinRequestsList } from "../join/join-form";
 import { useDemo } from "@/features/demo/demo-context";
 import {
   AtLimitPanel,
+  ClassSlotRequestSection,
   CreationPausedNotice,
   formatClassSlotUsage,
   resolveCreateClassState,
@@ -483,6 +484,18 @@ function ClassesHomeBody({
               usedSlots={access.usedSlots}
               classAllowance={access.classAllowance}
               variant="inline"
+              requestAction={
+                data.capacityRequests !== undefined ? (
+                  <ClassSlotRequestSection
+                    gateway={gateway}
+                    userId={userId}
+                    usedSlots={access.usedSlots}
+                    classAllowance={access.classAllowance}
+                    capacityRequests={data.capacityRequests}
+                    capacityRequestsOpen={access.capacityRequestsOpen}
+                  />
+                ) : undefined
+              }
             />
           )}
         </div>
@@ -511,6 +524,18 @@ function ClassesHomeBody({
               usedSlots={access.usedSlots}
               classAllowance={access.classAllowance}
               variant="inline"
+              requestAction={
+                data.capacityRequests !== undefined ? (
+                  <ClassSlotRequestSection
+                    gateway={gateway}
+                    userId={userId}
+                    usedSlots={access.usedSlots}
+                    classAllowance={access.classAllowance}
+                    capacityRequests={data.capacityRequests}
+                    capacityRequestsOpen={access.capacityRequestsOpen}
+                  />
+                ) : undefined
+              }
             />
           )}
           <div className="grid min-w-0 gap-3 sm:grid-cols-2">

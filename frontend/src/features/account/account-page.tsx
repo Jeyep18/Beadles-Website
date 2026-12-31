@@ -37,14 +37,21 @@ import {
 import { Switch } from "@/components/ui/switch";
 import { allowAttendanceNavigation } from "@/features/attendance/navigation";
 import { useAuth } from "@/features/auth/context";
+import {
+  ClassSlotRequestSection,
+  formatClassSlotUsage,
+  resolveClassSlotRequestState,
+  resolveCreateClassState,
+} from "@/features/classes/access";
 import { ClassesContext } from "@/features/classes/context";
 import type { BeadleContact, ClassesGateway } from "@/features/classes/gateway";
 import {
   type ContactKind,
   contactKindLabels,
 } from "@/features/classes/model";
-import { useClassesData } from "@/features/classes/queries";
+import { useClassesData, useLaunchStatus } from "@/features/classes/queries";
 import { useClassCommand } from "@/features/classes/use-command";
+import { useDemo } from "@/features/demo/demo-context";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { cn } from "@/lib/utils";
 
@@ -449,7 +456,9 @@ export function AccountPage({
   const { controller } = useAuth();
   const { preference, setThemePreference } = useTheme();
   const gateway = useContext(ClassesContext);
+  const demo = useDemo();
   const { data } = useClassesData(userId);
+  const launchStatus = useLaunchStatus({ enabled: !demo && Boolean(gateway) });
 
   function handleSignOut() {
     if (!allowAttendanceNavigation()) return;
@@ -464,6 +473,30 @@ export function AccountPage({
     }
   }
 
+  const access = data
+    ? resolveCreateClassState(userId, data, launchStatus.data)
+    : null;
+  const showClassSlotsCard = Boolean(
+    !demo &&
+      gateway &&
+      data &&
+      access?.isActiveManager &&
+      data.capacityRequests !== undefined,
+  );
+  const slotRequestState =
+    showClassSlotsCard && access && data
+      ? resolveClassSlotRequestState({
+          usedSlots: access.usedSlots,
+          classAllowance: access.classAllowance,
+          capacityRequests: data.capacityRequests,
+          capacityRequestsOpen: access.capacityRequestsOpen,
+        })
+      : null;
+  const showClassSlotsBody = Boolean(
+    slotRequestState &&
+      (slotRequestState.kind !== "below-limit" ||
+        slotRequestState.decisions.length > 0),
+  );
   const showContactsCard = Boolean(
     gateway &&
       data &&
@@ -510,6 +543,40 @@ export function AccountPage({
           </div>
         </CardContent>
       </Card>
+
+      {showClassSlotsCard && gateway && data && access && (
+        <Card className="gap-4 py-5">
+          <CardHeader className="gap-1">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h2 className="text-base leading-snug font-semibold tracking-tight">
+                Class slots
+              </h2>
+              <span className="text-xs font-medium text-muted-foreground tabular-nums">
+                {formatClassSlotUsage(access.usedSlots, access.classAllowance)}
+              </span>
+            </div>
+            <CardDescription>
+              Active classes you manage count toward your limit. Archiving a
+              finished class frees a slot right away.
+            </CardDescription>
+          </CardHeader>
+          {showClassSlotsBody && (
+            <CardContent className="grid min-w-0 gap-3">
+              <ClassSlotRequestSection
+                key={userId}
+                gateway={gateway}
+                userId={userId}
+                usedSlots={access.usedSlots}
+                classAllowance={access.classAllowance}
+                capacityRequests={data.capacityRequests}
+                capacityRequestsOpen={access.capacityRequestsOpen}
+                triggerVariant="outline"
+                showDecisionHistory
+              />
+            </CardContent>
+          )}
+        </Card>
+      )}
 
       {showContactsCard && gateway && data && (
         <ApprovedContactsCard

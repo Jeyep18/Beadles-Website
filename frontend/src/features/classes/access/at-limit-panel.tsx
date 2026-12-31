@@ -24,6 +24,7 @@ export type AtLimitPanelProps =
       classAllowance: number;
       headingLevel?: "h1" | "h2";
       requestAction?: ReactNode;
+      hasPrimaryRequestAction?: boolean;
       onBackClick?: () => void;
       secondaryAction?: ReactNode;
     };
@@ -79,7 +80,14 @@ export function AtLimitPanel(props: AtLimitPanelProps) {
             </CardContent>
           )}
           <CardFooter className="flex flex-wrap items-center justify-between gap-2">
-            <Button asChild variant={requestAction ? "outline" : "default"}>
+            <Button
+              asChild
+              variant={
+                (props.hasPrimaryRequestAction ?? Boolean(requestAction))
+                  ? "outline"
+                  : "default"
+              }
+            >
               <Link to="/classes" onClick={props.onBackClick}>
                 Back to classes
               </Link>
@@ -94,7 +102,7 @@ export function AtLimitPanel(props: AtLimitPanelProps) {
   const description = archiveGuidance(usedSlots, classAllowance, "inline");
 
   return (
-    <div className="grid min-w-0 gap-2.5 rounded-[var(--radius-outer)] border border-border bg-surface-raised p-4 shadow-raised sm:flex sm:items-center sm:justify-between sm:gap-4">
+    <div className="grid min-w-0 gap-3 rounded-[var(--radius-outer)] border border-border bg-surface-raised p-4 shadow-raised">
       <div role="status" className="flex min-w-0 items-start gap-3">
         <Archive
           aria-hidden="true"
@@ -110,7 +118,10 @@ export function AtLimitPanel(props: AtLimitPanelProps) {
         </div>
       </div>
       {requestAction && (
-        <div data-slot="capacity-request-action" className="shrink-0">
+        <div
+          data-slot="capacity-request-action"
+          className="grid min-w-0 gap-3 border-t border-border-subtle pt-3"
+        >
           {requestAction}
         </div>
       )}

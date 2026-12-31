@@ -21,6 +21,16 @@ const LINKS: ReadonlyArray<{
     href: "/classes?preview=beadle-at-limit",
   },
   {
+    role: "beadle-slot-pending",
+    label: "Slot pending",
+    href: "/classes?preview=beadle-slot-pending",
+  },
+  {
+    role: "beadle-slot-partial",
+    label: "Slot partial",
+    href: "/classes?preview=beadle-slot-partial",
+  },
+  {
     role: "beadle-suspended",
     label: "Suspended",
     href: "/classes?preview=beadle-suspended",

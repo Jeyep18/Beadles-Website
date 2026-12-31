@@ -7,6 +7,7 @@ import {
   ClassCommandError,
   type BeadleApplication,
   type BeadleContact,
+  type CapacityRequest,
   type ClassesGateway,
   type ClassRecord,
   type ClassSummary,
@@ -21,6 +22,7 @@ import {
 } from "@/features/classes/gateway";
 import {
   DEFAULT_CLASS_ALLOWANCE,
+  MAX_CLASS_ALLOWANCE,
   PRIVACY_NOTICE_VERSION,
   RESPONSIBILITY_VERSION,
   formatSchoolYear,
@@ -65,6 +67,7 @@ export interface SyntheticOptions {
   managerAccessOpen: boolean;
   hasActiveManagerAccess: boolean;
   managerAccess?: WorkspaceData["managerAccess"];
+  capacityRequests?: CapacityRequest[];
   launchStatus?: LaunchStatus;
   application: BeadleApplication | null;
   consentVersion: string | null;
@@ -101,6 +104,10 @@ export function createSyntheticWorkspace(
     consentVersion: options.consentVersion,
     managerAccess: options.managerAccess,
   });
+  const capacityRequests =
+    options.capacityRequests !== undefined
+      ? structuredClone(options.capacityRequests)
+      : undefined;
   const {
     activeUserId,
     activeEmail,
@@ -114,6 +121,7 @@ export function createSyntheticWorkspace(
 
   const applicationReceipts = new Map<string, ClassCommandResult>();
   const activationReceipts = new Map<string, ClassCommandResult>();
+  const capacityReceipts = new Map<string, ClassCommandResult>();
   const unconfirmedPublishIds = new Set<string>();
   const confirmedPublishReceipts = new Map<string, AttendanceCommandResult>();
 
@@ -205,6 +213,9 @@ export function createSyntheticWorkspace(
       return {
         canCreate: activeManagerAccess,
         ...(managerAccess ? { managerAccess: { ...managerAccess } } : {}),
+        ...(capacityRequests !== undefined
+          ? { capacityRequests: capacityRequests.map((r) => ({ ...r })) }
+          : {}),
         managerAccessOpen,
         application: application ? { ...application } : null,
         classes: list.map((c) => ({ ...c })),
@@ -237,6 +248,93 @@ export function createSyntheticWorkspace(
     async command(action, input, operationId) {
       if (options.allowedClassActions && !options.allowedClassActions.includes(action)) {
         throw new ClassCommandError("This action is not available in the demo.");
+      }
+      if (action === "request_class_capacity") {
+        const existingReceipt = capacityReceipts.get(operationId);
+        if (existingReceipt) return { ...existingReceipt };
+        if (!managerAccessOpen) {
+          throw new ClassCommandError(
+            "Beadle manager access is currently paused. Check back later.",
+          );
+        }
+        if (managerAccess?.status === "suspended") {
+          throw new ClassCommandError(
+            "Your manager access is suspended. Contact the operator.",
+          );
+        }
+        if (!activeManagerAccess) {
+          throw new ClassCommandError(
+            "Main-beadle permission is required. University login alone does not grant management access.",
+          );
+        }
+        if (launchSwitches && launchSwitches.capacityRequestsOpen !== true) {
+          throw new ClassCommandError(
+            "Requests for more class slots are paused. Try again later.",
+          );
+        }
+        if (input.notice_version !== PRIVACY_NOTICE_VERSION) {
+          throw new ClassCommandError(
+            "Please review the latest privacy notice before continuing.",
+          );
+        }
+        const allowance =
+          managerAccess?.classAllowance ?? DEFAULT_CLASS_ALLOWANCE;
+        const requestedSlots = Number(input.requested_slots);
+        if (
+          !Number.isInteger(requestedSlots) ||
+          requestedSlots < 1 ||
+          requestedSlots > 8
+        ) {
+          throw new ClassCommandError(
+            "Request between 1 and 8 additional class slots.",
+          );
+        }
+        if (allowance + requestedSlots > MAX_CLASS_ALLOWANCE) {
+          throw new ClassCommandError(
+            "A manager can have up to 10 class slots.",
+          );
+        }
+        const usedSlots = classes.filter(
+          (c) => c.main_beadle_id === activeUserId && !c.archived_at,
+        ).length;
+        if (usedSlots < allowance) {
+          throw new ClassCommandError(
+            "Use your remaining class slots before requesting more.",
+          );
+        }
+        if (capacityRequests?.some((r) => r.status === "pending")) {
+          throw new ClassCommandError(
+            "You already have a pending request for more class slots.",
+          );
+        }
+        const trimmedReason =
+          typeof input.reason === "string" ? input.reason.trim() : "";
+        if (trimmedReason.length < 10 || trimmedReason.length > 500) {
+          throw new ClassCommandError(
+            "Enter a reason between 10 and 500 characters.",
+          );
+        }
+        const id = `cap-${crypto.randomUUID().slice(0, 8)}`;
+        const row: CapacityRequest = {
+          id,
+          user_id: activeUserId,
+          requested_slots: requestedSlots,
+          reason: trimmedReason,
+          status: "pending",
+          granted_slots: null,
+          allowance_before: allowance,
+          allowance_after: null,
+          decision_note: null,
+          created_at: new Date().toISOString(),
+          reviewed_at: null,
+          notice_version: PRIVACY_NOTICE_VERSION,
+        };
+        if (capacityRequests) {
+          capacityRequests.unshift(row);
+        }
+        const result: ClassCommandResult = { id, state: "pending" };
+        capacityReceipts.set(operationId, result);
+        return { ...result };
       }
       if (action === "activate_manager_access") {
         const existingReceipt = activationReceipts.get(operationId);
