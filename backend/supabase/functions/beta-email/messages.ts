@@ -45,6 +45,7 @@ export interface DigestEmailJob {
   recipient: string;
   date: string;
   pendingApplications: number;
+  pendingCapacityRequests?: number;
   newApplications: number;
   feedback: number;
   feedbackAverage: number | null;
@@ -163,6 +164,7 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
     const action = "Open the operator page";
     const lines = [
       `Pending applications: ${job.pendingApplications}${job.newApplications ? ` (${job.newApplications} new)` : ""}`,
+      ...(job.pendingCapacityRequests === undefined ? [] : [`Pending capacity requests: ${job.pendingCapacityRequests}`]),
       `In-app feedback: ${withAverage(job.feedback, job.feedbackAverage, "response")}`,
       `Demo feedback: ${withAverage(job.demoFeedback, job.demoAverage, "response")}`,
       `Emails needing attention: ${job.emailIssues}`,

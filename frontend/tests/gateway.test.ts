@@ -315,6 +315,16 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
     });
   });
 
+  it("loads the caller's capacity requests and maps pending conflicts", async () => {
+    const rows = [{ id: "request", user_id: "u1", status: "pending" }];
+    const { gateway } = makePaginatedMock({ class_capacity_requests: rows });
+    expect((await gateway.load("u1")).capacityRequests).toEqual(rows);
+    const rpc = vi.fn().mockResolvedValue({ error: { message: "Capacity request already pending." } });
+    const commands = createClassesGateway({ rpc } as unknown as SupabaseClient);
+    await expect(commands.command("request_class_capacity", {}, "op-1"))
+      .rejects.toThrow("You already have a pending request for more class slots.");
+  });
+
   it("distinguishes no approval, suspension and active approval", async () => {
     for (const status of ["none", "suspended", "active"]) {
       const { gateway } = makePaginatedMock({

@@ -92,6 +92,14 @@ function trigger(secret = env.BETA_CRON_SECRET!) {
 }
 
 describe("beta email", () => {
+  it("includes the capacity count only when supplied by the database", () => {
+    expect(makeEmail(digestJob, domainConfig).text).not.toContain("Pending capacity requests");
+    for (const pendingCapacityRequests of [0, 2]) {
+      const email = makeEmail({ ...digestJob, pendingCapacityRequests }, domainConfig);
+      expect(email.text).toContain(`Pending capacity requests: ${pendingCapacityRequests}`);
+    }
+  });
+
   it("renders the daily operator digest with counts, switches and one operator link", () => {
     const email = makeEmail(digestJob, domainConfig);
     expect(email.to).toEqual(["jfespiritu@adnu.edu.ph"]);
