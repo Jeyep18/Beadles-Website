@@ -488,7 +488,7 @@ function CreateClassBody({
 
   const verifyError =
     attemptedStep4 && !verified
-      ? "Confirm that you checked these student names against the official class list."
+      ? "Confirm that these names came from classmates who agreed, not a copied official list."
       : undefined;
   const consentError =
     attemptedStep4 && !consentAttested
@@ -538,7 +538,7 @@ function CreateClassBody({
               {step === 2 &&
                 "Add your weekly meeting days and times (Manila time)."}
               {step === 3 &&
-                "Enter each student's surname and given name from the official class list."}
+                "Enter the surname and given name of each classmate who agreed to be listed. Do not copy an official class list."}
               {step === 4 &&
                 "Review the class details, schedule, and student count before creating."}
             </CardDescription>
@@ -635,7 +635,7 @@ function CreateClassBody({
                       2. Students on the class list
                     </h3>
                     <p className="text-xs leading-relaxed text-muted-foreground sm:text-sm">
-                      Add the rest of your classmates from the official roster
+                      Add the rest of the classmates who agreed to be listed
                       (surname first). You do not need to repeat your own name
                       below if you entered it above.
                     </p>
@@ -831,8 +831,8 @@ function CreateClassBody({
                         aria-describedby={verifyError ? verifyErrorId : undefined}
                       />
                       <span>
-                        I verified these student names against the official
-                        class list.
+                        I checked these names with classmates who agreed to be
+                        listed, and did not copy an official class list.
                       </span>
                     </label>
 

@@ -490,7 +490,7 @@ test("permitted main beadle creates class via V3 wizard without 320px overflow",
 
   await page
     .getByRole("checkbox", {
-      name: /I verified these student names against the official class list/,
+      name: /I checked these names with classmates who agreed to be listed/,
     })
     .click();
   await page
@@ -744,7 +744,7 @@ test("new user acknowledges once, creates two classes, and is stopped at the cla
 
     await page
       .getByRole("checkbox", {
-        name: /I verified these student names against the official class list/,
+        name: /I checked these names with classmates who agreed to be listed/,
       })
       .click();
     await page
