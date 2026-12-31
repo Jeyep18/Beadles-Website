@@ -998,7 +998,10 @@ function SignedInApplyView({
         </CardContent>
       </Card>
     );
-  } else if (data.managerAccess?.status === "active") {
+  } else if (
+    data.managerAccess?.status === "active" &&
+    data.application?.status !== "approved"
+  ) {
     body = (
       <Card className="min-w-0 gap-4 py-5">
         <CardHeader className="gap-1.5">

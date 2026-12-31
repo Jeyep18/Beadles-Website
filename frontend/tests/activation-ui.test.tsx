@@ -1139,6 +1139,38 @@ describe("Slice D activation and class usage UI", () => {
       },
     );
 
+    it("keeps an approved manager's stored decision reachable during the global manager pause", async () => {
+      const setup = {
+        workspace: makeWorkspace({
+          managerAccessOpen: false,
+          managerAccess: {
+            status: "active",
+            classAllowance: 2,
+            activatedAt: "2026-12-10T00:00:00Z",
+            responsibilityVersion: RESPONSIBILITY_VERSION,
+          },
+          application: {
+            id: "app-1",
+            user_id: USER_ID,
+            applicant_email: USER_EMAIL,
+            applicant_name: "Synthetic Manager",
+            referral_source: null,
+            notice_version: PRIVACY_NOTICE_VERSION,
+            status: "approved",
+            submitted_at: "2026-12-01T00:00:00Z",
+            reviewed_at: "2026-12-02T00:00:00Z",
+          },
+        }),
+      };
+      const apply = await renderApp({ path: "/apply", ...setup });
+      expect(
+        await screen.findByText("Your request was approved. Beadle access is currently paused."),
+      ).toBeInTheDocument();
+      apply.view.unmount();
+      await renderApp({ path: "/classes", ...setup });
+      expect(await screen.findByRole("link", { name: /View status/i })).toHaveAttribute("href", "/apply");
+    });
+
     it("shows the suspended message (never the application form) during global manager pause on /apply", async () => {
       await renderApp({
         path: "/apply",

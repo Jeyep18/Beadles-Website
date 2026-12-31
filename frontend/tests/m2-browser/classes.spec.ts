@@ -510,10 +510,10 @@ test("dual-role beadle sees manager view on managed class and student view on en
   ).toBeVisible();
 });
 
-test("closed approvals hide manager controls while keeping student access and /apply open", async ({
+test("closed approvals hide manager controls while keeping student access", async ({
   page,
 }) => {
-  const { commands } = await setup(page, {
+  await setup(page, {
     manager: true,
     managerAccessOpen: false,
     hasClass: true,
@@ -529,6 +529,20 @@ test("closed approvals hide manager controls while keeping student access and /a
   ).toHaveCount(0);
   await expect(page.getByRole("link", { name: "Create class" })).toHaveCount(0);
 
+  await page.goto("/apply");
+  await expect(
+    page.getByRole("heading", { name: "Your beadle access is paused" }),
+  ).toBeVisible();
+  await expect(page.getByLabel(/Full name/i)).toHaveCount(0);
+});
+
+test("closed approvals keep /apply open to people without manager access", async ({
+  page,
+}) => {
+  const { commands } = await setup(page, {
+    manager: false,
+    managerAccessOpen: false,
+  });
   await page.goto("/apply");
   await expect(page.getByLabel(/Verified university email/i)).toHaveValue(
     "synthetic@adnu.edu.ph",

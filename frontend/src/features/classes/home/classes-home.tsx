@@ -226,7 +226,9 @@ function ClassesHomeBody({
     (access.state === "apply-instead" ||
       (access.state === "access-paused" &&
         !data.canCreate &&
-        (data.managerAccess?.status ?? "none") === "none"));
+        ((data.managerAccess?.status ?? "none") === "none" ||
+          (data.managerAccess?.status === "active" &&
+            data.application?.status === "approved"))));
 
   // Empty state when the user belongs to 0 classes
   if (data.classes.length === 0) {
