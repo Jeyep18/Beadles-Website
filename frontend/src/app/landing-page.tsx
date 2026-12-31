@@ -469,13 +469,13 @@ export function LandingPage() {
           </div>
           {activationOpen && (
             <p
-              className="landing-reveal text-sm text-muted-foreground"
+              className="landing-reveal text-sm leading-relaxed text-muted-foreground"
               style={{ "--delay": "600ms" } as CSSProperties}
             >
               Sign in with your @adnu.edu.ph account to create a class. Joining as a student?{" "}
               <a
                 href="#student-sign-in"
-                className="inline-flex min-h-11 items-center font-medium text-brand-text underline decoration-brand-text/40 transition-colors can-hover:hover:decoration-current"
+                className="relative font-medium text-brand-text underline decoration-brand-text/40 transition-colors before:absolute before:-inset-x-1 before:-inset-y-3 can-hover:hover:decoration-current"
               >
                 Student sign-in
               </a>
