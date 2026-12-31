@@ -145,6 +145,10 @@ jobs:
         if: ${{ !cancelled() && steps.database.outcome == 'success' }}
         run: npm run test:m4-recovery
 
+      - name: Test the nightly backup
+        if: ${{ !cancelled() && steps.database.outcome == 'success' }}
+        run: npm run test:backup-native --workspace @beadle/backend
+
       - name: Rehearse the launch
         if: ${{ !cancelled() && steps.database.outcome == 'success' }}
         run: npm run rehearse:local --workspace @beadle/backend

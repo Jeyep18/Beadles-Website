@@ -23,6 +23,28 @@ John owns backup custody, export, verification, and recovery decisions for the s
 
 The snapshot covers application data and schema, including attendance, audit events, receipts, and the migration ledger. Hosted Auth accounts and sessions, provider configuration, and project secrets are outside this scope. A local application restore can verify the backup while hosted Auth and provider accounts remain a separate disaster-recovery dependency. If an incident requires recovery, pause app writes, preserve current evidence, and choose the restore target separately. Never overwrite the hosted database during a drill.
 
+## Nightly automatic backup (replaces the weekly one once it is live)
+
+A private GitHub repository runs [create.mjs](scripts/backup/create.mjs) every night. It copies the database through the read-only `backup_reader` login, restores the copy into a temporary database, compares a fingerprint of every table and account list, encrypts the result with John's public key and stores it as a private workflow artifact that expires after 14 days. An email arrives when a night is missed or fails.
+
+- **Included:** all app records and the migration history, plus each account's ID, email, Google details and sign-in provider.
+- **Not included:** passwords, sign-in tokens, sessions, Auth settings, function and Vault secrets, `pg_cron` schedules and the `auth.users` triggers.
+- **Private key:** only John holds it. Without it, no backup can be opened, so keep a copy off the PC.
+
+### Monthly restore drill
+
+GitHub holds both the code and the nightly backups, so keep the backup downloaded for each drill in John's separate off-PC storage until the next one replaces it.
+
+Download the newest backup, then run this with Docker running. It restores into a temporary database, reapplies the deletion ledger, prints the time taken and deletes everything:
+
+```powershell
+node backend/scripts/backup/drill.mjs --file <backup.gpg> --ledger <ledger.json>
+```
+
+### Rebuilding accounts in a real recovery
+
+Create the `backup_reader` role first, because the app records include its grants. The two `.copy` files inside the archive hold the accounts; load them before the app records. Supabase Auth also needs the `provider_id` of each identity, which is `identity_data->>'sub'`. In `auth.users`, set `aud` and `role` to `authenticated`, `instance_id` to the all-zero UUID, and null token columns to empty strings. Then recreate the Vault secrets, the `auth.users` triggers and `pg_cron` schedules from the migrations and follow the [post-restore sequence](#mandatory-post-restore-sequence-before-serving-traffic). This path into a new hosted project has not been rehearsed.
+
 ## Weekly encrypted backup (current procedure)
 
 Since December 15, 2026, one script does the export, the isolated restore check and the encryption: [backup-hosted.mjs](scripts/backup-hosted.mjs). Requirements: Docker Desktop running with the local Beadle stack (`supabase_db_Beadle_WebApp`), the `supabase` CLI logged in, and a text file that contains only the backup passphrase.
@@ -93,7 +115,7 @@ Beadles++ operates as an independent, optional attendance tool for ADNU beadles 
 
 ### How deletion applies to backups
 
-- Keep only the latest three verified encrypted off-PC snapshots in John's portable backup location.
+- Nightly backups expire after 14 days. Until they are live, keep only the latest three verified encrypted off-PC snapshots in John's portable backup location.
 - Discard expired snapshots older than the active retention window, and retire or replace snapshots before reusing a backup set past any real class's `delete_after` deadline.
 - Maintain a small encrypted off-DB tombstone ledger alongside the backups recording any `<class-uuid>` deleted early or erased under privacy requests (with deletion date and non-identifying reason code, never student names). If a class is purged early via `private.purge_single_class` or erased, add its UUID to that external ledger immediately so no older snapshot can resurrect it. For an individual student erasure, record the `class_id`, `enrollment_id` and `user_ids` that `private.erase_student_enrollment` returns (IDs only, never names) in a separate erasure section of the same ledger.
 
