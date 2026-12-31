@@ -17,16 +17,12 @@ John settled these on December 2, 2026 ([decisions](decisions.md)). They apply t
 - Anyone who declines or withdraws stays on the regular attendance process with no penalty.
 - The beadle's attestation also covers classmates under 18 (decided December 31, 2026).
 
-| Still to do | Owner | Affects |
-| --- | --- | --- |
-| The live site still tells beadles to use "the official class list". PR #37 fixed the wording, but it needs a frontend deployment | John approves the deployment | Class creation and join wording |
-
 ## Live release (December 31, 2026)
 
 | Layer | Current verified state |
 | --- | --- |
-| Deployed source | `28372b5` (PRs #27–#34), tag `release-2026-12-31` |
-| Cloudflare Pages (`beadle-app`) | Deployment `6f43134a` · bundle `index-nsAewjlt.js` · rollback target `449be6cc` (source `75e7eb5`), only with the [notice rollback](#roll-back-the-self-service-frontend) |
+| Deployed source | Website `e8bd670` (adds the PR #37 wording) · database and email function `28372b5` (PRs #27–#34), tag `release-2026-12-31` |
+| Cloudflare Pages (`beadle-app`) | Deployment `00ebf7c5` · bundle `index-Bkasnmod.js` · rollback target `6f43134a` (source `28372b5`), no SQL needed · older `449be6cc` (source `75e7eb5`) only with the [notice rollback](#roll-back-the-self-service-frontend) |
 | Supabase project | `beadle-m1-staging` · 27/27 migrations applied, through `20261231150000` |
 | Edge Function | `beta-email` version 10 · `ACTIVE` |
 | Privacy & email notice version | `2026-12-31` |
@@ -161,7 +157,7 @@ John chose a local rehearsal on December 31, 2026, because no other ADNU account
 
 #### Roll back the self-service frontend
 
-Use this only while the workspace hold is on. After launch, close the affected switch and fix forward: the old website would keep asking anyone who accepted both notices to accept again. Roll back Cloudflare Pages to the noted deployment, then immediately restore the notice that website sends:
+Use this only while the workspace hold is on. After launch, close the affected switch and fix forward: the old website would keep asking anyone who accepted both notices to accept again. Roll back Cloudflare Pages to `449be6cc`, then immediately restore the notice that website sends:
 
 <!-- notice-rollback -->
 ```sql
