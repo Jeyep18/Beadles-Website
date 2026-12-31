@@ -1,13 +1,7 @@
 # Beadles++ continuous integration workflow.
 # Uses fictional synthetic fixtures only, with read-only repository contents permission and zero deployment secrets.
-# Native PostgreSQL, pgTAP, and isolated restore checks run separately against the authorized local Docker Supabase stack:
-#   npm run test:db --workspace @beadle/backend
-#   npm run test:m2-native
-#   npm run test:m3-native
-#   npm run check:m4-local
-#   npm run test:m4-recovery
-# Branch-protection proposal: require `verify` on `main` first, then add `browser` once runner timing is stable.
-# Applying GitHub branch-protection rules changes provider settings and requires repository owner authorization.
+# The `database` job uses a disposable local Supabase stack and never contacts the hosted project.
+# `main` requires `verify` and `browser`. Changing required checks needs repository owner authorization.
 
 name: CI
 
@@ -26,10 +20,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Node 24.14.0
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.14.0"
           cache: "npm"
@@ -52,15 +46,23 @@ jobs:
       - name: Scan production build and bundle size
         run: npm run check:m4-build
 
-  browser:
-    name: browser
+  browser-suites:
+    name: browser suites (${{ matrix.name }})
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: classes
+            suites: test:m2-browser
+          - name: foundation, attendance and routing
+            suites: test:e2e test:m3-browser test:workers
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
 
       - name: Set up Node 24.14.0
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
         with:
           node-version: "24.14.0"
           cache: "npm"
@@ -74,25 +76,75 @@ jobs:
       - name: Build production frontend
         run: npm run build
 
-      - name: Run foundation E2E browser tests
-        run: npm run test:e2e
-
-      - name: Run M2 class and joining browser tests
-        run: npm run test:m2-browser
-
-      - name: Run M3 attendance and recovery browser tests
-        run: npm run test:m3-browser
-
-      - name: Run static Workers routing and header tests
-        run: npm run test:workers
+      - name: Run browser suites
+        env:
+          SUITES: ${{ matrix.suites }}
+        run: |
+          failed=0
+          for suite in $SUITES; do npm run "$suite" || failed=1; done
+          exit $failed
 
       - name: Upload Playwright report on failure
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
-          name: playwright-report
+          name: playwright-report-${{ strategy.job-index }}
           path: |
             frontend/playwright-report/
             frontend/test-results/
           retention-days: 7
           if-no-files-found: ignore
+
+  # Keeps the required check name `browser` while its suites run in parallel.
+  browser:
+    name: browser
+    if: always()
+    needs: browser-suites
+    runs-on: ubuntu-latest
+    steps:
+      - name: Require every browser suite to pass
+        run: test "${{ needs.browser-suites.result }}" = "success"
+
+  database:
+    name: database
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Set up Node 24.14.0
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "24.14.0"
+          cache: "npm"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Start a disposable database with every migration
+        id: database
+        run: npx supabase start --workdir backend --exclude realtime,storage-api,imgproxy,mailpit,postgres-meta,studio,edge-runtime,logflare,vector,supavisor > /dev/null
+
+      - name: Test identity rules
+        run: npm run test:db --workspace @beadle/backend
+
+      - name: Test class permissions and join races
+        if: ${{ !cancelled() && steps.database.outcome == 'success' }}
+        run: npm run test:m2-native
+
+      - name: Test attendance permissions and save races
+        if: ${{ !cancelled() && steps.database.outcome == 'success' }}
+        run: npm run test:m3-native
+
+      - name: Test self-service races
+        if: ${{ !cancelled() && steps.database.outcome == 'success' }}
+        run: npm run test:self-service-native --workspace @beadle/backend
+
+      - name: Test backup and restore
+        if: ${{ !cancelled() && steps.database.outcome == 'success' }}
+        run: npm run test:m4-recovery
+
+      - name: Rehearse the launch
+        if: ${{ !cancelled() && steps.database.outcome == 'success' }}
+        run: npm run rehearse:local --workspace @beadle/backend

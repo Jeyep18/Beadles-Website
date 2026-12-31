@@ -237,6 +237,8 @@ For participating classes, Beadles++ processes each student's class roster name,
 
 ## CI and branch protection proposal
 
+**Current state, December 31, 2026.** `main` requires `verify` and `browser`. `browser` now passes only when its parallel suites pass. A `database` job runs the native PostgreSQL, permission, race and recovery suites and the launch rehearsal on a disposable local stack in GitHub Actions; it is not required yet. `npm run check:m4-local` and `npm run test:beta-native` still run only on a local machine. The original proposal is kept below.
+
 `.github/workflows/ci.yml` runs automatically on every `pull_request` and every `push` to `main` using `permissions: { contents: read }`, Node `24.14.0`, `npm ci`, fictional test fixtures, and zero deployment credentials or secrets:
 
 - **`verify` job.** Runs `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`, and `npm run check:m4-build`, verifying lint rules, TypeScript types, unit/component/PGlite migration tests, production asset compilation, absence of source maps, secrets, and dev-preview markers, and decoded JS bundle size.
