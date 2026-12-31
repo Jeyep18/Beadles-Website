@@ -223,7 +223,7 @@ For participating classes, Beadles++ processes each student's class roster name,
 
 ### Open school and faculty decisions before real student data
 
-These proposals require confirmation by the authorized university representative and must be reflected in `/privacy` and class notices before entering real student rosters or attendance:
+**Historical record from November 28, 2026.** John's December 2 decisions replaced these proposals, including the OPEN rows and the 30-day retention period. See [current decisions](decisions.md) and the [real-record rules](jan-2027-launch-runbook.md#real-record-rules). The original text is kept below:
 
 | Decision area | Status | Specific question requiring professor or school resolution |
 | --- | --- | --- |

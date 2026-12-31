@@ -8,6 +8,9 @@ This repository is public. Keep student or beadle names, personal accounts, back
 
 | Date | Decision |
 | --- | --- |
+| 2026-12-02 | Beadles++ launches as an independent, optional tool beside the existing attendance process, following John's faculty consultation. No separate approach to the school is a launch gate. This is a project decision, not a legal opinion. |
+| 2026-12-02 | Real class lists are built from classmates who agree before their names are entered. The beadle shares the notice, collects each person's agreement, keeps minimal proof and attests in the app. Classmates need no account, and anyone who declines or withdraws stays on the regular attendance process. |
+| 2026-12-02 | Class records are kept for the semester plus three months, then deleted. PDFs go only to the course professor. John handles privacy requests, crashes, leaks and policy violations. |
 | 2026-12-15 | John owns the full stack, frontend and backend. The collaborator reservations and joint reviews in older plans no longer apply. |
 | 2026-12-15 | Cloudflare Pages is deployed by direct upload. Pushing or merging to GitHub does not deploy. Each deployment needs John's approval. |
 | 2026-12-15 | Launch state is controlled on the server with `private.set_launch_state`. Opening or pausing access needs no redeploy. |
