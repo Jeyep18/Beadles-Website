@@ -280,7 +280,7 @@ function ClassesHomeBody({
                 <CardTitle className="text-lg">Join a class</CardTitle>
                 <CardDescription>
                   Enter the 6-character code from your beadle and your name as
-                  listed on the official class list.
+                  listed on the consented class list.
                 </CardDescription>
               </div>
               <img

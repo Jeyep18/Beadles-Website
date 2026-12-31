@@ -473,7 +473,7 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
       await user.click(submitBtn);
       expect(
         screen.getByText(
-          "Confirm that you checked these student names against the official class list.",
+          "Confirm that these names came from classmates who agreed, not a copied official list.",
         ),
       ).toBeInTheDocument();
       expect(classesGateway.command).not.toHaveBeenCalled();
@@ -481,7 +481,7 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
       // Check verification checkbox alone must still block on informed-consent attestation
       await user.click(
         screen.getByRole("checkbox", {
-          name: /I verified these student names against the official class list/,
+          name: /I checked these names with classmates who agreed to be listed/,
         }),
       );
       await user.click(submitBtn);
