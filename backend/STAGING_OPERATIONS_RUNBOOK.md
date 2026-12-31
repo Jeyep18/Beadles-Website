@@ -34,7 +34,7 @@ Since December 16, 2026, the launch state lives in the database, and the website
 How each setting behaves:
 
 - **Settings are independent.** Leaving a setting out, or passing null, keeps its current value. Setting a value it already has does nothing and adds no history row.
-- **Closing manager access never disables approved beadles.** They are paused and come back when access reopens. To revoke someone, use `private.set_manager_access_open(false, true)` as before.
+- **Closing manager access never disables approved beadles.** They are paused and come back when access reopens. To revoke someone before the self-service release, `private.set_manager_access_open(false, true)` was available; once the self-service release is deployed (*requires the self-service release*), do **not** use that bulk-disable option for pauses or rollbacks, because `pilot_beadles.enabled = false` now reads as account suspension (blocking both self-activation and application approval until restored individually in SQL).
 - **Authorization stays in the database.** Intake and manager access are enforced server-side. `app_hold` only controls whether the web app shows the workspace or the "temporarily unavailable" screen to non-operators.
 - **It fails safe.** If the website can't read the status on first load, it shows the hold screen.
 
@@ -56,11 +56,11 @@ How `private.set_class_capacity_controls` interacts with `private.set_launch_sta
 - **`private.set_launch_state` keeps its existing scope.** It still controls `applications_open`, `manager_access_open`, and `app_hold`.
 - **Closing `manager_access_open` stops existing beadles too.** Closing `activation` or `creation` does not stop existing beadles from managing existing classes.
 - **New class creation needs `creation` open even for manually approved beadles.** If using the manual-approval fallback after self-service migrations are applied, keep `p_activation_open => false` and set `p_creation_open => true`.
-- **Rollback to manual approval preserves data.** Close activation (and creation if needed) with `private.set_class_capacity_controls(...)`, then reopen manual intake with `private.set_launch_state(p_applications_open => true, ...)`. Existing classes and records stay untouched.
+- **Rollback to manual approval preserves data.** Close activation (and creation if needed) with `private.set_class_capacity_controls(...)`, then reopen manual intake with `private.set_launch_state(p_applications_open => true, ...)`. Existing classes and records stay untouched. Do **not** use `private.set_manager_access_open(false, true)` during rollback or emergency pause: bulk-disabling `pilot_beadles` rows now reads as suspension, blocking self-activation and causing application approvals to be refused with `"Manager access is suspended."`.
 
 #### Pre-opening denied-applicant safety review (requires the self-service release)
 
-Suspension uses `pilot_beadles.enabled = false`. Because a verified `@adnu.edu.ph` account without a `public.pilot_beadles` row can self-activate once activation opens, run this full review **before activation is first opened** (starting with the Jan 5–9 rehearsal) and re-check for any newer denials before Jan 12. Insert a disabled row for anyone previously declined over a safety or misuse concern.
+Suspension uses `pilot_beadles.enabled = false`. In the self-service release, a disabled `pilot_beadles` row blocks self-activation, and approving an application no longer re-enables it (approval is refused with `"Manager access is suspended."`). Meanwhile, any verified `@adnu.edu.ph` account without a `public.pilot_beadles` row can self-activate once activation opens, and older rows may have been disabled in bulk by `private.set_manager_access_open(false, true)` rather than for cause. Run this full review **before activation is first opened** (starting with the Jan 5–9 rehearsal) and re-check for any newer denials before Jan 12.
 
 1. Read-only query listing all denied applications and any existing `pilot_beadles` status:
 
@@ -90,6 +90,33 @@ where a.user_id = '<auth-user-uuid>'
   and a.status = 'denied'
 on conflict (user_id) do update
 set enabled = false
+returning user_id, enabled;
+```
+
+3. Read-only query listing all existing disabled `pilot_beadles` rows (so rows disabled in bulk earlier can be distinguished from for-cause suspensions):
+
+```sql
+select
+  pb.user_id,
+  pb.enabled,
+  u.email,
+  a.status as application_status,
+  a.reviewed_at as application_reviewed_at,
+  a.decision_note
+from public.pilot_beadles pb
+left join auth.users u on u.id = pb.user_id
+left join public.beadle_applications a on a.user_id = pb.user_id
+where pb.enabled = false
+order by pb.user_id;
+```
+
+4. Guarded single-UUID update template to deliberately restore one disabled row (for example, a row disabled in bulk rather than for cause, or before approving a cleared applicant on `/operator` once the self-service release is deployed):
+
+```sql
+update public.pilot_beadles
+set enabled = true
+where user_id = '<auth-user-uuid>'
+  and enabled = false
 returning user_id, enabled;
 ```
 
@@ -201,7 +228,7 @@ In-app feedback at `/feedback` is available to all signed-in `@adnu.edu.ph` user
 
 Inspect the private queue in Supabase. Use the job UUID, attempt count, kind, state and provider ID. The worker records provider acceptance as `sent`. Mailbox delivery is verified separately. A send uses `beadles-beta/<job-uuid>` as its stable idempotency key. There are up to five attempts, with a two-minute claim lease and retry delays of one, two, four and eight minutes. Timeouts, expired leases and inconclusive responses preserve uncertainty. At 23 hours after the first claim the worker stops retrying, allowing margin under Resend's documented 24-hour idempotency window. A provider conflict or a change to the approved recipient or permission can also require operator review. If the gate closes before a ready email's first attempt, it moves to the paused template. If it closes after an attempt, the worker flags it for review to preserve the original idempotent request. [Resend idempotency keys](https://resend.com/docs/dashboard/emails/idempotency-keys)
 
-Since `20261218120000_email_fixes.sql`: a job still `pending` with no attempts 7 days after it became due is marked `failed` with outcome `expired_unsent` (it shows on `/operator`) instead of sending late. When new beadle access opens (`approvals_open` false → true) and applicant emails are on, every approved applicant with enabled access who was not already sent a `ready` email gets one `access_open` email ("Your Beadles++ beadle access is now open"); closing and reopening never queues a second one. If access closes again before it is claimed, the job is held as `needs_review` (`access_changed`). `/operator` marks pending applicants whose `pilot_beadles` row is disabled, because approval re-enables it.
+Since `20261218120000_email_fixes.sql`: a job still `pending` with no attempts 7 days after it became due is marked `failed` with outcome `expired_unsent` (it shows on `/operator`) instead of sending late. When new beadle access opens (`approvals_open` false → true) and applicant emails are on, every approved applicant with enabled access who was not already sent a `ready` email gets one `access_open` email ("Your Beadles++ beadle access is now open"); closing and reopening never queues a second one. If access closes again before it is claimed, the job is held as `needs_review` (`access_changed`). `/operator` marks pending applicants whose `pilot_beadles` row is disabled, because approval re-enables it (before the self-service release; once the self-service release is deployed, approving an application no longer re-enables a disabled row and is refused with `"Manager access is suspended."` until the row is deliberately restored in SQL first).
 
 For `needs_review` or a failed job, reconcile against the provider and the current application and manager status before sending anything. Leave uncertain deliveries on hold until resolved. To use a manual confirmation, stop automated claims for that job and wait for any in-flight lease to settle first. After checking provider acceptance and establishing that the message needs manual handling, set the job to `manually_handled` in an operator SQL session and use the existing university email workflow with the current ready, paused or declined wording. When the browser review is unavailable, the SQL operator can still call `private.review_beadle_application(<application-uuid>, 'approved' | 'denied')` for a pending application and verify the resulting decision, gate and permission. Do not re-run a decision to retry email.
 
@@ -298,7 +325,7 @@ All owner maintenance routines live in `private`, run with `security definer`, a
 
      This scrubs the student's entries from `attendance_corrections`, `attendance_records`, `session_roster`, `attendance_drafts` (`marks` and `roster`), `join_requests`, `enrollments`, `class_memberships` (student role only), `audit_events`, and `mutation_receipts` without altering other classmates' marks, and logs `'owner_student_erasure'` with zero student PII in `private.class_retention_log`.
 
-- **Account deletion request (privacy notice §4).** After verifying the requester: run `private.erase_student_enrollment` for each class enrollment linked to the account (find already-removed enrollments with `select class_id, enrollment_id from private.enrollment_unlinks where user_id = '<uid>';` and pass the account UUID as `p_user_id` for those) and record the returned IDs in the erasure ledger; then, in one transaction, delete the account's `public.beadle_applications`, `private.beta_feedback`, `public.privacy_consents`, `public.beadle_contacts` and `public.pilot_beadles` rows, its remaining `public.join_requests` (`user_id = '<uid>'`), its account-level history (`delete from public.audit_events where class_id is null and actor_id = '<uid>'; delete from public.mutation_receipts where class_id is null and actor_id = '<uid>';`), and clear `private.pilot_beadle_permissions` (`claimed_by = null, claimed_at = null`) where `claimed_by` equals the account. Refuse while the account is the main beadle of a live class; hand the class over or let it expire first. The bare `auth.users` row stays only while past class history references it. Before deleting it through the Auth admin API, confirm `select count(*) from public.audit_events where actor_id = '<uid>'` and the same count on `public.mutation_receipts` both return 0 (any remaining rows belong to classes not yet purged). If the Auth deletion still fails with a foreign-key error, the account is referenced by other class history (for example `classes.created_by`, `join_requests.reviewed_by` or attendance `actor_id` columns); leave the bare record until those classes are purged. Reply within 15 days.
+- **Account deletion request (privacy notice §4).** After verifying the requester: run `private.erase_student_enrollment` for each class enrollment linked to the account (find already-removed enrollments with `select class_id, enrollment_id from private.enrollment_unlinks where user_id = '<uid>';` and pass the account UUID as `p_user_id` for those) and record the returned IDs in the erasure ledger; then, in one transaction, delete the account's `public.beadle_applications`, `private.beta_feedback`, `public.privacy_consents`, `public.beadle_contacts` and `public.pilot_beadles` rows, its remaining `public.join_requests` (`user_id = '<uid>'`), its account-level history (`delete from public.audit_events where class_id is null and actor_id = '<uid>'; delete from public.mutation_receipts where class_id is null and actor_id = '<uid>';`), and clear `private.pilot_beadle_permissions` (`claimed_by = null, claimed_at = null`) where `claimed_by` equals the account. (*Requires the self-service release and the updated privacy notice wording:* if the account's `public.pilot_beadles` row has `enabled = false`, keep it — user ID and disabled flag — and delete the rest, so deleting an account cannot erase a suspension and allow the person to sign in and self-activate again.) Refuse while the account is the main beadle of a live class; hand the class over or let it expire first. The bare `auth.users` row stays only while past class history references it. Before deleting it through the Auth admin API, confirm `select count(*) from public.audit_events where actor_id = '<uid>'` and the same count on `public.mutation_receipts` both return 0 (any remaining rows belong to classes not yet purged). If the Auth deletion still fails with a foreign-key error, the account is referenced by other class history (for example `classes.created_by`, `join_requests.reviewed_by` or attendance `actor_id` columns); leave the bare record until those classes are purged. Reply within 15 days.
 - **Legacy beta classes (`record_kind = 'synthetic_beta'`).** Existing pre-V5 classes are tagged `record_kind = 'synthetic_beta'` with `null` `term_start_month`, `term_end_month`, and `delete_after` (enforced by `classes_retention_consistency`). Keep them explicitly on the synthetic practice path; never guess semester dates or silently convert them into `real` classes.
 
 ### Fallback custodian and instructor substitution continuity
