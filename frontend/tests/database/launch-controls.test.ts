@@ -143,6 +143,8 @@ describe("runtime launch controls (real embedded PostgreSQL)", () => {
 
   it("reports the latest change across launch and capacity history", async () => {
     await set("p_app_hold => false");
+    // The embedded database clock has millisecond resolution, so back-to-back changes can tie.
+    await new Promise((resolve) => setTimeout(resolve, 5));
     await db.query("select private.set_class_capacity_controls(true, true, true, 22, 'capacity')");
     expect(await state()).toMatchObject({
       last_change: {
