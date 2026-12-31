@@ -40,7 +40,7 @@ How each setting behaves:
 
 ### Self-service and capacity switches (requires the self-service release)
 
-Once the self-service release is deployed (in order: encrypted backup → `beta-email` Edge Function → hosted migrations → immediate frontend upload → Jan 5–9 synthetic rehearsal → Jan 11 go/no-go), three additional owner-only switches (`activation`, `creation`, `requests`) and the platform active-class ceiling (`60` to start) live in the database and start closed (`false`). Change any subset without redeploying via `private.set_class_capacity_controls(p_activation_open, p_creation_open, p_requests_open, p_active_class_ceiling, p_note)`; passing `null` leaves a value alone.
+Once the self-service release is deployed (in order: encrypted backup → `beta-email` Edge Function → hosted migrations → immediate frontend upload → local rehearsal → Jan 11 go/no-go), three additional owner-only switches (`activation`, `creation`, `requests`) and the platform active-class ceiling (`60` to start) live in the database and start closed (`false`). Change any subset without redeploying via `private.set_class_capacity_controls(p_activation_open, p_creation_open, p_requests_open, p_active_class_ceiling, p_note)`; passing `null` leaves a value alone.
 
 | Goal | SQL |
 | --- | --- |
@@ -60,7 +60,7 @@ How `private.set_class_capacity_controls` interacts with `private.set_launch_sta
 
 #### Pre-opening denied-applicant safety review (requires the self-service release)
 
-Suspension uses `pilot_beadles.enabled = false`. In the self-service release, a disabled `pilot_beadles` row blocks self-activation, and approving an application no longer re-enables it (approval is refused with `"Manager access is suspended."`). Meanwhile, any verified `@adnu.edu.ph` account without a `public.pilot_beadles` row can self-activate once activation opens, and older rows may have been disabled in bulk by `private.set_manager_access_open(false, true)` rather than for cause. Run this full review **before activation is first opened** (starting with the Jan 5–9 rehearsal) and re-check for any newer denials before Jan 12.
+Suspension uses `pilot_beadles.enabled = false`. In the self-service release, a disabled `pilot_beadles` row blocks self-activation, and approving an application no longer re-enables it (approval is refused with `"Manager access is suspended."`). Meanwhile, any verified `@adnu.edu.ph` account without a `public.pilot_beadles` row can self-activate once activation opens, and older rows may have been disabled in bulk by `private.set_manager_access_open(false, true)` rather than for cause. Run this full review **before activation is first opened**.
 
 1. Read-only query listing all denied applications and any existing `pilot_beadles` status:
 

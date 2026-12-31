@@ -1,6 +1,6 @@
 # Beadles++ public launch announcement draft
 
-Updated December 31, 2026 (`Asia/Manila`). Drafts for John's review before posting. Hold each announcement until its matching milestone check in [jan-2027-launch-runbook.md](jan-2027-launch-runbook.md) is approved. The self-service Jan 12 alternative below is a draft for John's review (*requires the self-service release*); if self-service is not ready by the January 11 go/no-go, use the manual-approval fallback drafts below.
+Updated December 31, 2026 (`Asia/Manila`). Drafts for John's review before posting. Hold each announcement until its matching milestone check in [jan-2027-launch-runbook.md](jan-2027-launch-runbook.md) is approved. The self-service Jan 12 alternative below is a draft for John's review (*requires the self-service release*); John chose manual approval for January 12, so use the manual-approval drafts below once the first one or two beadles' meetings match their usual sheets.
 
 ---
 
@@ -25,7 +25,7 @@ Questions or feedback: jfrancis.espiritu@gmail.com
 
 ## Jan 12 Self-service alternative (draft for John's review — requires the self-service release)
 
-Use these drafts only if the self-service release passes synthetic rehearsal and the January 11 go/no-go. Otherwise, use the manual-approval fallback drafts in the next two sections.
+Not for January 12. Use these drafts only if John later opens self-service. For January, use the manual-approval fallback drafts in the next two sections.
 
 ### Option A (Self-service): Short social and campus post (copyable draft)
 
