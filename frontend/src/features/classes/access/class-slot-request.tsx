@@ -194,6 +194,7 @@ export function ClassSlotRequestSection({
   const reasonInputRef = useRef<HTMLTextAreaElement>(null);
   const resultRef = useRef<HTMLDivElement>(null);
   const statusRef = useRef<HTMLDivElement>(null);
+  const blockReasonRef = useRef<HTMLDivElement>(null);
   const serverErrorRef = useRef<HTMLDivElement>(null);
   const pendingFocusRef = useRef<"open" | "cancel" | null>(null);
   const prevShowFormRef = useRef(false);
@@ -252,16 +253,43 @@ export function ClassSlotRequestSection({
     }
   }, [showForm, hasPending]);
 
+  const openFormBlockReason =
+    state.kind === "paused"
+      ? "Requests for more class slots are paused right now."
+      : state.kind === "at-max"
+        ? "10 class slots is the maximum per manager."
+        : state.kind === "below-limit"
+          ? "A class slot is now free. You can create a class without requesting more slots."
+          : state.kind === "status-error"
+            ? "We could not check whether class slot requests are open right now."
+            : state.kind === "status-loading"
+              ? "Checking whether class slot requests are open…"
+              : null;
+
+  const showServerError =
+    hasServerError &&
+    !(openFormBlockReason && DRIFT_ERROR_MESSAGES.has(command.message));
+
   useEffect(() => {
     if (failedAttemptSeq === 0) return;
     if (DRIFT_ERROR_MESSAGES.has(command.message)) {
       void queryClient.invalidateQueries({ queryKey: ["classes", userId] });
       void queryClient.invalidateQueries({ queryKey: ["launch-status"] });
     }
-    if (showForm && hasServerError) {
+    if (showForm && showServerError) {
       serverErrorRef.current?.focus();
+    } else if (showForm && openFormBlockReason) {
+      blockReasonRef.current?.focus();
     }
-  }, [failedAttemptSeq, command.message, hasServerError, showForm, queryClient, userId]);
+  }, [
+    failedAttemptSeq,
+    command.message,
+    showServerError,
+    openFormBlockReason,
+    showForm,
+    queryClient,
+    userId,
+  ]);
 
   if (state.kind === "unsupported") {
     return null;
@@ -365,19 +393,6 @@ export function ClassSlotRequestSection({
   const latestDecision = state.decisions[0] ?? null;
   const earlierDecisions = state.decisions.slice(1);
 
-  const openFormBlockReason =
-    state.kind === "paused"
-      ? "Requests for more class slots are paused right now."
-      : state.kind === "at-max"
-        ? "10 class slots is the maximum per manager."
-        : state.kind === "below-limit"
-          ? "A class slot is now free. You can create a class without requesting more slots."
-          : state.kind === "status-error"
-            ? "We could not check whether class slot requests are open right now."
-            : state.kind === "status-loading"
-              ? "Checking whether class slot requests are open…"
-              : null;
-
   const hasTopBlock =
     hasPending ||
     showForm ||
@@ -419,8 +434,10 @@ export function ClassSlotRequestSection({
         >
           {openFormBlockReason && (
             <div
+              ref={blockReasonRef}
+              tabIndex={-1}
               role="status"
-              className="grid min-w-0 gap-2 border-b border-border-subtle pb-3 text-xs leading-relaxed text-muted-foreground sm:text-sm"
+              className="grid min-w-0 gap-2 border-b border-border-subtle pb-3 text-xs leading-relaxed text-muted-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring sm:text-sm"
             >
               <p className="flex items-start gap-2 text-foreground">
                 {state.kind === "paused" ? (
@@ -531,7 +548,7 @@ export function ClassSlotRequestSection({
             </Alert>
           )}
 
-          {hasServerError && (
+          {showServerError && (
             <Alert
               ref={serverErrorRef}
               tabIndex={-1}
