@@ -67,7 +67,7 @@ export const ROSTER_LIMIT = 100;
 export const DEFAULT_CLASS_ALLOWANCE = 2;
 export const MAX_CLASS_ALLOWANCE = 10;
 export const RESPONSIBILITY_VERSION = "2026-12-31";
-export const PRIVACY_NOTICE_VERSION = "2026-12-16";
+export const PRIVACY_NOTICE_VERSION = "2026-12-31";
 export const PDF_NOTICE_VERSION = "2026-12-02";
 
 export type RecordKind = "synthetic_beta" | "real";

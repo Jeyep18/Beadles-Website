@@ -447,4 +447,118 @@ describe("local UI", () => {
     expect(fiveStar.querySelector("svg")).toHaveClass("fill-current");
     expect(screen.getByText(/5 \/ 5 · Excellent/)).toBeInTheDocument();
   });
+
+  it("leads landing and About with Start managing classes when self-service activation is open", async () => {
+    let status = {
+      applicationsOpen: false,
+      appHold: false,
+      activationOpen: true,
+      classCreationOpen: true,
+      capacityRequestsOpen: true,
+    };
+    const gateway = {
+      applicationsOpen: async () => status.applicationsOpen,
+      launchStatus: async () => status,
+      load: vi.fn(),
+      command: vi.fn(),
+    } as unknown as ClassesGateway;
+
+    const landing = show(new AuthController(null, new QueryClient()), "/", gateway);
+    expect(
+      await screen.findByRole("link", { name: /Start managing classes/ }),
+    ).toHaveAttribute("href", "/apply");
+    expect(screen.getAllByRole("link", { name: /Try the demo/ })[0]).toHaveAttribute("href", "/demo");
+    expect(screen.getByRole("link", { name: "Student sign-in" })).toHaveAttribute(
+      "href",
+      "#student-sign-in",
+    );
+    expect(screen.queryByRole("link", { name: /Apply for early access/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: "Beadle applications & status" })).not.toBeInTheDocument();
+    landing.unmount();
+
+    const aboutOpen = show(new AuthController(null, new QueryClient()), "/about", gateway);
+    expect(
+      await screen.findByRole("link", { name: /Start managing classes/ }),
+    ).toHaveAttribute("href", "/apply");
+    aboutOpen.unmount();
+
+    status = { ...status, activationOpen: false, applicationsOpen: true };
+    const aboutManual = show(new AuthController(null, new QueryClient()), "/about", gateway);
+    expect(
+      await screen.findByRole("link", { name: /Apply for early access/ }),
+    ).toHaveAttribute("href", "/apply");
+    aboutManual.unmount();
+
+    status = { ...status, activationOpen: false, applicationsOpen: false };
+    show(new AuthController(null, new QueryClient()), "/about", gateway);
+    expect(
+      await screen.findByRole("link", { name: "Beadle applications & status" }),
+    ).toHaveAttribute("href", "/apply");
+  });
+
+  it("keeps neutral wording on landing and About if launch status fails", async () => {
+    const failing = {
+      applicationsOpen: async () => {
+        throw new Error("offline");
+      },
+      launchStatus: async () => {
+        throw new Error("offline");
+      },
+      load: vi.fn(),
+      command: vi.fn(),
+    } as unknown as ClassesGateway;
+
+    const landing = show(new AuthController(null, new QueryClient()), "/", failing);
+    expect(await screen.findByRole("link", { name: "Beadle applications & status" })).toHaveAttribute(
+      "href",
+      "/apply",
+    );
+    expect(screen.queryByRole("link", { name: /Start managing classes/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /Apply for early access/ })).not.toBeInTheDocument();
+    landing.unmount();
+
+    show(new AuthController(null, new QueryClient()), "/about", failing);
+    expect(await screen.findByRole("link", { name: "Beadle applications & status" })).toHaveAttribute(
+      "href",
+      "/apply",
+    );
+  });
+
+  it("documents self-service class slots and fallback applications on Guide", async () => {
+    show(new AuthController(null, new QueryClient()), "/guide");
+    expect(await screen.findByRole("heading", { name: "Feature guide" })).toBeInTheDocument();
+    expect(screen.queryByText(/Requires manual beadle access approval/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/Up to 2 active classes by default/i).length).toBeGreaterThan(0);
+    expect(screen.getByText(/Archive a class to free a slot, or request more slots up to 10; John reviews each request\./)).toBeInTheDocument();
+    expect(screen.getAllByText(/Applications on the beadle access page apply while self-service is closed\./).length).toBeGreaterThan(0);
+  });
+
+  it("renders the 2026-12-31 privacy notice wording across sections 1, 4 and 5", async () => {
+    show(new AuthController(null, new QueryClient()), "/privacy");
+    expect(await screen.findByText("Notice version 2026-12-31")).toBeInTheDocument();
+    expect(
+      screen.getByRole("heading", { name: "1. Class management access and class slots" }),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/You do not need manual approval while self-service access is open\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/If you ask for more class slots, Beadles\+\+ stores the number you asked for/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Email alerts to John show only how many slot requests are waiting, not who sent them\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Requests for more class slots, including their reasons and notes, are deleted 12 months after they are sent\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/we keep your sign-in record \(account identifier, email address and Google account name\) and the suspended status while the suspension applies/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/Only the beadle who manages a class can view the full class list/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/John can see each class manager's email address, status, slot limit and number of active classes\./),
+    ).toBeInTheDocument();
+  });
 });

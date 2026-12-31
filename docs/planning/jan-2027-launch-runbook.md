@@ -58,7 +58,7 @@ Confirm:
 2. `demo_feedback_settings` returns `30 | 300 | 25`.
 3. All 6 `beadles-*` cron jobs are `active = true`.
 4. No unexpected `failed` or `needs_review` jobs in `private.beta_email_queue`.
-5. Public URLs load cleanly on your phone: `/` (shows **Try the demo** + **Application status**), `/demo`, `/privacy`, `/about`, `/guide`.
+5. Public URLs load cleanly on your phone: `/` (shows **Try the demo** + **Beadle applications & status**), `/demo`, `/privacy`, `/about`, `/guide`.
 6. Latest weekly encrypted backup in Google Drive (`Beadles++ Backups`) is less than 7 days old.
 
 ### 2. Publish & monitor (Jan 4–11)
@@ -148,7 +148,7 @@ Upload the `.tar.gpg` and `.sha256` to Google Drive `Beadles++ Backups`.
    select private.set_launch_state(p_applications_open => true, p_note => 'rehearsal: open intake');
    ```
 2. Within 60 seconds, reload `https://beadle-app.pages.dev/` in a private browser window and confirm the primary CTA switches to **Apply for early access**.
-3. Sign in with a synthetic test `@adnu.edu.ph` account on `/apply`, accept the `2026-12-16` notice, and submit an application.
+3. Sign in with a synthetic test `@adnu.edu.ph` account on `/apply`, accept the active notice (`2026-12-31` after `20261231140000_self_service_notice.sql`, or `2026-12-16` on the Dec 24 baseline), and submit an application.
 4. Open `/operator` as `jfespiritu@adnu.edu.ph`:
    - Confirm the synthetic application appears under pending applications.
    - Verify a non-operator account gets `403` / denied on `/operator`.
@@ -166,7 +166,7 @@ Upload the `.tar.gpg` and `.sha256` to Google Drive `Beadles++ Backups`.
    );
    ```
 2. As the rehearsal beadle:
-   - Create one synthetic `real` class with fictional student names, `consent_attested: true`, `notice_version = '2026-12-16'`, and verify the calculated `delete_after` date.
+   - Create one synthetic `real` class with fictional student names, `consent_attested: true`, `notice_version = '2026-12-31'` (or `'2026-12-16'` on the Dec 24 baseline), and verify the calculated `delete_after` date.
    - Start a meeting draft, mark students, wait for **Draft saved**, reload the page, and confirm draft recovery.
    - Publish, make one audited correction, and export a PDF (verify roster scope and sharing notice).
 3. Verify isolation:
@@ -207,6 +207,7 @@ Skip this subsection if rehearsing the manual-approval fallback only.
    );
    ```
 3. As a synthetic `@adnu.edu.ph` account with no `pilot_beadles` row:
+   - Confirm `/` and `/about` show **Start managing classes** while activation is open, and `/privacy` shows version `2026-12-31`.
    - Confirm self-activation happens on first class creation after the one-time responsibility acknowledgment (no extra email code, no operator approval).
    - Create up to the 2-active-class default limit; confirm joined and archived classes do not count toward the limit.
    - At the limit, submit one extra-slot capacity request in the app with a required reason and confirm a second pending request is blocked.

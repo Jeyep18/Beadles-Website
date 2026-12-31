@@ -1,0 +1,224 @@
+// @vitest-environment node
+// Real embedded PostgreSQL checks for 20261231140000_self_service_notice.sql:
+// baseline guards, default update, null email pause preservation, historical
+// consent preservation with renewal enforcement, and version checks on
+// self-service activation and class capacity requests.
+import { PGlite } from "@electric-sql/pglite";
+import { readFile, readdir } from "node:fs/promises";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import {
+  PRIVACY_NOTICE_VERSION as NOTICE,
+  RESPONSIBILITY_VERSION,
+} from "../../src/features/classes/model";
+
+const OLD_NOTICE = "2026-12-16";
+const MIGRATION = "20261231140000_self_service_notice.sql";
+const MIGRATIONS_DIR = "../backend/supabase/migrations";
+const uid = (n: number) => `95000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
+const op = () => crypto.randomUUID();
+
+async function initAuthSchema(db: PGlite) {
+  await db.exec(`
+    create role anon; create role authenticated; create role supabase_auth_admin; create role service_role;
+    create schema auth;
+    create table auth.users(id uuid primary key,email text,email_confirmed_at timestamptz,
+      raw_app_meta_data jsonb,raw_user_meta_data jsonb,is_anonymous boolean default false,banned_until timestamptz);
+    create table auth.identities(id uuid primary key default gen_random_uuid(),provider_id text,
+      user_id uuid references auth.users,provider text,identity_data jsonb);
+    create function auth.uid() returns uuid language sql stable as
+      $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+    grant usage on schema auth to authenticated,anon;
+    grant execute on function auth.uid() to authenticated,anon;
+  `);
+}
+
+async function asUser<T = Record<string, unknown>>(
+  db: PGlite,
+  user: number,
+  sql: string,
+  params: unknown[] = [],
+) {
+  return db.transaction(async (tx) => {
+    await tx.exec("set local role authenticated");
+    await tx.query("select set_config('request.jwt.claim.sub',$1,true)", [uid(user)]);
+    return (await tx.query<T>(sql, params)).rows;
+  });
+}
+
+async function m2(db: PGlite, user: number, action: string, input: Record<string, unknown>) {
+  const rows = await asUser<{ result: Record<string, unknown> }>(
+    db,
+    user,
+    "select public.m2_command($1,$2::jsonb) as result",
+    [action, JSON.stringify({ operation_id: op(), ...input })],
+  );
+  return rows[0]!.result;
+}
+
+describe("self-service privacy notice migration (real embedded PostgreSQL)", () => {
+  const db = new PGlite();
+  let migrationSql = "";
+  let inviteToken = "";
+  const year = new Date().getUTCFullYear();
+
+  const createClass = (user: number, noticeVersion: string) =>
+    m2(db, user, "create_class", {
+      title: "Synthetic Notice Class",
+      code: "SYN101",
+      section: "A",
+      term: "First semester",
+      term_start_month: `${year}-08`,
+      term_end_month: `${year}-12`,
+      consent_attested: true,
+      notice_version: noticeVersion,
+    });
+
+  beforeAll(async () => {
+    await initAuthSchema(db);
+    const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith(".sql")).sort();
+    for (const file of files.filter((f) => f < MIGRATION)) {
+      await db.exec(await readFile(`${MIGRATIONS_DIR}/${file}`, "utf8"));
+    }
+    migrationSql = await readFile(`${MIGRATIONS_DIR}/${MIGRATION}`, "utf8");
+
+    for (let n = 1; n <= 4; n++) {
+      const email = `synthetic-notice-${n}@adnu.edu.ph`;
+      await db.query(
+        `insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data)
+         values($1,$2,now(),'{"provider":"google"}','{}')`,
+        [uid(n), email],
+      );
+      await db.query(
+        "insert into auth.identities(user_id,provider,identity_data) values($1,'google',$2)",
+        [uid(n), JSON.stringify({ email, email_verified: true })],
+      );
+    }
+
+    await db.query("select private.set_manager_access_open(true)");
+    await db.query("select private.set_class_capacity_controls(true, true, true, 60, 'synthetic setup')");
+
+    // Existing manager and student accept the 2026-12-16 notice before the migration runs.
+    await m2(db, 1, "activate_manager_access", {
+      responsibility_version: RESPONSIBILITY_VERSION,
+      notice_version: OLD_NOTICE,
+    });
+    const cls = await createClass(1, OLD_NOTICE);
+    await createClass(1, OLD_NOTICE);
+    inviteToken = "a".repeat(64);
+    await m2(db, 1, "create_invite", { class_id: cls.id, token: inviteToken, expires_hours: 48 });
+    await m2(db, 2, "accept_privacy", { notice_version: OLD_NOTICE });
+  }, 90000);
+
+  afterAll(async () => {
+    await db.close();
+  });
+
+  it("fails on unexpected active or email notice baselines and rolls back cleanly", async () => {
+    await db.exec("update private.privacy_policy_config set active_notice_version = '2026-12-12' where id");
+    await expect(db.exec(migrationSql)).rejects.toThrow("Unexpected active privacy notice.");
+    await db.exec("rollback;");
+    expect(
+      (await db.query<{ v: string }>("select private.active_privacy_notice_version() as v")).rows[0]!.v,
+    ).toBe("2026-12-12");
+
+    await db.exec("update private.privacy_policy_config set active_notice_version = '2026-12-16' where id");
+    await db.exec("update private.beta_settings set email_notice_version = '2026-12-12' where id");
+    await expect(db.exec(migrationSql)).rejects.toThrow("Unexpected email notice.");
+    await db.exec("rollback;");
+    expect(
+      (await db.query<{ v: string }>("select private.active_privacy_notice_version() as v")).rows[0]!.v,
+    ).toBe(OLD_NOTICE);
+  });
+
+  it("advances active notice, default and email notice to 2026-12-31 while keeping historical consent", async () => {
+    await db.exec("update private.beta_settings set email_notice_version = '2026-12-16' where id");
+    await db.exec(migrationSql);
+
+    expect(
+      (await db.query<{ v: string }>("select private.active_privacy_notice_version() as v")).rows[0]!.v,
+    ).toBe(NOTICE);
+    const colDefault = await db.query<{ column_default: string }>(
+      `select column_default from information_schema.columns
+       where table_schema = 'private' and table_name = 'privacy_policy_config'
+         and column_name = 'active_notice_version'`,
+    );
+    expect(colDefault.rows[0]!.column_default).toContain(NOTICE);
+    const email = await db.query<{ email_notice_version: string | null; applicant_emails_enabled: boolean }>(
+      "select email_notice_version, applicant_emails_enabled from private.beta_settings where id",
+    );
+    expect(email.rows).toEqual([{ email_notice_version: NOTICE, applicant_emails_enabled: false }]);
+
+    // Existing 2026-12-16 acknowledgment stays in history, and the user is asked again.
+    expect(
+      await asUser<{ notice_version: string }>(db, 2, "select notice_version from public.privacy_consents"),
+    ).toEqual([{ notice_version: OLD_NOTICE }]);
+    await expect(
+      m2(db, 2, "request_join", { token: inviteToken, roster_name: "Cruz, Amihan" }),
+    ).rejects.toThrow("Review the current privacy notice before joining a class.");
+    await expect(m2(db, 2, "accept_privacy", { notice_version: OLD_NOTICE })).rejects.toThrow(
+      "latest privacy notice",
+    );
+    await m2(db, 2, "accept_privacy", { notice_version: NOTICE });
+    const joined = await m2(db, 2, "request_join", { token: inviteToken, roster_name: "Cruz, Amihan" });
+    expect(joined.id).toBeTruthy();
+    expect(
+      await asUser<{ notice_version: string }>(
+        db,
+        2,
+        "select notice_version from public.privacy_consents order by notice_version",
+      ),
+    ).toEqual([{ notice_version: OLD_NOTICE }, { notice_version: NOTICE }]);
+  });
+
+  it("requires 2026-12-31 for self-service activation and class capacity requests", async () => {
+    await expect(
+      m2(db, 3, "activate_manager_access", {
+        responsibility_version: RESPONSIBILITY_VERSION,
+        notice_version: OLD_NOTICE,
+      }),
+    ).rejects.toThrow("latest privacy notice");
+    expect(
+      await m2(db, 3, "activate_manager_access", {
+        responsibility_version: RESPONSIBILITY_VERSION,
+        notice_version: NOTICE,
+      }),
+    ).toEqual({ id: uid(3), state: "active" });
+
+    // Manager 1 is at the 2-class limit and must use the new notice version to request slots.
+    await expect(
+      m2(db, 1, "request_class_capacity", {
+        requested_slots: 2,
+        reason: "Handling two additional laboratory sections.",
+        notice_version: OLD_NOTICE,
+      }),
+    ).rejects.toThrow("latest privacy notice");
+    expect(
+      await m2(db, 1, "request_class_capacity", {
+        requested_slots: 2,
+        reason: "Handling two additional laboratory sections.",
+        notice_version: NOTICE,
+      }),
+    ).toEqual({ id: expect.any(String), state: "pending" });
+  });
+
+  it("keeps a null email notice pause intact when the migration runs", async () => {
+    const pausedDb = new PGlite();
+    try {
+      await initAuthSchema(pausedDb);
+      const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith(".sql")).sort();
+      for (const file of files) {
+        await pausedDb.exec(await readFile(`${MIGRATIONS_DIR}/${file}`, "utf8"));
+      }
+      expect(
+        (await pausedDb.query<{ v: string }>("select private.active_privacy_notice_version() as v")).rows[0]!.v,
+      ).toBe(NOTICE);
+      expect(
+        (await pausedDb.query<{ email_notice_version: string | null }>(
+          "select email_notice_version from private.beta_settings where id",
+        )).rows,
+      ).toEqual([{ email_notice_version: null }]);
+    } finally {
+      await pausedDb.close();
+    }
+  }, 90000);
+});
