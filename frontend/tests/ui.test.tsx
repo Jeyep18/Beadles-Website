@@ -650,7 +650,7 @@ describe("local UI", () => {
       screen.getByText(/Only the beadle who manages a class can view the full class list/),
     ).toBeInTheDocument();
     expect(
-      screen.getByText(/John can see each class manager's email address, status, slot limit and number of active classes\./),
+      screen.getByText(/John can see each class manager's email address, name if they applied for access, status, activation date, slot limit and number of active classes\./),
     ).toBeInTheDocument();
   });
 });

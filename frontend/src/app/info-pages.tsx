@@ -457,8 +457,9 @@ export function PrivacyPage() {
               published marks, their own review-only AF candidate indicator if
               they have 4 or more published absences in a class, and the
               beadle&apos;s visible contact channels. John can see each class
-              manager&apos;s email address, status, slot limit and number of
-              active classes. Google provides OAuth sign-in, Supabase hosts
+              manager&apos;s email address, name if they applied for access,
+              status, activation date, slot limit and number of active classes.
+              Google provides OAuth sign-in, Supabase hosts
               authentication and the database, Cloudflare serves the web
               application, and Resend delivers operator notifications,
               in-app and demo feedback emails, and automated applicant updates
