@@ -179,7 +179,17 @@ Upload the `.tar.gpg` and `.sha256` to Google Drive `Beadles++ Backups`.
 
 Skip this subsection if rehearsing the manual-approval fallback only.
 
-1. Open workspace and self-service switches for the bounded synthetic test:
+> **Production exposure warning:** Opening self-service activation with the workspace hold off (`app_hold = false`) on `https://beadle-app.pages.dev` lets **any** real `@adnu.edu.ph` account activate — not only synthetic rehearsal accounts. Keep this window as short as possible, cap it with a small temporary ceiling, and audit new activations before closing.
+
+1. **Run the mandatory pre-opening denied-applicant safety review first.** Because this rehearsal is the **first** time activation opens, complete the full denied-applicant review and guarded disabled-row inserts in [STAGING_OPERATIONS_RUNBOOK.md](../../backend/STAGING_OPERATIONS_RUNBOOK.md#pre-opening-denied-applicant-safety-review-requires-the-self-service-release) before setting `p_activation_open => true`.
+2. **Count current active classes and set a small temporary ceiling (do not use `60`).** Run this read-only query and note `rehearsal_window_start` and `active_classes`:
+   ```sql
+   select now() as rehearsal_window_start,
+          count(*) as active_classes
+   from public.classes
+   where archived_at is null;
+   ```
+   Choose a temporary `p_active_class_ceiling` equal to `active_classes` plus only the few active classes this rehearsal will create (for example, `active_classes + 3` or `active_classes + 4`), then open the workspace and self-service switches briefly:
    ```sql
    select private.set_launch_state(
      p_applications_open => false,
@@ -192,20 +202,28 @@ Skip this subsection if rehearsing the manual-approval fallback only.
      p_activation_open => true,
      p_creation_open => true,
      p_requests_open => true,
-     p_active_class_ceiling => 60,
-     p_note => 'rehearsal: open self-service controls'
+     p_active_class_ceiling => <active_classes + rehearsal_classes>,
+     p_note => 'rehearsal: open self-service controls (temporary ceiling)'
    );
    ```
-2. As a synthetic `@adnu.edu.ph` account with no `pilot_beadles` row:
+3. As a synthetic `@adnu.edu.ph` account with no `pilot_beadles` row:
    - Confirm self-activation happens on first class creation after the one-time responsibility acknowledgment (no extra email code, no operator approval).
    - Create up to the 2-active-class default limit; confirm joined and archived classes do not count toward the limit.
-   - At the limit, submit one extra-slot capacity request with a required reason and confirm a second pending request is blocked.
-3. On `/operator` as `jfespiritu@adnu.edu.ph`:
+   - At the limit, submit one extra-slot capacity request in the app with a required reason and confirm a second pending request is blocked.
+4. On `/operator` as `jfespiritu@adnu.edu.ph`:
    - Confirm the pending request appears and verify approve, partial-approve, or decline updates the in-app status (no decision email sent; 08:00 digest counts pending requests).
    - Confirm reducing an allowance never removes existing classes.
-4. Verify guards and fallback:
+5. Verify guards and fallback:
    - Confirm a suspended account (`pilot_beadles.enabled = false`) cannot self-activate or create classes.
    - Close activation (`p_activation_open => false`) and confirm `/apply` returns to today's manual application form when `applications_open = true`.
+6. **Audit unexpected activations before closing.** List all `pilot_beadles` rows activated during the rehearsal window (using the `rehearsal_window_start` timestamp from step 2):
+   ```sql
+   select user_id, enabled, activated_at
+   from public.pilot_beadles
+   where activated_at >= '<rehearsal-window-start-timestamptz>'
+   order by activated_at desc;
+   ```
+   Confirm only the intended synthetic rehearsal account(s) activated during the window, and note or resolve any unexpected real activation before restoring pre-launch state in §5 below.
 
 ### 5. Restore pre-launch state & scrub synthetic rehearsal rows
 
@@ -240,7 +258,7 @@ Check every row before opening applications on Jan 12:
 | Google OAuth | Production publishing status active for `@adnu.edu.ph` users | Fix OAuth audience before opening |
 | Supabase Free health | DB < 400 MB, egress < 4 GB/mo, combined `mutation_receipts + audit_events` < 192 MiB (75% of 256 MiB), all 6 cron jobs succeeding | Prune/vacuum or upgrade to Pro before widening |
 | Self-service readiness (*requires the self-service release*) | Backup → migrations → `beta-email` → frontend upload completed and self-service rehearsal passed | Launch Jan 12 with manual approval fallback (`applications_open = true`, activation closed) as currently planned |
-| Denied-applicant safety review (*requires the self-service release*) | Past `denied` rows in `public.beadle_applications` reviewed and disabled `pilot_beadles` rows (`enabled = false`) inserted for anyone declined over safety or misuse | Do not open self-service activation until review and inserts are complete |
+| Denied-applicant safety review (*requires the self-service release*) | Full review of past `denied` rows completed before activation first opened for rehearsal, and re-checked for any newer `denied` rows before Jan 12, with `pilot_beadles.enabled = false` inserted for safety/misuse denials | Do not open self-service activation until review and inserts are complete |
 | Cohort / platform cap | Self-service (*requires the self-service release*): `60` active classes ceiling (25–30 beadle target × 2; adjustable by SQL without redeploy) and creation rate `allowance + 3` per account per 7 days. Manual fallback: 25–30 approved beadles | Lower ceiling or pause creation/approvals until latency and usage are reviewed |
 
 Check current storage headroom in SQL Editor:
@@ -262,37 +280,9 @@ If the self-service release is ready and passes the Jan 11 go/no-go, follow **Pa
 
 ### Path A — Self-service launch (requires the self-service release)
 
-#### Step 1 — Mandatory pre-opening review of past declined applicants
+#### Step 1 — Re-check newer declined applicants since rehearsal
 
-Because any verified `@adnu.edu.ph` account without a `public.pilot_beadles` row can self-activate once activation opens, review all past denied applications first and insert a disabled row (`enabled = false`) for anyone declined over a safety or misuse concern.
-
-1. Run this read-only query in Supabase SQL Editor:
-   ```sql
-   select
-     a.id as application_id,
-     a.user_id,
-     a.applicant_email,
-     a.applicant_name,
-     a.submitted_at,
-     a.reviewed_at,
-     a.decision_note,
-     pb.enabled as pilot_beadle_enabled
-   from public.beadle_applications a
-   left join public.pilot_beadles pb on pb.user_id = a.user_id
-   where a.status = 'denied'
-   order by a.reviewed_at desc nulls last, a.submitted_at desc;
-   ```
-2. For each declined user who must stay blocked from self-activation, replace `<auth-user-uuid>` and run this guarded insert (writes a row only when that UUID has a `denied` application):
-   ```sql
-   insert into public.pilot_beadles (user_id, enabled)
-   select a.user_id, false
-   from public.beadle_applications a
-   where a.user_id = '<auth-user-uuid>'
-     and a.status = 'denied'
-   on conflict (user_id) do update
-   set enabled = false
-   returning user_id, enabled;
-   ```
+Before opening Jan 12 activation, re-check only any `denied` applications recorded since the Milestone 3 rehearsal review (and any still missing a disabled row) using the read-only query and guarded insert template in [STAGING_OPERATIONS_RUNBOOK.md](../../backend/STAGING_OPERATIONS_RUNBOOK.md#pre-opening-denied-applicant-safety-review-requires-the-self-service-release). Insert a disabled `public.pilot_beadles` row (`enabled = false`) for anyone newly declined over a safety or misuse concern.
 
 #### Step 2 — Open workspace and self-service switches (no redeploy)
 

@@ -60,7 +60,7 @@ How `private.set_class_capacity_controls` interacts with `private.set_launch_sta
 
 #### Pre-opening denied-applicant safety review (requires the self-service release)
 
-Suspension uses `pilot_beadles.enabled = false`. Because a verified `@adnu.edu.ph` account without a `public.pilot_beadles` row can self-activate once activation opens, run this review **before** setting `p_activation_open => true` and insert a disabled row for anyone previously declined over a safety or misuse concern.
+Suspension uses `pilot_beadles.enabled = false`. Because a verified `@adnu.edu.ph` account without a `public.pilot_beadles` row can self-activate once activation opens, run this full review **before activation is first opened** (starting with the Jan 5–9 rehearsal) and re-check for any newer denials before Jan 12. Insert a disabled row for anyone previously declined over a safety or misuse concern.
 
 1. Read-only query listing all denied applications and any existing `pilot_beadles` status:
 
@@ -329,9 +329,9 @@ All owner maintenance routines live in `private`, run with `security definer`, a
 
 ### Capacity and first-intake guardrails
 
-- **Manual-approval baseline / fallback:** Keep first-intake onboarding capped through the manual approval gate (`private.set_launch_state` / `private.manager_access_config.approvals_open`), the per-beadle cap of 10 active classes (100 enrollments per class), and an initial operator target of 25–30 approved beadles.
+- **Manual-approval baseline / fallback:** Keep first-intake onboarding capped through the manual approval gate (`private.set_launch_state` / `private.manager_access_config.approvals_open`), 100 enrollments per class, and an initial operator target of 25–30 approved beadles. The 10-active-class default cap per beadle applies only **before** the self-service migrations; once those migrations are applied, manually approved beadles also start at 2 active managed classes (and request extra slots in the app up to 10, reviewed in `/operator`).
 - **Self-service capacity guardrails (*requires the self-service release*):**
-  - **Per-beadle allowance:** 2 active managed classes by default, expandable up to 10 with operator-approved extra-slot requests in `/operator` (requested only at the limit, reason required, one pending request per person). Joined and archived classes do not count, allowances do not expire, and reducing an allowance never removes existing classes.
+  - **Per-beadle allowance:** 2 active managed classes by default, expandable up to 10 via at-limit extra-slot requests submitted in the app and reviewed by John in `/operator` (reason required, one pending request per person). Joined and archived classes do not count, allowances do not expire, and reducing an allowance never removes existing classes.
   - **Platform active-class ceiling:** 60 active classes to start (the existing 25–30 beadle target × 2), adjusted without redeploy via `private.set_class_capacity_controls(p_active_class_ceiling => ...)`.
   - **Creation rate limit:** `allowance + 3` classes per account per 7 days.
   - **Switch isolation:** `private.set_class_capacity_controls` can pause activation, new class creation, or capacity requests independently without stopping existing beadles from managing existing classes (closing `manager_access_open` via `private.set_launch_state` stops existing beadles too).
