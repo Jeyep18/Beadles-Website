@@ -212,7 +212,9 @@ Skip this subsection if rehearsing the manual-approval fallback only.
    select now() as rehearsal_window_start,
           count(*) as active_classes
    from public.classes
-   where archived_at is null;
+   where archived_at is null
+     and (delete_after is null
+       or delete_after > (clock_timestamp() at time zone 'Asia/Manila')::date);
    ```
    Choose a temporary `p_active_class_ceiling` equal to `active_classes` plus only the few active classes this rehearsal will create (for example, `active_classes + 3` or `active_classes + 4`), then open the workspace and self-service switches briefly:
    ```sql
@@ -261,7 +263,7 @@ Skip this subsection if rehearsing the manual-approval fallback only.
    ```sql
    select private.set_class_capacity_controls(false, false, false, 60, 'rehearsal complete: restore prelaunch');
    ```
-2. Purge the synthetic rehearsal class(es) via `select private.purge_single_class('<class-uuid>', 'rehearsal_cleanup');` and remove each synthetic account's rows with the account deletion procedure in [STAGING_OPERATIONS_RUNBOOK.md](../../backend/STAGING_OPERATIONS_RUNBOOK.md).
+2. Purge the synthetic rehearsal class(es) via `select private.purge_single_class('<class-uuid>', 'rehearsal_cleanup');`. With activation closed, re-enable the synthetic suspended account (`update public.pilot_beadles set enabled = true where user_id = '<synthetic-uid>' returning user_id;`), because the deletion procedure deliberately keeps suspended accounts. Then remove each synthetic account's rows with the account deletion procedure in [STAGING_OPERATIONS_RUNBOOK.md](../../backend/STAGING_OPERATIONS_RUNBOOK.md).
 3. Verify clean baseline:
    ```sql
    select private.launch_state();
