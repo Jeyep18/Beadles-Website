@@ -64,6 +64,6 @@ Run once against `https://beadle-app.pages.dev` with synthetic accounts and fict
 
 - [ ] **Jan 4:** Approve publishing the Jan 4 demo & feedback campaign post ([public-launch-post-draft.md](public-launch-post-draft.md)).
 - [ ] **P1-4 (if enabling automated applicant emails):** Approve domain purchase (~US$10–11/yr), Resend DNS setup, Edge Function secrets, and flipping `applicant_emails_enabled = true`.
-- [ ] **Self-service release deployment (*requires the self-service release*):** Authorize the ordered rollout before rehearsal: encrypted backup → hosted migrations → `beta-email` Edge Function → frontend upload.
+- [ ] **Self-service release deployment (*requires the self-service release*):** Authorize the ordered rollout before rehearsal: encrypted backup → `beta-email` Edge Function → hosted migrations → immediate frontend upload.
 - [ ] **Phase 5 (Jan 5–9):** Authorize running the synthetic rehearsal on production and cleaning up its test rows.
 - [ ] **Jan 11–12:** Issue explicit go/no-go approval — either self-service launch (after re-checking any newer denied applicants since rehearsal, opening switches via `private.set_launch_state(...)` and `private.set_class_capacity_controls(...)`) **or** manual-approval fallback if self-service is not ready by Jan 11 — and publish the matching Jan 12 announcement.

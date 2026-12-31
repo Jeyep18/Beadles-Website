@@ -185,7 +185,8 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
         },
       ],
       privacy_consents: [
-        { notice_version: "2026-11-27", accepted_at: "2026-11-27T01:00:00Z" },
+        { notice_version: "2026-12-16", accepted_at: "2027-01-06T01:00:00Z" },
+        { notice_version: "2026-12-31", accepted_at: "2027-01-05T01:00:00Z" },
       ],
     };
     const rpc = vi.fn(async (name: string) => {
@@ -235,7 +236,7 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
     expect(data.canCreate).toBe(true);
     expect(data.patterns).toEqual(tableRows.class_schedule_patterns);
     expect(data.contacts).toEqual(tableRows.beadle_contacts);
-    expect(data.consentVersion).toBe("2026-11-27");
+    expect(data.consentVersion).toBe("2026-12-31");
     expect(data.summaries).toEqual([
       {
         class_id: "c1",

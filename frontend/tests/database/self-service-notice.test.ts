@@ -233,6 +233,22 @@ describe("self-service privacy notice migration (real embedded PostgreSQL)", () 
     ).rejects.toThrow("Manager access is suspended.");
   });
 
+  it("lets the runbook notice rollback restore the previous website and roll forward again", async () => {
+    const runbook = await readFile("../docs/planning/jan-2027-launch-runbook.md", "utf8");
+    const rollback = /<!-- notice-rollback -->\s*```sql\s*([\s\S]*?)```/.exec(runbook)![1]!;
+    const active = async () => (await db.query(
+      `select private.active_privacy_notice_version() as notice, email_notice_version as email
+       from private.beta_settings where id`,
+    )).rows;
+    await db.exec(rollback);
+    expect(await active()).toEqual([{ notice: OLD_NOTICE, email: OLD_NOTICE }]);
+    await m2(db, 4, "accept_privacy", { notice_version: OLD_NOTICE });
+    await db.exec(
+      rollback.replaceAll(OLD_NOTICE, "swap").replaceAll(NOTICE, OLD_NOTICE).replaceAll("swap", NOTICE),
+    );
+    expect(await active()).toEqual([{ notice: NOTICE, email: NOTICE }]);
+  });
+
   it("keeps a null email notice pause intact when the migration runs", async () => {
     const pausedDb = new PGlite();
     try {

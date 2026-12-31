@@ -1134,7 +1134,11 @@ describe("Slice D activation and class usage UI", () => {
         apply.view.unmount();
 
         await renderApp({ path: "/classes", ...setup });
-        expect(await screen.findByText("Beadle manager access is currently paused")).toBeInTheDocument();
+        expect(
+          await screen.findByText(
+            status === "active" ? "Beadle manager access is currently paused" : "Class management is currently unavailable for this account",
+          ),
+        ).toBeInTheDocument();
         expect(screen.queryByRole("link", { name: /Request beadle access/i })).not.toBeInTheDocument();
       },
     );

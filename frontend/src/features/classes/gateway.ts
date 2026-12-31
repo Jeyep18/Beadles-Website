@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { DEFAULT_CLASS_ALLOWANCE, type ContactKind, type RecordKind, type Semester, type Weekday } from "./model";
+import { DEFAULT_CLASS_ALLOWANCE, PRIVACY_NOTICE_VERSION, type ContactKind, type RecordKind, type Semester, type Weekday } from "./model";
 
 export interface ClassRecord {
   id: string;
@@ -513,8 +513,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
           .from("privacy_consents")
           .select("notice_version,accepted_at")
           .eq("user_id", userId)
-          .order("accepted_at", { ascending: false })
-          .limit(1),
+          .order("accepted_at", { ascending: false }),
       ]);
       if (
         [
@@ -536,9 +535,12 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
           "Classes could not be loaded. Check your connection and try again. No change has been confirmed.",
         );
       }
-      const latestConsent = (
-        consents.data as { notice_version?: string }[] | null
-      )?.[0];
+      const acceptedNotices =
+        (consents.data as { notice_version?: string }[] | null) ?? [];
+      const consent =
+        acceptedNotices.find(
+          (row) => row.notice_version === PRIVACY_NOTICE_VERSION,
+        ) ?? acceptedNotices[0];
       const managerAccessOpen =
         typeof accessOpen.data === "boolean" ? accessOpen.data : true;
       const manager = permission.data?.[0];
@@ -570,7 +572,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
           ? summaries.data
           : []) as ClassSummary[],
         contacts: (contacts.data ?? []) as BeadleContact[],
-        consentVersion: latestConsent?.notice_version ?? null,
+        consentVersion: consent?.notice_version ?? null,
       };
     },
     async command(action, input, operationId) {

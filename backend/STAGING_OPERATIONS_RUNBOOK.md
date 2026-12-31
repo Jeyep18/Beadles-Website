@@ -40,7 +40,7 @@ How each setting behaves:
 
 ### Self-service and capacity switches (requires the self-service release)
 
-Once the self-service release is deployed (in order: encrypted backup → hosted migrations → `beta-email` Edge Function → frontend upload → Jan 5–9 synthetic rehearsal → Jan 11 go/no-go), three additional owner-only switches (`activation`, `creation`, `requests`) and the platform active-class ceiling (`60` to start) live in the database and start closed (`false`). Change any subset without redeploying via `private.set_class_capacity_controls(p_activation_open, p_creation_open, p_requests_open, p_active_class_ceiling, p_note)`; passing `null` leaves a value alone.
+Once the self-service release is deployed (in order: encrypted backup → `beta-email` Edge Function → hosted migrations → immediate frontend upload → Jan 5–9 synthetic rehearsal → Jan 11 go/no-go), three additional owner-only switches (`activation`, `creation`, `requests`) and the platform active-class ceiling (`60` to start) live in the database and start closed (`false`). Change any subset without redeploying via `private.set_class_capacity_controls(p_activation_open, p_creation_open, p_requests_open, p_active_class_ceiling, p_note)`; passing `null` leaves a value alone.
 
 | Goal | SQL |
 | --- | --- |

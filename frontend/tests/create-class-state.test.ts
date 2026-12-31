@@ -77,7 +77,7 @@ describe("formatClassSlotUsage", () => {
 });
 
 describe("resolveCreateClassState", () => {
-  it("returns access-paused when managerAccessOpen is false, taking precedence over other states", () => {
+  it("returns access-paused when managerAccessOpen is false, except for suspended managers", () => {
     const suspendedPaused = resolveCreateClassState(
       USER_ID,
       makeWorkspace({
@@ -91,7 +91,7 @@ describe("resolveCreateClassState", () => {
       }),
       ALL_OPEN,
     );
-    expect(suspendedPaused.state).toBe("access-paused");
+    expect(suspendedPaused.state).toBe("suspended");
     expect(suspendedPaused.canStartCreate).toBe(false);
     expect(suspendedPaused.isActiveManager).toBe(false);
 

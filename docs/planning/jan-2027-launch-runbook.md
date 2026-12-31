@@ -124,10 +124,31 @@ Run one bounded synthetic rehearsal on `https://beadle-app.pages.dev` before Jan
 If deploying self-service class management before rehearsal, follow this exact order (each hosted mutation requires explicit authorization):
 
 1. Take and verify an off-PC encrypted backup (`node backend/scripts/backup-hosted.mjs --passphrase-file <path-to-passphrase-file>`) and upload to Google Drive `Beadles++ Backups`.
-2. Apply hosted migrations. All three new owner-only switches (`activation`, `creation`, `requests`) start closed (`false`) with platform active-class ceiling `60`.
-3. Deploy the updated `beta-email` Edge Function (so the 08:00 digest counts pending capacity requests).
-4. Upload the new frontend build to Cloudflare Pages (`beadle-app`).
-5. Run the synthetic rehearsal below (Jan 5–9), complete the Jan 11 go/no-go, and open switches only on Jan 12.
+2. Deploy the updated `beta-email` Edge Function. It works before and after the migrations, and adds pending capacity requests to the 08:00 digest once they exist.
+3. Build and check the new frontend, note the live Cloudflare Pages deployment as the rollback target, and confirm no application or feedback email is `pending` or `sending` in `private.beta_email_queue`.
+4. Apply the four hosted migrations (`20261231120000` to `20261231150000`) at a quiet time. All three new owner-only switches (`activation`, `creation`, `requests`) start closed (`false`) with platform active-class ceiling `60`.
+5. **Upload the new frontend to Cloudflare Pages (`beadle-app`) immediately.** Until then the old website sends notice `2026-12-16`, so demo feedback, applications, privacy acceptance and joining are rejected. Submit one demo response to confirm. If the upload fails, use the notice rollback below. Never upload the new frontend before the migrations, because signed-in pages would not load.
+6. Run the synthetic rehearsal below (Jan 5–9), complete the Jan 11 go/no-go, and open switches only on Jan 12.
+
+#### Roll back the self-service frontend
+
+Use this only while the workspace hold is on. After launch, close the affected switch and fix forward: the old website would keep asking anyone who accepted both notices to accept again. Roll back Cloudflare Pages to the noted deployment, then immediately restore the notice that website sends:
+
+<!-- notice-rollback -->
+```sql
+begin;
+select private.set_class_capacity_controls(false, false, false, null, 'frontend rollback');
+update private.privacy_policy_config
+set active_notice_version = '2026-12-16', updated_at = now()
+where id and active_notice_version = '2026-12-31';
+update private.beta_settings
+set email_notice_version = '2026-12-16'
+where id and email_notice_version = '2026-12-31';
+commit;
+select public.active_privacy_notice_version();
+```
+
+Expect `2026-12-16`. Accepted notices and a paused (`null`) email setting are kept. Existing classes and attendance keep working, but new classes stay closed. To go forward again, upload the new frontend and run the same SQL with the two dates swapped. Do not rerun the migration.
 
 > **Important (requires the self-service release):** Once self-service migrations are applied, creating new classes requires class creation to be open (`p_creation_open => true` via `private.set_class_capacity_controls`) even for manually approved beadles.
 
@@ -164,6 +185,10 @@ Upload the `.tar.gpg` and `.sha256` to Google Drive `Beadles++ Backups`.
      p_app_hold => false,
      p_note => 'rehearsal: open workspace'
    );
+   ```
+   If the self-service migrations are applied, also open class creation:
+   ```sql
+   select private.set_class_capacity_controls(p_creation_open => true, p_note => 'rehearsal: manual class creation');
    ```
 2. As the rehearsal beadle:
    - Create one synthetic `real` class with fictional student names, `consent_attested: true`, `notice_version = '2026-12-31'` (or `'2026-12-16'` on the Dec 24 baseline), and verify the calculated `delete_after` date.
@@ -216,8 +241,8 @@ Skip this subsection if rehearsing the manual-approval fallback only.
    - Confirm reducing an allowance never removes existing classes.
 5. Verify guards and fallback:
    - Confirm a suspended account (`pilot_beadles.enabled = false`) cannot self-activate or create classes.
-   - Close activation (`p_activation_open => false`) and confirm `/apply` returns to today's manual application form when `applications_open = true`.
-6. **Audit unexpected activations before closing.** List all `pilot_beadles` rows activated during the rehearsal window (using the `rehearsal_window_start` timestamp from step 2):
+   - Close activation (`p_activation_open => false`) and open intake (`select private.set_launch_state(p_applications_open => true, p_note => 'rehearsal: fallback check');`), and confirm `/apply` returns to the manual application form within 60 seconds. Keep activation closed from here.
+6. **Audit unexpected activations.** With activation already closed, list all `pilot_beadles` rows activated during the rehearsal window (using the `rehearsal_window_start` timestamp from step 2):
    ```sql
    select user_id, enabled, activated_at
    from public.pilot_beadles
@@ -236,7 +261,7 @@ Skip this subsection if rehearsing the manual-approval fallback only.
    ```sql
    select private.set_class_capacity_controls(false, false, false, 60, 'rehearsal complete: restore prelaunch');
    ```
-2. Purge the synthetic rehearsal class(es) via `select private.purge_single_class('<class-uuid>', 'rehearsal_cleanup');` and remove the synthetic rehearsal application, capacity-request, and test permission rows.
+2. Purge the synthetic rehearsal class(es) via `select private.purge_single_class('<class-uuid>', 'rehearsal_cleanup');` and remove each synthetic account's rows with the account deletion procedure in [STAGING_OPERATIONS_RUNBOOK.md](../../backend/STAGING_OPERATIONS_RUNBOOK.md).
 3. Verify clean baseline:
    ```sql
    select private.launch_state();
@@ -258,7 +283,7 @@ Check every row before opening applications on Jan 12:
 | Email delivery (P1-4) | Custom domain verified + test applicant received mail, **OR** explicit decision to reply manually via Gmail (`applicant_emails_enabled = false`) | Keep `applicant_emails_enabled = false` until verified |
 | Google OAuth | Production publishing status active for `@adnu.edu.ph` users | Fix OAuth audience before opening |
 | Supabase Free health | DB < 400 MB, egress < 4 GB/mo, combined `mutation_receipts + audit_events` < 192 MiB (75% of 256 MiB), all 6 cron jobs succeeding | Prune/vacuum or upgrade to Pro before widening |
-| Self-service readiness (*requires the self-service release*) | Backup → migrations → `beta-email` → frontend upload completed and self-service rehearsal passed | Launch Jan 12 with manual approval fallback (`applications_open = true`, activation closed) as currently planned |
+| Self-service readiness (*requires the self-service release*) | Backup → `beta-email` → migrations → frontend upload completed and self-service rehearsal passed | Launch Jan 12 with manual approval fallback (`applications_open = true`, activation closed) as currently planned |
 | Denied-applicant safety review (*requires the self-service release*) | Full review of past `denied` rows completed before activation first opened for rehearsal, and re-checked for any newer `denied` rows before Jan 12, with `pilot_beadles.enabled = false` inserted for safety/misuse denials | Do not open self-service activation until review and inserts are complete |
 | Cohort / platform cap | Self-service (*requires the self-service release*): `60` active classes ceiling (25–30 beadle target × 2; adjustable by SQL without redeploy) and creation rate `allowance + 3` per account per 7 days. Manual fallback: 25–30 approved beadles | Lower ceiling or pause creation/approvals until latency and usage are reviewed |
 
@@ -358,11 +383,11 @@ Closing `manager_access_open` via `private.set_launch_state` stops existing bead
 | Pause new class creation only (*requires the self-service release*; existing beadles keep managing existing classes; stops new classes for manually approved beadles too) | `select private.set_class_capacity_controls(p_creation_open => false, p_note => 'pause class creation');` |
 | Pause extra-slot capacity requests only (*requires the self-service release*) | `select private.set_class_capacity_controls(p_requests_open => false, p_note => 'pause capacity requests');` |
 | Adjust platform active-class ceiling without redeploy (*requires the self-service release*) | `select private.set_class_capacity_controls(p_active_class_ceiling => 60, p_note => 'adjust active class ceiling');` |
-| Roll back self-service to manual approval (*requires the self-service release*; existing classes and records stay) | Close activation (and creation if needed) with `select private.set_class_capacity_controls(p_activation_open => false, p_creation_open => false, p_note => 'rollback self-service');`, then reopen manual applications with `select private.set_launch_state(p_applications_open => true, p_note => 'reopen manual intake');`. Do **not** use `private.set_manager_access_open(false, true)` (bulk-disabling `pilot_beadles` now reads as suspension) |
+| Roll back self-service to manual approval (*requires the self-service release*; existing classes and records stay) | Close activation and requests but keep class creation open for approved beadles with `select private.set_class_capacity_controls(p_activation_open => false, p_creation_open => true, p_requests_open => false, p_note => 'rollback to manual approval');`, then reopen manual applications with `select private.set_launch_state(p_applications_open => true, p_note => 'reopen manual intake');`. Do **not** use `private.set_manager_access_open(false, true)` (bulk-disabling `pilot_beadles` now reads as suspension) |
 | Pause manager writes for all beadles, including existing ones (keeps student read-only history up; approvals preserved) | `select private.set_launch_state(p_manager_access_open => false, p_note => 'emergency pause');` |
 | Put entire workspace back on pre-launch hold | `select private.set_launch_state(false, false, true, 'emergency hold');` |
 | Suspend one compromised/non-compliant beadle (existing row) | `update public.pilot_beadles set enabled = false where user_id = '<auth-user-uuid>' returning user_id;` |
 | Preemptively suspend an account before self-activation (*requires the self-service release*; no `pilot_beadles` row yet) | `insert into public.pilot_beadles (user_id, enabled) select u.id, false from auth.users u where u.id = '<auth-user-uuid>' on conflict (user_id) do update set enabled = false returning user_id, enabled;` |
 | Pause all automated email sending | `update private.beta_settings set email_notice_version = null where id;` |
-| Inspect launch switch audit trail | `select * from private.launch_control_history order by id desc limit 20;` |
-| Roll back frontend assets | Cloudflare Dashboard → `beadle-app` → Deployments → Rollback (does not touch DB) |
+| Inspect launch switch audit trail | `select * from private.launch_control_history order by id desc limit 20;` and (*requires the self-service release*) `select * from private.class_capacity_history order by id desc limit 20;` |
+| Roll back frontend assets | Cloudflare Dashboard → `beadle-app` → Deployments → Rollback (does not touch DB). After the self-service release, follow [Roll back the self-service frontend](#roll-back-the-self-service-frontend) too, or demo feedback stops working |

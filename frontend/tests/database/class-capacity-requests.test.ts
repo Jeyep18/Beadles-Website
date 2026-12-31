@@ -175,6 +175,34 @@ describe("class capacity requests", () => {
     ]) });
   });
 
+  it("does not count classes past their deletion date toward the personal limit", async () => {
+    await db.query("update public.pilot_beadles set enabled = true, class_allowance = 2 where user_id = $1", [uid(5)]);
+    await create(5);
+    await create(5);
+    await expect(create(5)).rejects.toThrow("Class limit reached.");
+    await db.query(
+      `update public.classes set term_start_month = term_start_month - interval '1 year',
+         term_end_month = term_end_month - interval '1 year',
+         delete_after = private.compute_class_delete_after((term_end_month - interval '1 year')::date)
+       where id = (select id from public.classes where main_beadle_id = $1 limit 1)`, [uid(5)]);
+    await expect(request(5)).rejects.toThrow("Class slots still available.");
+    await create(5);
+    await expect(create(5)).rejects.toThrow("Class limit reached.");
+  });
+
+  it("advertises activation only while manager access is open and the workspace is not on hold", async () => {
+    const advertised = async () =>
+      (await db.query<{ open: boolean }>("select (public.launch_status()->>'activation_open')::boolean open")).rows[0]!.open;
+    await db.query("select private.set_launch_state(p_app_hold => false)");
+    expect(await advertised()).toBe(true);
+    await db.query("select private.set_launch_state(p_manager_access_open => false)");
+    expect(await advertised()).toBe(false);
+    await db.query("select private.set_launch_state(p_manager_access_open => true, p_app_hold => true)");
+    expect(await advertised()).toBe(false);
+    await db.query("select private.set_launch_state(p_app_hold => false)");
+    expect(await advertised()).toBe(true);
+  });
+
   it("can decline while suspended and purges expired requests with their audits", async () => {
     const { id } = await request(3);
     await db.query("update public.pilot_beadles set enabled=false where user_id=$1", [uid(3)]);

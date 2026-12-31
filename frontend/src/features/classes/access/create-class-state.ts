@@ -73,10 +73,10 @@ export function resolveCreateClassState(
     status === "active" && data.managerAccessOpen !== false;
 
   let state: CreateClassState;
-  if (data.managerAccessOpen === false) {
-    state = "access-paused";
-  } else if (status === "suspended") {
+  if (status === "suspended") {
     state = "suspended";
+  } else if (data.managerAccessOpen === false) {
+    state = "access-paused";
   } else if (status === "none") {
     if (!activationOpen) {
       state = "apply-instead";
