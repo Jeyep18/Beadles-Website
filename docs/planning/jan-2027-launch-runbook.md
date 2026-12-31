@@ -1,6 +1,6 @@
 # Beadles++ January 2027 launch runbook
 
-Updated December 31, 2026 (`Asia/Manila`). Single operational playbook for the **Jan 4** public demo & feedback campaign, **Jan 5–9** synthetic production rehearsal, **Jan 11** go/no-go decision, and **Jan 12** early-access launch. The December 24 verified baseline below is preserved as recorded history; self-service steps marked *requires the self-service release* are not yet deployed or accepted.
+Updated December 31, 2026 (`Asia/Manila`). Single operational playbook for the **Jan 4** public demo & feedback campaign, **Jan 5–9** synthetic production rehearsal, **Jan 11** go/no-go decision, and **Jan 12** early-access launch. The self-service release went live on December 31, 2026 with every switch closed, so steps marked *requires the self-service release* are now available. They are not accepted until the Jan 5–9 rehearsal passes. The December 24 baseline is kept as history.
 
 Related docs:
 - [First-intake launch checklist](first-intake-checklist.md)
@@ -8,9 +8,25 @@ Related docs:
 - [Operations runbook](../../backend/STAGING_OPERATIONS_RUNBOOK.md)
 - [Backup runbook](../../backend/STAGING_BACKUP_RUNBOOK.md)
 
-## Verified release baseline (December 24, 2026)
+## Live release (December 31, 2026)
 
 | Layer | Current verified state |
+| --- | --- |
+| Deployed source | `28372b5` (PRs #27–#34), tag `release-2026-12-31` |
+| Cloudflare Pages (`beadle-app`) | Deployment `6f43134a` · bundle `index-nsAewjlt.js` · rollback target `449be6cc` (source `75e7eb5`), only with the [notice rollback](#roll-back-the-self-service-frontend) |
+| Supabase project | `beadle-m1-staging` · 27/27 migrations applied, through `20261231150000` |
+| Edge Function | `beta-email` version 10 · `ACTIVE` |
+| Privacy & email notice version | `2026-12-31` |
+| Launch switches | `applications_open = false`, `manager_access_open = false`, `app_hold = true`, `applicant_emails_enabled = false` |
+| Self-service switches | activation, creation and requests all `false` · active-class ceiling `60` |
+| Release checks | Encrypted backup restored and decrypted · public pages load · one synthetic demo response stored |
+| Not verified | Hosted Google sign-in, access rules between accounts, physical phones and inbox delivery on this release (Jan 5–9 rehearsal) |
+
+Feedback limits, scheduled jobs, backup procedure and deferred items are unchanged from the table below.
+
+## Previous baseline (December 24, 2026)
+
+| Layer | Verified state on December 24 |
 | --- | --- |
 | Git `main` (deployed source) | `c7f2c71` (PRs #3–#19 merged; P0, P1 non-deferred, P2-1/2/3/5 complete) |
 | Cloudflare Pages (`beadle-app`) | `https://beadle-app.pages.dev` · deployment `c94ea44c` · bundle `index-CSlRNJo3.js` (direct upload via Wrangler) · rollback target `3f85131f` |
@@ -121,7 +137,7 @@ Run one bounded synthetic rehearsal on `https://beadle-app.pages.dev` before Jan
 
 ### Self-service release deployment order (requires the self-service release)
 
-If deploying self-service class management before rehearsal, follow this exact order (each hosted mutation requires explicit authorization):
+**Completed December 31, 2026. Do not run it again.** Steps 1 to 5 are done; continue at step 6. The order used was:
 
 1. Take and verify an off-PC encrypted backup (`node backend/scripts/backup-hosted.mjs --passphrase-file <path-to-passphrase-file>`) and upload to Google Drive `Beadles++ Backups`.
 2. Deploy the updated `beta-email` Edge Function. It works before and after the migrations, and adds pending capacity requests to the 08:00 digest once they exist.
