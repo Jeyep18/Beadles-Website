@@ -6,6 +6,11 @@ export {
   type CreateClassState,
 } from "./create-class-state";
 export { AtLimitPanel, type AtLimitPanelProps } from "./at-limit-panel";
+export { ClassSlotRequestSection } from "./class-slot-request";
+export {
+  canRequestMoreClassSlots,
+  resolveClassSlotRequestState,
+} from "./slot-request-state";
 export {
   ResponsibilityAcknowledgment,
   type AcknowledgmentMode,

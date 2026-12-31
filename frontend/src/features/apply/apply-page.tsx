@@ -36,6 +36,8 @@ import { isInAppBrowser, OPEN_IN_BROWSER } from "@/features/auth/policy";
 import { acknowledgeTour, markOnboardingSeen } from "@/features/auth/onboarding";
 import {
   AtLimitPanel,
+  canRequestMoreClassSlots,
+  ClassSlotRequestSection,
   CreationPausedCard,
   resolveCreateClassState,
   SuspendedAccessCard,
@@ -691,6 +693,7 @@ function SignedInApplyView({
   const { controller } = useAuth();
   const gateway = useContext(ClassesContext);
   const paused = useVerificationPaused();
+  const [keepSlotRequestMounted, setKeepSlotRequestMounted] = useState(false);
   useEffect(clearApplyIntent, [userId]);
   const classesQuery = useClassesData(userId);
 
@@ -807,6 +810,39 @@ function SignedInApplyView({
         secondaryAction={signOutButton}
       />
     );
+  } else if (
+    keepSlotRequestMounted ||
+    (!(launchStatusFailed && !accessClosed) && access.state === "at-limit")
+  ) {
+    body = (
+      <AtLimitPanel
+        usedSlots={access.usedSlots}
+        classAllowance={access.classAllowance}
+        variant="page"
+        headingLevel="h2"
+        hasPrimaryRequestAction={canRequestMoreClassSlots({
+          usedSlots: access.usedSlots,
+          classAllowance: access.classAllowance,
+          capacityRequests: data.capacityRequests,
+          capacityRequestsOpen: access.capacityRequestsOpen,
+        })}
+        requestAction={
+          data.capacityRequests !== undefined ? (
+            <ClassSlotRequestSection
+              gateway={gateway}
+              userId={userId}
+              usedSlots={access.usedSlots}
+              classAllowance={access.classAllowance}
+              capacityRequests={data.capacityRequests}
+              capacityRequestsOpen={access.capacityRequestsOpen}
+              onKeepMountedChange={setKeepSlotRequestMounted}
+            />
+          ) : undefined
+        }
+        onBackClick={handleStudentContinue}
+        secondaryAction={signOutButton}
+      />
+    );
   } else if (launchStatusFailed && !accessClosed) {
     if (hasManagerRow) {
       body = (
@@ -896,17 +932,6 @@ function SignedInApplyView({
         </div>
       );
     }
-  } else if (access.state === "at-limit") {
-    body = (
-      <AtLimitPanel
-        usedSlots={access.usedSlots}
-        classAllowance={access.classAllowance}
-        variant="page"
-        headingLevel="h2"
-        onBackClick={handleStudentContinue}
-        secondaryAction={signOutButton}
-      />
-    );
   } else if (access.state === "needs-acknowledgment" && !access.isActiveManager) {
     body = (
       <Card className="min-w-0 gap-4 py-5">

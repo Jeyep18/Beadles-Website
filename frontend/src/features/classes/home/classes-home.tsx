@@ -1,5 +1,5 @@
 import { SelectionIndicator } from "@/components/ui/selection-indicator";
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -50,6 +50,7 @@ import { JoinClassForm, OwnJoinRequestsList } from "../join/join-form";
 import { useDemo } from "@/features/demo/demo-context";
 import {
   AtLimitPanel,
+  ClassSlotRequestSection,
   CreationPausedNotice,
   formatClassSlotUsage,
   resolveCreateClassState,
@@ -159,7 +160,22 @@ function ClassesHomeBody({
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [semesterFilter, setSemesterFilter] = useState<SemesterFilter>("all");
   const [archivedOpen, setArchivedOpen] = useState(false);
+  const [keepSlotRequestMounted, setKeepSlotRequestMounted] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const slotUsageRef = useRef<HTMLParagraphElement>(null);
+  const prevKeepMountedRef = useRef(false);
+
+  useEffect(() => {
+    const wasKept = prevKeepMountedRef.current;
+    prevKeepMountedRef.current = keepSlotRequestMounted;
+    if (
+      wasKept &&
+      !keepSlotRequestMounted &&
+      document.activeElement === document.body
+    ) {
+      slotUsageRef.current?.focus();
+    }
+  }, [keepSlotRequestMounted]);
 
   const data = query.data;
 
@@ -220,6 +236,8 @@ function ClassesHomeBody({
   const ownRequests = data.requests.filter((req) => req.user_id === userId);
   const hasInvite = Boolean(readInviteIntent());
   const access = resolveCreateClassState(userId, data, launchStatus.data);
+  const keepSlotPanel =
+    keepSlotRequestMounted && access.state !== "suspended";
   const showCreateAction = !demo && access.canStartCreate;
   const showApplyPrompt =
     !demo &&
@@ -231,7 +249,7 @@ function ClassesHomeBody({
             data.application?.status === "approved"))));
 
   // Empty state when the user belongs to 0 classes
-  if (data.classes.length === 0) {
+  if (data.classes.length === 0 && !keepSlotPanel) {
     return (
       <section className="grid min-w-0 gap-5">
         <header className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-3">
@@ -472,52 +490,62 @@ function ClassesHomeBody({
         </div>
       </div>
 
-      {/* Keep slot usage and at-limit guidance visible even when search/filters hide managed classes */}
-      {managing.length === 0 && access.isActiveManager && !demo && (
-        <div className="grid min-w-0 gap-3">
-          <p className="text-xs font-medium text-muted-foreground tabular-nums">
-            {formatClassSlotUsage(access.usedSlots, access.classAllowance)}
-          </p>
-          {access.state === "at-limit" && (
-            <AtLimitPanel
-              usedSlots={access.usedSlots}
-              classAllowance={access.classAllowance}
-              variant="inline"
-            />
-          )}
-        </div>
-      )}
-
-      {/* Managing section pinned on top */}
-      {managing.length > 0 && (
-        <section className="beadle-page-enter grid min-w-0 gap-3" aria-label="Managing">
+      {/* Managing section pinned on top with one stable slot-request mount */}
+      {(managing.length > 0 ||
+        (access.isActiveManager && !demo) ||
+        keepSlotPanel) && (
+        <section
+          className="beadle-page-enter grid min-w-0 gap-3"
+          aria-label="Managing"
+        >
           <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
-            <div className="flex items-center gap-2">
-              <h2 className="text-sm font-semibold tracking-tight text-foreground">
-                Managing
-              </h2>
-              <Badge variant="brand" className="tabular-nums">
-                {managing.length}
-              </Badge>
-            </div>
+            {managing.length > 0 && (
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                  Managing
+                </h2>
+                <Badge variant="brand" className="tabular-nums">
+                  {managing.length}
+                </Badge>
+              </div>
+            )}
             {access.isActiveManager && !demo && (
-              <p className="text-xs font-medium text-muted-foreground tabular-nums">
+              <p
+                ref={slotUsageRef}
+                tabIndex={-1}
+                className="text-xs font-medium text-muted-foreground tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
                 {formatClassSlotUsage(access.usedSlots, access.classAllowance)}
               </p>
             )}
           </div>
-          {access.state === "at-limit" && !demo && (
+          {(access.state === "at-limit" || keepSlotPanel) && !demo && (
             <AtLimitPanel
               usedSlots={access.usedSlots}
               classAllowance={access.classAllowance}
               variant="inline"
+              requestAction={
+                data.capacityRequests !== undefined ? (
+                  <ClassSlotRequestSection
+                    gateway={gateway}
+                    userId={userId}
+                    usedSlots={access.usedSlots}
+                    classAllowance={access.classAllowance}
+                    capacityRequests={data.capacityRequests}
+                    capacityRequestsOpen={access.capacityRequestsOpen}
+                    onKeepMountedChange={setKeepSlotRequestMounted}
+                  />
+                ) : undefined
+              }
             />
           )}
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            {managing.map((row) => (
-              <ManagingClassCard key={row.id} row={row} data={data} />
-            ))}
-          </div>
+          {managing.length > 0 && (
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              {managing.map((row) => (
+                <ManagingClassCard key={row.id} row={row} data={data} />
+              ))}
+            </div>
+          )}
         </section>
       )}
 

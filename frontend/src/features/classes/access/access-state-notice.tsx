@@ -1,4 +1,9 @@
-import type { ReactNode } from "react";
+import {
+  useContext,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { Link } from "@tanstack/react-router";
 import { Info, PauseCircle, ShieldAlert } from "lucide-react";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
@@ -11,9 +16,19 @@ import {
   CardHeader,
 } from "@/components/ui/card";
 import { APPLY_PATH } from "@/features/apply/apply-intent";
+import { AuthContext } from "@/features/auth/context";
+import { useDemo } from "@/features/demo/demo-context";
+import { ClassesContext } from "../context";
+import type { ClassesGateway } from "../gateway";
 import { getPrivacyContact } from "../model";
+import { useClassesData } from "../queries";
 import { AtLimitPanel } from "./at-limit-panel";
+import { ClassSlotRequestSection } from "./class-slot-request";
+import { canRequestMoreClassSlots } from "./slot-request-state";
 import type { ClassAccessSummary } from "./create-class-state";
+
+const noAuthSubscription = () => () => {};
+const noAuthState = () => null;
 
 export function SupportContactInline() {
   const contact = getPrivacyContact();
@@ -157,26 +172,95 @@ export function CreationPausedCard({
   );
 }
 
-export function CreateClassBlockedCard({
+function CreateClassAtLimitWithRequest({
   access,
+  gateway,
+  userId,
+  onKeepMountedChange,
 }: {
   access: ClassAccessSummary;
+  gateway: ClassesGateway;
+  userId: string;
+  onKeepMountedChange: (keepMounted: boolean) => void;
 }) {
-  if (access.state === "at-limit") {
-    return (
-      <AtLimitPanel
-        usedSlots={access.usedSlots}
-        classAllowance={access.classAllowance}
-        variant="page"
-      />
-    );
-  }
+  const { data } = useClassesData(userId);
+  const capacityRequests = data?.capacityRequests;
+  const hasRequestUi = capacityRequests !== undefined;
+
+  return (
+    <AtLimitPanel
+      usedSlots={access.usedSlots}
+      classAllowance={access.classAllowance}
+      variant="page"
+      hasPrimaryRequestAction={canRequestMoreClassSlots({
+        usedSlots: access.usedSlots,
+        classAllowance: access.classAllowance,
+        capacityRequests,
+        capacityRequestsOpen: access.capacityRequestsOpen,
+      })}
+      requestAction={
+        hasRequestUi ? (
+          <ClassSlotRequestSection
+            gateway={gateway}
+            userId={userId}
+            usedSlots={access.usedSlots}
+            classAllowance={access.classAllowance}
+            capacityRequests={capacityRequests}
+            capacityRequestsOpen={access.capacityRequestsOpen}
+            onKeepMountedChange={onKeepMountedChange}
+          />
+        ) : undefined
+      }
+    />
+  );
+}
+
+export function CreateClassBlockedCard({
+  access,
+  keepSlotRequestMounted,
+  onKeepSlotRequestMountedChange,
+}: {
+  access: ClassAccessSummary;
+  keepSlotRequestMounted?: boolean;
+  onKeepSlotRequestMountedChange?: (keepMounted: boolean) => void;
+}) {
+  const authController = useContext(AuthContext);
+  const authState = useSyncExternalStore(
+    authController?.subscribe ?? noAuthSubscription,
+    authController?.getSnapshot ?? noAuthState,
+  );
+  const gateway = useContext(ClassesContext);
+  const demo = useDemo();
+  const [localKeepMounted, setLocalKeepMounted] = useState(false);
+  const isKeepMounted = keepSlotRequestMounted ?? localKeepMounted;
+  const handleKeepMountedChange =
+    onKeepSlotRequestMountedChange ?? setLocalKeepMounted;
 
   if (access.state === "suspended") {
     return (
       <section className="mx-auto grid w-full max-w-xl min-w-0 gap-4">
         <SuspendedAccessCard headingLevel="h1" />
       </section>
+    );
+  }
+
+  if (access.state === "at-limit" || isKeepMounted) {
+    if (!demo && gateway && authState?.status === "pending-access") {
+      return (
+        <CreateClassAtLimitWithRequest
+          access={access}
+          gateway={gateway}
+          userId={authState.userId}
+          onKeepMountedChange={handleKeepMountedChange}
+        />
+      );
+    }
+    return (
+      <AtLimitPanel
+        usedSlots={access.usedSlots}
+        classAllowance={access.classAllowance}
+        variant="page"
+      />
     );
   }
 

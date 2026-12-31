@@ -7,6 +7,7 @@ import { markOnboardingSeen, resetPreviewTour } from "@/features/auth/onboarding
 import type {
   BeadleApplication,
   BeadleContact,
+  CapacityRequest,
   ClassesGateway,
   ClassRecord,
   Enrollment,
@@ -33,6 +34,8 @@ import { createSyntheticWorkspace } from "./synthetic-workspace";
 export type PreviewRole =
   | "beadle"
   | "beadle-at-limit"
+  | "beadle-slot-pending"
+  | "beadle-slot-partial"
   | "beadle-closed"
   | "beadle-suspended"
   | "new-user"
@@ -46,6 +49,8 @@ export type PreviewRole =
 const PREVIEW_ROLES: readonly PreviewRole[] = [
   "beadle",
   "beadle-at-limit",
+  "beadle-slot-pending",
+  "beadle-slot-partial",
   "beadle-closed",
   "beadle-suspended",
   "new-user",
@@ -103,6 +108,8 @@ export function createDevPreviewGateways(role: PreviewRole): {
   const isBeadleAccount =
     role === "beadle" ||
     role === "beadle-at-limit" ||
+    role === "beadle-slot-pending" ||
+    role === "beadle-slot-partial" ||
     role === "beadle-closed" ||
     role === "beadle-suspended" ||
     role === "failure-offline" ||
@@ -195,10 +202,34 @@ export function createDevPreviewGateways(role: PreviewRole): {
       school_year: "2026-2027",
       units: 3,
       timezone: "Asia/Manila",
-      archived_at: role === "beadle-at-limit" ? null : `${daysAgo(20)}T12:00:00+08:00`,
+      archived_at:
+        role === "beadle-at-limit" ||
+        role === "beadle-slot-pending" ||
+        role === "beadle-slot-partial"
+          ? null
+          : `${daysAgo(20)}T12:00:00+08:00`,
       revision: 1,
       roster_revision: 1,
     },
+    ...(role === "beadle-slot-partial"
+      ? [
+          {
+            id: "cls-os",
+            main_beadle_id: BEADLE_ID,
+            title: "Operating Systems",
+            code: "CSMC322",
+            section: "ZC33Am",
+            term: "First semester 2026-2027",
+            semester: "first" as const,
+            school_year: "2026-2027",
+            units: 3,
+            timezone: "Asia/Manila",
+            archived_at: null,
+            revision: 1,
+            roster_revision: 1,
+          },
+        ]
+      : []),
     {
       id: "cls-discrete",
       main_beadle_id: OTHER_BEADLE_ID,
@@ -532,6 +563,60 @@ export function createDevPreviewGateways(role: PreviewRole): {
 
   const corrections: Correction[] = [];
 
+  const capacityRequests: CapacityRequest[] =
+    role === "beadle-slot-pending"
+      ? [
+          {
+            id: "cap-demo-pending",
+            user_id: BEADLE_ID,
+            requested_slots: 2,
+            reason:
+              "Assigned as beadle for two additional laboratory sections this semester.",
+            status: "pending",
+            granted_slots: null,
+            allowance_before: DEFAULT_CLASS_ALLOWANCE,
+            allowance_after: null,
+            decision_note: null,
+            created_at: `${daysAgo(0)}T09:30:00+08:00`,
+            reviewed_at: null,
+            notice_version: PRIVACY_NOTICE_VERSION,
+          },
+        ]
+      : role === "beadle-slot-partial"
+        ? [
+            {
+              id: "cap-demo-partial",
+              user_id: BEADLE_ID,
+              requested_slots: 3,
+              reason:
+                "Handling three sections for CS laboratory subjects this semester.",
+              status: "partially_approved",
+              granted_slots: 1,
+              allowance_before: 2,
+              allowance_after: 3,
+              decision_note:
+                "Added 1 class slot for now. Send another request once your fourth section is confirmed.",
+              created_at: `${daysAgo(3)}T08:15:00+08:00`,
+              reviewed_at: `${daysAgo(1)}T14:20:00+08:00`,
+              notice_version: PRIVACY_NOTICE_VERSION,
+            },
+            {
+              id: "cap-demo-declined",
+              user_id: BEADLE_ID,
+              requested_slots: 2,
+              reason: "Requesting extra slots ahead of midterms.",
+              status: "declined",
+              granted_slots: 0,
+              allowance_before: 2,
+              allowance_after: 2,
+              decision_note: "Please archive last semester's finished section first.",
+              created_at: `${daysAgo(14)}T10:00:00+08:00`,
+              reviewed_at: `${daysAgo(12)}T16:00:00+08:00`,
+              notice_version: PRIVACY_NOTICE_VERSION,
+            },
+          ]
+        : [];
+
   return createSyntheticWorkspace(
     {
       classes,
@@ -560,7 +645,8 @@ export function createDevPreviewGateways(role: PreviewRole): {
         : isBeadleAccount
           ? {
               status: "active",
-              classAllowance: DEFAULT_CLASS_ALLOWANCE,
+              classAllowance:
+                role === "beadle-slot-partial" ? 3 : DEFAULT_CLASS_ALLOWANCE,
               activatedAt: `${daysAgo(15)}T09:00:00+08:00`,
               responsibilityVersion: RESPONSIBILITY_VERSION,
             }
@@ -570,12 +656,13 @@ export function createDevPreviewGateways(role: PreviewRole): {
               activatedAt: null,
               responsibilityVersion: null,
             },
+      capacityRequests,
       launchStatus: {
         applicationsOpen: !selfServiceOpen,
         appHold: false,
         activationOpen: selfServiceOpen,
         classCreationOpen: selfServiceOpen,
-        capacityRequestsOpen: false,
+        capacityRequestsOpen: selfServiceOpen,
       },
       application,
       consentVersion,
