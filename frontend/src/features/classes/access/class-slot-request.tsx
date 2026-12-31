@@ -402,7 +402,7 @@ export function ClassSlotRequestSection({
         <form
           onSubmit={(event) => void handleSubmit(event)}
           noValidate
-          className="grid min-w-0 gap-3.5 rounded-[var(--radius-inner)] border border-border bg-card p-3.5 sm:p-4"
+          className="grid min-w-0 gap-3.5"
         >
           <div className="grid min-w-0 gap-1.5">
             <Label htmlFor={slotsFieldId}>How many more class slots?</Label>
