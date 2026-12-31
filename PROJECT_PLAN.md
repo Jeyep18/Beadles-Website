@@ -39,6 +39,19 @@ For real-use operations, extend John's existing runbooks with a contact for supp
 
 M5 is the pilot evaluation. Excuses, uploads, expanded reporting, monetization and wider rollout can follow the pilot separately.
 
+## Self-service class management (in progress)
+
+Approved 2026-12-31; **status: milestones 1 to 4 built and verified locally; release, rehearsal and acceptance pending** (not deployed). Manual application approval at `/apply` stays the tested fallback if this work is not ready by the January 11 go/no-go.
+
+- **Scope:** Any verified `@adnu.edu.ph` account can self-activate class management on first class creation after a one-time responsibility acknowledgment (no extra email code or operator approval). Beadles start with 2 active managed classes and may request extra slots in the app (up to 10) when at their limit, for John to review in `/operator` (reason required, one pending request per person; joined and archived classes do not count; allowances do not expire; reducing an allowance never removes classes). Decisions show in the app with no decision emails in this release; the 08:00 digest counts pending requests. Platform active-class ceiling starts at 60 (existing 25–30 beadle target × 2, adjustable by SQL without redeploy) with a creation rate of `allowance + 3` classes per account per 7 days. Separate owner-only SQL switches (activation, class creation, capacity requests) start closed and are managed via `private.set_class_capacity_controls(...)` alongside `private.set_launch_state(...)`; suspension uses `pilot_beadles.enabled = false`.
+- **Milestones:**
+  1. **Access and limits:** self-activation with one-time responsibility acknowledgment, default 2 / max 10 active-class allowance, platform ceiling (60), creation rate (`allowance + 3` per 7 days), `private.set_class_capacity_controls(...)`, and `pilot_beadles.enabled = false` suspension.
+  2. **Requests:** at-limit extra-slot request submission with required reason, one pending request per person, and in-app decision state.
+  3. **Operator review:** approve, partly approve, or decline capacity requests in `/operator`, plus pending-request counts in the 08:00 operator digest.
+  4. **Screens and copy:** self-service creation and acknowledgment flow, allowance/request UI, and `/apply` fallback when activation is closed.
+  5. **Full verification:** local checks (done 2026-12-31, including native PostgreSQL race tests with `npm run test:self-service-native --workspace @beadle/backend`), ordered release (encrypted backup, `beta-email` function, hosted migrations, immediate frontend upload), January 5–9 synthetic rehearsal, and January 11 go/no-go before opening switches.
+- **Exclusions:** registration outside AdNU, payments, semester expiry of allowances, automatic approval of extra slots, ownership transfer, and archive restore.
+
 ## Land one Privacy section
 
 Use one concise Privacy section accessible without signing in. Explain the actual data and purpose, applicable processing basis, who operates Beadle, recipients and hosting, retention, and how classmates can request access or corrections or raise concerns. Share the same notice through the class's existing channel before entering real records. Use a direct class communication route for anyone the channel misses. Keep the existing attendance process available for classmates who do not register. [NPC guidance on the right to be informed](https://privacy.gov.ph/the-right-to-be-informed/)

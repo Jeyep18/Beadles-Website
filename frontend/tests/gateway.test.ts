@@ -185,7 +185,8 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
         },
       ],
       privacy_consents: [
-        { notice_version: "2026-11-27", accepted_at: "2026-11-27T01:00:00Z" },
+        { notice_version: "2026-12-16", accepted_at: "2027-01-06T01:00:00Z" },
+        { notice_version: "2026-12-31", accepted_at: "2027-01-05T01:00:00Z" },
       ],
     };
     const rpc = vi.fn(async (name: string) => {
@@ -235,7 +236,7 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
     expect(data.canCreate).toBe(true);
     expect(data.patterns).toEqual(tableRows.class_schedule_patterns);
     expect(data.contacts).toEqual(tableRows.beadle_contacts);
-    expect(data.consentVersion).toBe("2026-11-27");
+    expect(data.consentVersion).toBe("2026-12-31");
     expect(data.summaries).toEqual([
       {
         class_id: "c1",
@@ -302,6 +303,44 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
     } as unknown as SupabaseClient);
     return { gateway, ordersByTable, rangesByTable };
   }
+
+  it("reads the public capacity switches", async () => {
+    const rpc = vi.fn().mockResolvedValue({ data: {
+      applications_open: false, app_hold: false, activation_open: true,
+      class_creation_open: false, capacity_requests_open: true,
+    }, error: null });
+    const gateway = createClassesGateway({ rpc } as unknown as SupabaseClient);
+    expect(await gateway.launchStatus!()).toEqual({
+      applicationsOpen: false, appHold: false, activationOpen: true,
+      classCreationOpen: false, capacityRequestsOpen: true,
+    });
+  });
+
+  it("loads the caller's capacity requests and maps pending conflicts", async () => {
+    const rows = [{ id: "request", user_id: "u1", status: "pending" }];
+    const { gateway } = makePaginatedMock({ class_capacity_requests: rows });
+    expect((await gateway.load("u1")).capacityRequests).toEqual(rows);
+    const rpc = vi.fn().mockResolvedValue({ error: { message: "Capacity request already pending." } });
+    const commands = createClassesGateway({ rpc } as unknown as SupabaseClient);
+    await expect(commands.command("request_class_capacity", {}, "op-1"))
+      .rejects.toThrow("You already have a pending request for more class slots.");
+  });
+
+  it("distinguishes no approval, suspension and active approval", async () => {
+    for (const status of ["none", "suspended", "active"]) {
+      const { gateway } = makePaginatedMock({
+        pilot_beadles: status === "none" ? [] : [{
+          enabled: status === "active", class_allowance: 4,
+          activated_at: "2026-12-31", responsibility_version: "2026-12-31",
+        }],
+      });
+      expect((await gateway.load("u1")).managerAccess).toEqual({
+        status, classAllowance: status === "none" ? 2 : 4,
+        activatedAt: status === "none" ? null : "2026-12-31",
+        responsibilityVersion: status === "none" ? null : "2026-12-31",
+      });
+    }
+  });
 
   it("paginates enrollments and join requests past 1,000 rows with deterministic ordering", async () => {
     const enrollments = Array.from({ length: 2350 }, (_, i) => ({
@@ -484,6 +523,12 @@ describe("V3 classes and attendance gateways with mocked transport", () => {
         "Class limit reached.",
         "Class limit reached. Archive a finished class before creating another.",
       ],
+      ["Manager activation is closed.", "New manager access is paused. Please try again later."],
+      ["Manager access is suspended.", "Your manager access is suspended. Contact the operator."],
+      ["Manager responsibilities have changed.", "Review the latest manager responsibilities before continuing."],
+      ["Class creation is closed.", "New classes are paused. You can still manage existing classes."],
+      ["Platform class capacity reached.", "All class slots are in use. Please try again later."],
+      ["Weekly class creation limit reached.", "You have reached your seven-day class creation limit. Please try again later."],
       [WRITE_BUDGET_MESSAGE, WRITE_BUDGET_MESSAGE],
     ] as const) {
       rpc.mockResolvedValueOnce({ data: null, error: { message: serverMsg } });

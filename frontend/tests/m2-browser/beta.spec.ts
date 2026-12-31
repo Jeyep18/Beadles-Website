@@ -265,3 +265,209 @@ test("public landing and application intake reflect early access", async ({ page
   await expect(page.getByText("Use your verified @adnu.edu.ph Google account.")).toBeVisible();
   await expect(page.getByRole("link", { name: "Try the demo" })).toHaveAttribute("href", "/demo");
 });
+
+test("operator reviews class slot requests and adjusts manager limits on /operator", async ({ page }) => {
+  await mockReview(page, "operator");
+  const reviewCalls: Array<Record<string, unknown>> = [];
+  const adjustCalls: Array<Record<string, unknown>> = [];
+  let allowance = 2;
+  let pendingRequests = [
+    {
+      id: "00000000-0000-4000-8000-000000000201",
+      user_id: "00000000-0000-4000-8000-000000000301",
+      name: "Fictional Manager",
+      email: "fictional-manager@adnu.edu.ph",
+      active_classes: 2,
+      class_allowance: allowance,
+      enabled: true,
+      requested_slots: 3,
+      reason: "Handling two additional lab sections",
+      created_at: now,
+    },
+    {
+      id: "00000000-0000-4000-8000-000000000202",
+      user_id: "00000000-0000-4000-8000-000000000302",
+      name: null,
+      email: "suspended-manager@adnu.edu.ph",
+      active_classes: 1,
+      class_allowance: 2,
+      enabled: false,
+      requested_slots: 1,
+      reason: "Suspended account request",
+      created_at: now,
+    },
+  ];
+  const decisions: Array<Record<string, unknown>> = [];
+
+  await page.route(`${project}/rest/v1/rpc/operator_overview`, (route) =>
+    route.fulfill({
+      json: {
+        generated_at: now,
+        launch: {
+          applications_open: false,
+          manager_access_open: true,
+          app_hold: false,
+          applicant_emails_enabled: false,
+          activation_open: true,
+          creation_open: false,
+          requests_open: true,
+          active_class_ceiling: 60,
+          last_change: {
+            at: now,
+            setting: "class_capacity",
+            value: { activation_open: true, creation_open: false, requests_open: true, active_class_ceiling: 60 },
+            note: null,
+          },
+        },
+        pending_count: 1,
+        pending_applications: [
+          {
+            id: applicationId,
+            applicant_name: "Disabled Applicant",
+            applicant_email: "disabled-applicant@adnu.edu.ph",
+            referral_source: null,
+            submitted_at: now,
+            previously_disabled: true,
+          },
+        ],
+        recent_decisions: [],
+        beta_feedback: [],
+        demo_feedback: [],
+        email_counts: { pending: 0, failed: 0, needs_review: 0 },
+        email_issues: [],
+        capacity_summary: {
+          active_managers: 1,
+          active_classes: 3,
+          suspended: 1,
+          pending: pendingRequests.length,
+        },
+        managers: [
+          {
+            user_id: "00000000-0000-4000-8000-000000000301",
+            email: "fictional-manager@adnu.edu.ph",
+            name: "Fictional Manager",
+            enabled: true,
+            class_allowance: allowance,
+            active_classes: 2,
+            activated_at: now,
+          },
+          {
+            user_id: "00000000-0000-4000-8000-000000000302",
+            email: "suspended-manager@adnu.edu.ph",
+            name: null,
+            enabled: false,
+            class_allowance: 2,
+            active_classes: 1,
+            activated_at: null,
+          },
+        ],
+        capacity_requests: pendingRequests,
+        capacity_decisions: decisions,
+      },
+    }),
+  );
+
+  await page.route(`${project}/rest/v1/rpc/review_class_capacity`, (route) => {
+    const body = route.request().postDataJSON() as {
+      p_request_id: string;
+      p_granted_slots: number;
+      p_note: string | null;
+    };
+    reviewCalls.push(body);
+    const before = allowance;
+    allowance += body.p_granted_slots;
+    pendingRequests = pendingRequests.filter((r) => r.id !== body.p_request_id);
+    const result = {
+      id: body.p_request_id,
+      status: body.p_granted_slots === 0 ? "declined" : body.p_granted_slots === 3 ? "approved" : "partially_approved",
+      granted_slots: body.p_granted_slots,
+      allowance_before: before,
+      allowance_after: allowance,
+      decision_note: body.p_note,
+      reviewed_at: now,
+    };
+    decisions.unshift({
+      ...result,
+      user_id: "00000000-0000-4000-8000-000000000301",
+      email: "fictional-manager@adnu.edu.ph",
+      name: "Fictional Manager",
+      requested_slots: 3,
+    });
+    return route.fulfill({ json: result });
+  });
+
+  await page.route(`${project}/rest/v1/rpc/adjust_class_capacity`, (route) => {
+    const body = route.request().postDataJSON() as {
+      p_user_id: string;
+      p_class_allowance: number;
+      p_expected_allowance: number;
+      p_note: string;
+    };
+    adjustCalls.push(body);
+    if (body.p_expected_allowance !== allowance) {
+      return route.fulfill({ status: 409, json: { code: "PT409", message: "Class allowance changed." } });
+    }
+    const before = allowance;
+    allowance = body.p_class_allowance;
+    return route.fulfill({ json: { user_id: body.p_user_id, allowance_before: before, allowance_after: allowance } });
+  });
+
+  await page.goto("/operator");
+  await expect(page.getByRole("heading", { name: "Class slot requests (2)" })).toBeVisible();
+  await expect(page.getByText("3 of 60")).toBeVisible();
+  await expect(page.getByText(/Last change:.*activation open/i)).toBeVisible();
+
+  const disabledAppRow = page.getByText("Disabled Applicant").locator("xpath=ancestor::li");
+  await expect(disabledAppRow.getByText(/restore.*runbook/i)).toBeVisible();
+  await expect(disabledAppRow.getByRole("button", { name: "Approve" })).toBeDisabled();
+
+  const suspendedRow = page.getByText("Suspended account request").locator("xpath=ancestor::li");
+  await expect(suspendedRow.getByRole("button", { name: /Approve/i })).toHaveCount(0);
+  await expect(suspendedRow.getByRole("button", { name: "Decline" })).toBeEnabled();
+
+  const activeRow = page.getByText("Handling two additional lab sections").locator("xpath=ancestor::li");
+  await activeRow.getByRole("button", { name: "Approve fewer" }).click();
+  await activeRow.getByRole("spinbutton").fill("2");
+  await activeRow.getByRole("textbox", { name: /visible to the requester/i }).fill("Extra section");
+  await activeRow.getByRole("button", { name: "Yes, approve" }).click();
+
+  await expect(page.getByRole("heading", { name: "Class slot requests (1)" })).toBeVisible();
+  expect(reviewCalls).toEqual([
+    {
+      p_request_id: "00000000-0000-4000-8000-000000000201",
+      p_granted_slots: 2,
+      p_note: "Extra section",
+    },
+  ]);
+
+  await page.getByText("Recent slot decisions").click();
+  await expect(page.getByText("Note: Extra section")).toBeVisible();
+
+  const managerRow = page.getByText("2 of 4 active classes").locator("xpath=ancestor::li");
+  await managerRow.getByRole("button", { name: "Change limit" }).click();
+  await managerRow.getByRole("spinbutton").fill("3");
+  await managerRow.getByRole("textbox", { name: /Reason/i }).fill("Term adjustment");
+  await managerRow.getByRole("button", { name: "Save limit" }).click();
+
+  await expect(page.getByText("2 of 3 active classes")).toBeVisible();
+  expect(adjustCalls).toEqual([
+    {
+      p_user_id: "00000000-0000-4000-8000-000000000301",
+      p_class_allowance: 3,
+      p_expected_allowance: 4,
+      p_note: "Term adjustment",
+    },
+  ]);
+});
+
+test("suspended manager application refusal explains restore step on /beta-review", async ({ page }) => {
+  await mockReview(page, "operator");
+  await page.route(`${project}/rest/v1/rpc/decide_beta_application`, (route) =>
+    route.fulfill({ status: 403, json: { code: "42501", message: "Manager access is suspended." } }),
+  );
+  await page.goto(path);
+  await page.getByRole("button", { name: "Approve beadle" }).click();
+  const alert = page.getByRole("alert");
+  await expect(alert).toContainText(/restore the account first/i);
+  await expect(alert).not.toContainText(/could not be confirmed/i);
+});

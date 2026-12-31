@@ -96,6 +96,7 @@ describe("public launch hardening (real embedded PostgreSQL)", () => {
     }
     await db.query("insert into public.pilot_beadles(user_id) values($1)", [uid(1)]);
     await db.query("select private.set_manager_access_open(true)");
+    await db.query("select private.set_class_capacity_controls(p_creation_open => true)");
 
     const created = await m2(db, 1, "create_class", {
       title: "Synthetic Hardening",
@@ -452,7 +453,7 @@ describe("public launch hardening (real embedded PostgreSQL)", () => {
     const purged = await db.query<{ r: { applications: number; feedback: number } }>(
       "select private.purge_expired_applications_and_feedback() r",
     );
-    expect(purged.rows[0]!.r).toEqual({ applications: 1, feedback: 1 });
+    expect(purged.rows[0]!.r).toEqual({ applications: 1, feedback: 1, capacity_requests: 0 });
     expect(await count("select count(*) n from public.audit_events where entity_id=$1", [oldApp])).toBe(0);
     expect(await count("select count(*) n from public.beadle_applications where user_id=$1", [uid(1)])).toBe(1);
     expect(await count("select count(*) n from public.beadle_applications where user_id=$1", [uid(6)])).toBe(0);

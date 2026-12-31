@@ -1,5 +1,5 @@
 import { SelectionIndicator } from "@/components/ui/selection-indicator";
-import { useContext, useRef, useState } from "react";
+import { useContext, useEffect, useRef, useState } from "react";
 import { Link } from "@tanstack/react-router";
 import {
   AlertTriangle,
@@ -48,12 +48,21 @@ import type {
 import { readInviteIntent } from "../invite-intent";
 import { JoinClassForm, OwnJoinRequestsList } from "../join/join-form";
 import { useDemo } from "@/features/demo/demo-context";
+import {
+  AtLimitPanel,
+  ClassSlotRequestSection,
+  CreationPausedNotice,
+  formatClassSlotUsage,
+  resolveCreateClassState,
+  SuspendedAccessNotice,
+} from "../access";
 import { formatPattern } from "../model";
 import {
   classListFor,
   classRole,
   patternsFor,
   useClassesData,
+  useLaunchStatus,
 } from "../queries";
 import {
   formatClassSemester,
@@ -146,11 +155,27 @@ function ClassesHomeBody({
 }) {
   const query = useClassesData(userId);
   const demo = useDemo();
+  const launchStatus = useLaunchStatus({ enabled: !demo });
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState<RoleFilter>("all");
   const [semesterFilter, setSemesterFilter] = useState<SemesterFilter>("all");
   const [archivedOpen, setArchivedOpen] = useState(false);
+  const [keepSlotRequestMounted, setKeepSlotRequestMounted] = useState(false);
   const searchRef = useRef<HTMLInputElement>(null);
+  const slotUsageRef = useRef<HTMLParagraphElement>(null);
+  const prevKeepMountedRef = useRef(false);
+
+  useEffect(() => {
+    const wasKept = prevKeepMountedRef.current;
+    prevKeepMountedRef.current = keepSlotRequestMounted;
+    if (
+      wasKept &&
+      !keepSlotRequestMounted &&
+      document.activeElement === document.body
+    ) {
+      slotUsageRef.current?.focus();
+    }
+  }, [keepSlotRequestMounted]);
 
   const data = query.data;
 
@@ -210,20 +235,31 @@ function ClassesHomeBody({
 
   const ownRequests = data.requests.filter((req) => req.user_id === userId);
   const hasInvite = Boolean(readInviteIntent());
-  const accessClosed = data.managerAccessOpen === false;
+  const access = resolveCreateClassState(userId, data, launchStatus.data);
+  const keepSlotPanel =
+    keepSlotRequestMounted && access.state !== "suspended";
+  const showCreateAction = !demo && access.canStartCreate;
+  const showApplyPrompt =
+    !demo &&
+    (access.state === "apply-instead" ||
+      (access.state === "access-paused" &&
+        !data.canCreate &&
+        ((data.managerAccess?.status ?? "none") === "none" ||
+          (data.managerAccess?.status === "active" &&
+            data.application?.status === "approved"))));
 
   // Empty state when the user belongs to 0 classes
-  if (data.classes.length === 0) {
+  if (data.classes.length === 0 && !keepSlotPanel) {
     return (
       <section className="grid min-w-0 gap-5">
         <header className="flex min-h-11 min-w-0 flex-wrap items-center justify-between gap-3">
           <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">
             Classes
           </h1>
-          {data.canCreate && (
-            <Button asChild size="sm">
+          {showCreateAction && (
+            <Button asChild variant="secondary" size="sm">
               <Link to="/classes/new">
-                <Plus className="size-4" aria-hidden="true" />
+                <Plus className="size-4 text-brand-text" aria-hidden="true" />
                 Create class
               </Link>
             </Button>
@@ -231,7 +267,11 @@ function ClassesHomeBody({
         </header>
 
         {query.isError && <RefreshWarning />}
-        {accessClosed && <ManagerAccessClosedBanner />}
+        {access.state === "access-paused" && <ManagerAccessClosedBanner />}
+        {!demo && access.state === "suspended" && <SuspendedAccessNotice />}
+        {!demo && access.state === "creation-paused" && (
+          <CreationPausedNotice isActiveManager={access.isActiveManager} />
+        )}
 
         <div className="grid min-h-[320px] min-w-0 content-start gap-4">
           <Card className="mx-auto w-full max-w-xl min-w-0">
@@ -271,16 +311,16 @@ function ClassesHomeBody({
 
               <JoinClassForm gateway={gateway} userId={userId} compact />
 
-              {data.canCreate ? (
+              {showCreateAction ? (
                 <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-4 text-sm text-muted-foreground">
                   <span>Setting up attendance for a section?</span>
                   <Button asChild variant="outline" size="sm">
                     <Link to="/classes/new">Create a class</Link>
                   </Button>
                 </div>
-              ) : (
+              ) : showApplyPrompt ? (
                 <BeadleBetaPrompt data={data} />
-              )}
+              ) : null}
             </CardContent>
           </Card>
 
@@ -325,7 +365,7 @@ function ClassesHomeBody({
     <section
       className={cn(
         "grid min-w-0 gap-5",
-        data.canCreate && !demo && "pb-24 sm:pb-0",
+        showCreateAction && "pb-24 sm:pb-0",
       )}
     >
       <header className="flex min-h-11 min-w-0 items-center justify-between gap-2.5">
@@ -338,7 +378,7 @@ function ClassesHomeBody({
             <Button asChild variant="outline" size="sm">
               <Link to="/join">Join class</Link>
             </Button>
-            {data.canCreate && (
+            {showCreateAction && (
               <div className="fixed right-4 bottom-[max(1.25rem,env(safe-area-inset-bottom))] z-30 sm:static sm:z-auto">
                 <Button
                   asChild
@@ -357,7 +397,11 @@ function ClassesHomeBody({
       </header>
 
       {query.isError && <RefreshWarning />}
-      {accessClosed && <ManagerAccessClosedBanner />}
+      {access.state === "access-paused" && <ManagerAccessClosedBanner />}
+      {!demo && access.state === "suspended" && <SuspendedAccessNotice />}
+      {!demo && access.state === "creation-paused" && access.isActiveManager && (
+        <CreationPausedNotice isActiveManager />
+      )}
 
       {/* Compact capsule search + filter bar */}
       <div className="grid min-w-0 gap-2 sm:flex sm:items-center sm:justify-between sm:gap-3">
@@ -446,22 +490,62 @@ function ClassesHomeBody({
         </div>
       </div>
 
-      {/* Managing section pinned on top */}
-      {managing.length > 0 && (
-        <section className="beadle-page-enter grid min-w-0 gap-3" aria-label="Managing">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-semibold tracking-tight text-foreground">
-              Managing
-            </h2>
-            <Badge variant="brand" className="tabular-nums">
-              {managing.length}
-            </Badge>
+      {/* Managing section pinned on top with one stable slot-request mount */}
+      {(managing.length > 0 ||
+        (access.isActiveManager && !demo) ||
+        keepSlotPanel) && (
+        <section
+          className="beadle-page-enter grid min-w-0 gap-3"
+          aria-label="Managing"
+        >
+          <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1">
+            {managing.length > 0 && (
+              <div className="flex items-center gap-2">
+                <h2 className="text-sm font-semibold tracking-tight text-foreground">
+                  Managing
+                </h2>
+                <Badge variant="brand" className="tabular-nums">
+                  {managing.length}
+                </Badge>
+              </div>
+            )}
+            {access.isActiveManager && !demo && (
+              <p
+                ref={slotUsageRef}
+                tabIndex={-1}
+                className="text-xs font-medium text-muted-foreground tabular-nums focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+              >
+                {formatClassSlotUsage(access.usedSlots, access.classAllowance)}
+              </p>
+            )}
           </div>
-          <div className="grid min-w-0 gap-3 sm:grid-cols-2">
-            {managing.map((row) => (
-              <ManagingClassCard key={row.id} row={row} data={data} />
-            ))}
-          </div>
+          {(access.state === "at-limit" || keepSlotPanel) && !demo && (
+            <AtLimitPanel
+              usedSlots={access.usedSlots}
+              classAllowance={access.classAllowance}
+              variant="inline"
+              requestAction={
+                data.capacityRequests !== undefined ? (
+                  <ClassSlotRequestSection
+                    gateway={gateway}
+                    userId={userId}
+                    usedSlots={access.usedSlots}
+                    classAllowance={access.classAllowance}
+                    capacityRequests={data.capacityRequests}
+                    capacityRequestsOpen={access.capacityRequestsOpen}
+                    onKeepMountedChange={setKeepSlotRequestMounted}
+                  />
+                ) : undefined
+              }
+            />
+          )}
+          {managing.length > 0 && (
+            <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+              {managing.map((row) => (
+                <ManagingClassCard key={row.id} row={row} data={data} />
+              ))}
+            </div>
+          )}
         </section>
       )}
 
@@ -572,7 +656,7 @@ function ClassesHomeBody({
         </Collapsible>
       )}
 
-      {!data.canCreate && <BeadleBetaPrompt data={data} />}
+      {showApplyPrompt && <BeadleBetaPrompt data={data} />}
     </section>
   );
 }

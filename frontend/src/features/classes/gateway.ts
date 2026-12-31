@@ -1,5 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
-import type { ContactKind, RecordKind, Semester, Weekday } from "./model";
+import { DEFAULT_CLASS_ALLOWANCE, PRIVACY_NOTICE_VERSION, type ContactKind, type RecordKind, type Semester, type Weekday } from "./model";
 
 export interface ClassRecord {
   id: string;
@@ -90,8 +90,29 @@ export interface BeadleApplication {
   submitted_at: string;
   reviewed_at: string | null;
 }
+export interface CapacityRequest {
+  id: string;
+  user_id: string;
+  requested_slots: number;
+  reason: string;
+  status: "pending" | "approved" | "partially_approved" | "declined";
+  granted_slots: number | null;
+  allowance_before: number;
+  allowance_after: number | null;
+  decision_note: string | null;
+  created_at: string;
+  reviewed_at: string | null;
+  notice_version: string;
+}
 export interface WorkspaceData {
+  capacityRequests?: CapacityRequest[];
   canCreate: boolean;
+  managerAccess?: {
+    status: "none" | "active" | "suspended";
+    classAllowance: number;
+    activatedAt: string | null;
+    responsibilityVersion: string | null;
+  };
   /** V4: whether operator has globally opened beadle approvals. */
   managerAccessOpen?: boolean;
   /** V4: the signed-in user's own beadle beta application, if any. */
@@ -109,6 +130,8 @@ export interface WorkspaceData {
   consentVersion?: string | null;
 }
 export type CommandAction =
+  | "request_class_capacity"
+  | "activate_manager_access"
   | "create_class"
   | "edit_class"
   | "archive_class"
@@ -135,6 +158,9 @@ export interface CommandResult {
 export interface LaunchStatus {
   applicationsOpen: boolean;
   appHold: boolean;
+  activationOpen?: boolean;
+  classCreationOpen?: boolean;
+  capacityRequestsOpen?: boolean;
 }
 export interface ClassesGateway {
   applicationsOpen(): Promise<boolean>;
@@ -219,6 +245,42 @@ const commandMessages = new Map<string, string>([
     "All 23 active class slots are in use.",
     "All active class slots are in use.",
   ],
+  [
+    "Manager activation is closed.",
+    "New manager access is paused. Please try again later.",
+  ],
+  [
+    "Manager access is suspended.",
+    "Your manager access is suspended. Contact the operator.",
+  ],
+  [
+    "Manager responsibilities have changed.",
+    "Review the latest manager responsibilities before continuing.",
+  ],
+  [
+    "Class creation is closed.",
+    "New classes are paused. You can still manage existing classes.",
+  ],
+  [
+    "Platform class capacity reached.",
+    "All class slots are in use. Please try again later.",
+  ],
+  [
+    "Weekly class creation limit reached.",
+    "You have reached your seven-day class creation limit. Please try again later.",
+  ],
+  ["Capacity requests are closed.", "Requests for more class slots are paused. Try again later."],
+  ["Invalid requested slots.", "Request between 1 and 8 additional class slots."],
+  ["Invalid capacity reason.", "Enter a reason between 10 and 500 characters."],
+  ["Class allowance exceeds 10.", "A manager can have up to 10 class slots."],
+  ["Class slots still available.", "Use your remaining class slots before requesting more."],
+  ["Capacity request already pending.", "You already have a pending request for more class slots."],
+  ["Invalid granted slots.", "Grant between zero and the number of slots requested."],
+  ["Decision note too long.", "Keep the decision note to 500 characters or fewer."],
+  ["Manager unavailable.", "This manager is no longer available. Refresh the list."],
+  ["Invalid class allowance.", "Choose a class allowance between 1 and 10."],
+  ["Adjustment note required.", "Explain why you are changing this class allowance."],
+  ["Class allowance changed.", "The class allowance changed. Refresh before adjusting it."],
   [
     "Class limit reached.",
     "Class limit reached. Archive a finished class before creating another.",
@@ -350,7 +412,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
     },
     async launchStatus() {
       const { data, error } = await client.rpc("launch_status");
-      const row = data as { applications_open?: unknown; app_hold?: unknown } | null;
+      const row = data as Record<string, unknown> | null;
       if (
         error ||
         !row ||
@@ -359,7 +421,13 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
       ) {
         throw new Error("Launch status could not be checked.");
       }
-      return { applicationsOpen: row.applications_open, appHold: row.app_hold };
+      return {
+        applicationsOpen: row.applications_open,
+        appHold: row.app_hold,
+        activationOpen: row.activation_open === true,
+        classCreationOpen: row.class_creation_open === true,
+        capacityRequestsOpen: row.capacity_requests_open === true,
+      };
     },
     async load(userId) {
       const { data: activationData, error: activationError } = await client.rpc(
@@ -373,6 +441,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         permission,
         accessOpen,
         applicationRes,
+        capacityRes,
         classes,
         enrollments,
         requests,
@@ -384,7 +453,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
       ] = await Promise.all([
         client
           .from("pilot_beadles")
-          .select("user_id,enabled")
+          .select("user_id,enabled,class_allowance,activated_at,responsibility_version")
           .eq("user_id", userId),
         client.rpc("manager_access_open"),
         client
@@ -394,6 +463,15 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
           )
           .eq("user_id", userId)
           .limit(1),
+        client
+          .from("class_capacity_requests")
+          .select(
+            "id,user_id,requested_slots,reason,status,granted_slots,allowance_before,allowance_after,decision_note,created_at,reviewed_at,notice_version",
+          )
+          .eq("user_id", userId)
+          .order("created_at", { ascending: false })
+          .order("id")
+          .limit(10),
         selectAllRows<ClassRecord>(
           client,
           "classes",
@@ -435,14 +513,14 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
           .from("privacy_consents")
           .select("notice_version,accepted_at")
           .eq("user_id", userId)
-          .order("accepted_at", { ascending: false })
-          .limit(1),
+          .order("accepted_at", { ascending: false }),
       ]);
       if (
         [
           permission,
           accessOpen,
           applicationRes,
+          capacityRes,
           classes,
           enrollments,
           requests,
@@ -457,13 +535,16 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
           "Classes could not be loaded. Check your connection and try again. No change has been confirmed.",
         );
       }
-      const latestConsent = (
-        consents.data as { notice_version?: string }[] | null
-      )?.[0];
+      const acceptedNotices =
+        (consents.data as { notice_version?: string }[] | null) ?? [];
+      const consent =
+        acceptedNotices.find(
+          (row) => row.notice_version === PRIVACY_NOTICE_VERSION,
+        ) ?? acceptedNotices[0];
       const managerAccessOpen =
         typeof accessOpen.data === "boolean" ? accessOpen.data : true;
-      const permissionEnabled =
-        permission.data?.some((row) => row.enabled === true) ?? false;
+      const manager = permission.data?.[0];
+      const permissionEnabled = manager?.enabled === true;
       const canCreate =
         typeof activationData === "boolean"
           ? activationData && managerAccessOpen
@@ -473,8 +554,15 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
         : ((applicationRes.data as BeadleApplication | null) ?? null);
       return {
         canCreate,
+        managerAccess: {
+          status: !manager ? "none" : permissionEnabled ? "active" : "suspended",
+          classAllowance: manager?.class_allowance ?? DEFAULT_CLASS_ALLOWANCE,
+          activatedAt: manager?.activated_at ?? null,
+          responsibilityVersion: manager?.responsibility_version ?? null,
+        },
         managerAccessOpen,
         application: appRow,
+        capacityRequests: (capacityRes.data ?? []) as CapacityRequest[],
         classes: (classes.data ?? []) as ClassRecord[],
         enrollments: (enrollments.data ?? []) as Enrollment[],
         requests: (requests.data ?? []) as JoinRequest[],
@@ -484,7 +572,7 @@ export function createClassesGateway(client: SupabaseClient): ClassesGateway {
           ? summaries.data
           : []) as ClassSummary[],
         contacts: (contacts.data ?? []) as BeadleContact[],
-        consentVersion: latestConsent?.notice_version ?? null,
+        consentVersion: consent?.notice_version ?? null,
       };
     },
     async command(action, input, operationId) {

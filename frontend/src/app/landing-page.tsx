@@ -360,7 +360,16 @@ export function LandingPage() {
   const forceGuide = Boolean(search.guide);
   // Buttons follow the server intake switch, so opening applications needs no redeploy.
   const launch = useLaunchStatus({ enabled: state.status !== "pending-access" });
+  const appHold = launch.data?.appHold === true;
+  const activationOpen = launch.data?.activationOpen === true;
+  const classCreationOpen = launch.data?.classCreationOpen === true;
   const applicationsOpen = launch.data?.applicationsOpen === true;
+  const primaryApplyLabel =
+    activationOpen && !appHold
+      ? "Start managing classes"
+      : !activationOpen && applicationsOpen
+        ? "Apply for early access"
+        : null;
   if (state.status === "pending-access") {
     if (readInviteIntent()) return <Navigate to="/join" replace />;
     if (!forceGuide && hasSeenOnboarding(state.userId)) {
@@ -411,11 +420,11 @@ export function LandingPage() {
             className="landing-reveal flex w-full flex-col items-stretch gap-3 sm:flex-row sm:flex-wrap sm:items-center sm:justify-center lg:mt-2 lg:justify-start"
             style={{ "--delay": "540ms" } as CSSProperties}
           >
-            {applicationsOpen ? (
+            {primaryApplyLabel ? (
               <>
                 <Button asChild size="lg" className="group w-full sm:w-auto">
                   <Link to="/apply" onClick={() => clearApplyIntent()}>
-                    Apply for early access
+                    {primaryApplyLabel}
                     <ArrowRight
                       aria-hidden="true"
                       className="size-4 motion-safe:transition-transform motion-safe:duration-150 motion-safe:can-hover:group-hover:translate-x-0.5"
@@ -448,6 +457,23 @@ export function LandingPage() {
             )}
             <span id="demo-cta-note" className="sr-only">No sign-in needed</span>
           </div>
+          {activationOpen && (
+            <p
+              className="landing-reveal text-sm leading-relaxed text-muted-foreground"
+              style={{ "--delay": "600ms" } as CSSProperties}
+            >
+              {classCreationOpen && !appHold && (
+                <>Sign in with your @adnu.edu.ph account to create a class. </>
+              )}
+              Joining as a student?{" "}
+              <a
+                href="#student-sign-in"
+                className="relative font-medium text-brand-text underline decoration-brand-text/40 transition-colors before:absolute before:-inset-x-1 before:-inset-y-3 can-hover:hover:decoration-current"
+              >
+                Student sign-in
+              </a>
+            </p>
+          )}
         </div>
         <div
           className="landing-reveal min-w-0"

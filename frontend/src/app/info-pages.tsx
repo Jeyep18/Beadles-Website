@@ -243,26 +243,44 @@ export function PrivacyPage() {
               id="privacy-application"
               className="text-base font-semibold tracking-tight"
             >
-              1. Beadle access requests (/apply)
+              1. Class management access and class slots
             </h2>
             <p className="text-muted-foreground">
-              When you request beadle access at /apply, Beadles++ collects your
-              verified @adnu.edu.ph email address, your full name, your optional
-              referral note on how you heard about Beadles++, the privacy notice
-              version you acknowledged, and submission and review timestamps.
+              To manage classes, you sign in with your verified @adnu.edu.ph
+              account and confirm the beadle responsibilities once. Beadles++
+              stores your email address, the responsibilities and privacy notice
+              versions you accepted, when you accepted them, your class slot
+              limit, and whether your access is active or suspended. You do not
+              need manual approval while self-service access is open.
             </p>
             <p className="text-muted-foreground">
-              John Francis Espiritu reviews access requests manually to manage
-              capacity and enable approved beadle accounts. Class rosters,
-              attendance marks, and excuse details are never collected on the
-              access request form. Automated alerts for new requests contain
-              only a generic notice and a private review link, without
-              applicant names or emails in the email body. You can check your
-              application status at /apply. John may also email you directly
-              at your @adnu.edu.ph address. When automated updates are enabled,
-              Beadles++ uses Resend to send you a receipt or a decision
-              (approved, paused or declined). These emails use your first
-              name and university email address. Open and click tracking are off.
+              If you ask for more class slots, Beadles++ stores the number you
+              asked for, your reason, the notice version, the decision, any note
+              from John, and the dates. John Francis Espiritu reviews each
+              request personally. You can see your own requests and their
+              decisions. If John changes your limit, his reason is stored
+              privately. Do not put classmates&apos; names, attendance or excuse
+              details in your reason.
+            </p>
+            <p className="text-muted-foreground">
+              When self-service access is closed, you can request beadle access
+              at /apply instead. When you request beadle access at /apply,
+              Beadles++ collects your verified @adnu.edu.ph email address, your
+              full name, your optional referral note on how you heard about
+              Beadles++, the privacy notice version you acknowledged, and
+              submission and review timestamps. John Francis Espiritu reviews
+              access requests manually to manage capacity and enable approved
+              beadle accounts. Class rosters, attendance marks, and excuse
+              details are never collected on the access request form. Automated
+              alerts for new requests contain only a generic notice and a
+              private review link, without applicant names or emails in the
+              email body. You can check your application status at /apply. John
+              may also email you directly at your @adnu.edu.ph address. When
+              automated updates are enabled, Beadles++ uses Resend to send you a
+              receipt or a decision (approved, paused or declined). These emails
+              use your first name and university email address. Open and click
+              tracking are off. Email alerts to John show only how many slot
+              requests are waiting, not who sent them.
             </p>
           </section>
 
@@ -401,12 +419,21 @@ export function PrivacyPage() {
             </p>
             <p className="text-muted-foreground">
               Beadle access requests are deleted 12 months after submission,
-              except while that account still has active beadle access. In-app
-              feedback is deleted 12 months after it is sent. On request
-              through the privacy contact below, your account details,
-              applications, feedback and class links are removed; the bare
-              sign-in record that past class history points to is deleted
-              when that class history is deleted under the schedule above.
+              except while that account still has active beadle access. Requests
+              for more class slots, including their reasons and notes, are
+              deleted 12 months after they are sent. Your class management
+              status, limit and the reasons for changes John makes are kept
+              until your account is deleted. In-app feedback is deleted 12
+              months after it is sent. On request through the privacy contact
+              below, your account details, applications, feedback and class
+              links are removed; the bare sign-in record that past class history
+              points to is deleted when that class history is deleted under the
+              schedule above. If your class management access is suspended when
+              you ask us to delete your account, we keep your sign-in record
+              (account identifier, email address and Google account name) and
+              the suspended status while the suspension applies, so that
+              deleting an account cannot be used to undo it. Everything else is
+              removed as described above.
             </p>
             <p className="text-muted-foreground">
               Existing beta practice classes remain explicitly on their
@@ -425,11 +452,14 @@ export function PrivacyPage() {
               5. Access isolation and service providers
             </h2>
             <p className="text-muted-foreground">
-              Only the approved beadle of a class can view the full class list
+              Only the beadle who manages a class can view the full class list
               and unpublished drafts. Linked students can view only their own
               published marks, their own review-only AF candidate indicator if
-              they have 4 or more published absences in a class, and the beadle&apos;s visible contact
-              channels. Google provides OAuth sign-in, Supabase hosts
+              they have 4 or more published absences in a class, and the
+              beadle&apos;s visible contact channels. John can see each class
+              manager&apos;s email address, name if they applied for access,
+              status, activation date, slot limit and number of active classes.
+              Google provides OAuth sign-in, Supabase hosts
               authentication and the database, Cloudflare serves the web
               application, and Resend delivers operator notifications,
               in-app and demo feedback emails, and automated applicant updates
@@ -516,8 +546,8 @@ export function PrivacyPage() {
 }
 
 const walkthroughs = [
-  ["Beadle access", "Applicant", "Request submitted", "Decision on the beadle access page", "Class creation requires manual beadle approval and active access."],
-  ["Access review", "App operator", "Pending review", "Approved or declined", "You can check the review decision on the beadle access page. Approved access may still be paused."],
+  ["Beadle access", "Class beadle", "Sign in with @adnu.edu.ph", "Confirm responsibilities once", "Sign in with your verified @adnu.edu.ph account and confirm the beadle responsibilities once. Applications on the beadle access page apply while self-service is closed."],
+  ["Class slots", "Class beadle", "2 active classes by default", "Archive a class or request more slots", "You can manage up to 2 active classes by default. Archive a finished class to free a slot, or request more slots up to 10. John reviews each request."],
   ["Pre-entry consent", "Class beadle", "Before adding names", "Consent collected and attested", "Share the /privacy notice and consent message first, record minimal outside proof, and keep the existing attendance process open for anyone who declines or withdraws."],
   ["AF indicator", "Class beadle & Student", "Published attendance", "Review-only AF flag at 4+ absences", AF_REVIEW_DISCLAIMER],
   ["Semester retention", "Class beadle", "Set start and end months", "Deleted 3 months after end month", "Class records stay available through a 3-month post-semester recovery period and are automatically deleted on the last day of the third calendar month following the end month (Asia/Manila)."],
@@ -526,7 +556,7 @@ const walkthroughs = [
   ["Unconfirmed save or publish", "Class beadle", "Confirmation missing", "Retry the same operation", "Keep the tab open, use your fallback sheet, and reconcile the confirmed draft by enrollment."],
   ["Contact visibility", "Class beadle", "Account → Class email shared", "Linked student → Class email visible", "Choose which channels students can see when they need to ask about their own record."],
   ["Cancel a meeting", "Class beadle", "Meeting details", "Cancelled meeting", "Cancelled attendance is excluded from student totals."],
-  ["Archive a class", "Class beadle", "Publish or cancel remaining drafts", "Archived → Read-only history", "Archiving closes invitations and requests while preserving published attendance until scheduled deletion."],
+  ["Archive a class", "Class beadle", "Publish or cancel remaining drafts", "Archived → Read-only history", "Archiving frees a class slot and closes invitations and requests while preserving published attendance until scheduled deletion."],
   ["Attendance reports", "Class beadle", "Review attendance sheet", "PDF → Professor copy only", "Share the exported file exclusively between the assigned beadle and course professor over a private channel, and delete temporary copies after delivery."],
   ["Send feedback", "Signed-in user", "Profile → Send feedback", "Feedback sent", "Send app issues and suggestions to the operator. For a mark correction, contact your beadle."],
 ] as const;
@@ -604,22 +634,27 @@ export function GuidePage() {
             <h2 className="text-lg leading-snug font-semibold tracking-tight">
               For beadles
             </h2>
-            <CardDescription>
-              Requires manual beadle access approval.
+            <CardDescription className="tabular-nums">
+              Sign in with your @adnu.edu.ph account and confirm responsibilities
+              once. Up to 2 active classes by default.
             </CardDescription>
           </CardHeader>
           <CardContent>
             <ol className="grid gap-3 text-sm">
               <li className="grid gap-0.5">
                 <span className="font-semibold text-foreground tabular-nums">
-                  1. Request access, gather consent, and set up your class
+                  1. Sign in, confirm responsibilities, and set up your class
                 </span>
                 <span className="text-muted-foreground">
-                  Request access on the beadle access page. Before creating a
-                  real class or adding names later, share the /privacy notice,
-                  get each classmate&apos;s affirmative consent, and enter
-                  semester months, weekly schedule patterns, and Surname, Given
-                  name rows.
+                  Sign in with your verified @adnu.edu.ph account and confirm
+                  the beadle responsibilities once. You start with 2 active
+                  class slots. Archive a class to free a slot, or request more
+                  slots up to 10; John reviews each request. Applications on the
+                  beadle access page apply while self-service is closed. Before
+                  creating a real class or adding names later, share the
+                  /privacy notice, get each classmate&apos;s affirmative
+                  consent, and enter semester months, weekly schedule patterns,
+                  and Surname, Given name rows.
                 </span>
               </li>
               <li className="grid gap-0.5">
@@ -868,8 +903,14 @@ export function AboutPage() {
   const isSignedIn = state.status === "pending-access";
   const demo = useDemo();
   const launch = useLaunchStatus({ enabled: !demo });
+  const activationOpen = !demo && launch.data?.activationOpen === true;
+  const appHold = !demo && launch.data?.appHold === true;
   const applyLabel =
-    !demo && launch.data?.applicationsOpen ? "Apply for early access" : "Beadle applications & status";
+    activationOpen && !appHold
+      ? "Start managing classes"
+      : !activationOpen && !demo && launch.data?.applicationsOpen
+        ? "Apply for early access"
+        : "Beadle applications & status";
 
   return (
     <section
