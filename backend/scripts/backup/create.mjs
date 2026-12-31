@@ -1,5 +1,5 @@
 // Creates one encrypted, restore-tested backup. Reads the source only.
-// Usage: BACKUP_SOURCE_URL=<url> node backend/scripts/backup/create.mjs --key <public-key.asc> --out <file.gpg> [--ca <root.crt>]
+// Usage: BACKUP_SOURCE_URL=<url> node backend/scripts/backup/create.mjs --key <public-key.asc> --out <file.gpg> --ca <root.crt>
 import { readFile } from "node:fs/promises";
 import { parseArgs } from "node:util";
 import { exportSource, gpg, packArchive, restoreAndVerify, withPostgres } from "./database.mjs";

@@ -42,6 +42,7 @@ export async function withPostgres(work) {
     "run", "-d", "--rm", "--name", name, "--tmpfs", "/backup", "--tmpfs", "/var/lib/postgresql/data",
     ...(testNetwork ? ["--network", testNetwork] : []),
     "-e", "POSTGRES_HOST_AUTH_METHOD=trust", IMAGE,
+    "postgres", "-c", "listen_addresses=127.0.0.1",
   ]);
   const removeAndStop = () => {
     spawnSync("docker", ["rm", "-f", name]);
@@ -108,6 +109,7 @@ const summarySql = `select jsonb_build_object(
 /** Copies the source into /backup inside the container, all from one moment in time. */
 export async function exportSource(container, sourceUrl, caPem) {
   const caFile = "/backup/source-ca.crt";
+  if (!caPem && !testNetwork) throw new Error("--ca is required to verify the hosted database.");
   if (caPem) await local(container, ["tee", caFile], caPem);
   const { env, flags } = sourceConnection(sourceUrl, caFile);
   const holder = spawn("docker", ["exec", "-i", ...flags, container, "psql", "-XqAt", "-v", "ON_ERROR_STOP=1"], {
