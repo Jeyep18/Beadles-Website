@@ -34,6 +34,7 @@ import {
   localTime,
   markLabels as labels,
   totals,
+  type AttendanceData,
   type Draft,
   type Mark,
   type Meeting,
@@ -111,8 +112,13 @@ export function AttendanceEditor({
       const check = ++verification.current;
       setGate("checking");
       try {
-        const data = await gateway.load(meeting.class_id);
-        if (!alive.current || check !== verification.current) return;
+        let data: AttendanceData;
+        let confirmedBeforeLoad: Draft;
+        do {
+          confirmedBeforeLoad = latest.current.confirmed;
+          data = await gateway.load(meeting.class_id);
+          if (!alive.current || check !== verification.current) return;
+        } while (!confirmed && latest.current.confirmed !== confirmedBeforeLoad);
         const server = data.drafts.find((d) => d.session_id === meeting.id);
         const session = data.sessions.find((s) => s.id === meeting.id);
         const current = confirmed ?? latest.current.confirmed;
