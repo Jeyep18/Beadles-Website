@@ -64,7 +64,7 @@ async function createClass(title) {
   });
   await command("m2", "add_roster", { class_id: id, names: ["Peña, Synthetic", "Cruz, Synthetic"], ...notice });
   const meeting = await command("m3", "create_session", {
-    class_id: id, local_date: `${year}-11-05`, scheduled_time: "09:00", duration_minutes: 90,
+    class_id: id, local_date: `${year - 1}-11-05`, scheduled_time: "09:00", duration_minutes: 90,
   });
   await command("m3", "publish", {
     class_id: id, session_id: meeting.id, revision: meeting.session.revision,

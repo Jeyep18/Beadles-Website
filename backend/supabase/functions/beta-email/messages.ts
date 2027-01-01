@@ -52,6 +52,8 @@ export interface DigestEmailJob {
   demoFeedback: number;
   demoAverage: number | null;
   emailIssues: number;
+  errorCount?: number;
+  errors?: string[];
   applicationsOpen: boolean;
   managerAccessOpen: boolean;
   appHold: boolean;
@@ -168,6 +170,7 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
       `In-app feedback: ${withAverage(job.feedback, job.feedbackAverage, "response")}`,
       `Demo feedback: ${withAverage(job.demoFeedback, job.demoAverage, "response")}`,
       `Emails needing attention: ${job.emailIssues}`,
+      ...(job.errorCount === undefined ? [] : [`App errors: ${job.errorCount}`, ...(job.errors ?? [])]),
     ];
     const state = [
       `Beadle applications: ${job.applicationsOpen ? "open" : "closed"}`,
@@ -184,11 +187,12 @@ export function makeEmail(job: EmailJob, config: EmailConfig) {
       `<p><a href="${escapeHtml(url)}">${action}</a></p>`,
       "<p>Beadles++</p>",
     ].join("");
-    const needsAction = job.pendingApplications || job.pendingCapacityRequests || job.emailIssues;
+    const needsAction = job.pendingApplications || job.pendingCapacityRequests || job.emailIssues || job.errorCount;
     const subjectCounts = [
       plural(job.pendingApplications, "pending application"),
       ...(job.pendingCapacityRequests ? [plural(job.pendingCapacityRequests, "pending capacity request")] : []),
       plural(job.emailIssues, "email issue"),
+      ...(job.errorCount ? [plural(job.errorCount, "app error")] : []),
     ];
     return {
       from,
