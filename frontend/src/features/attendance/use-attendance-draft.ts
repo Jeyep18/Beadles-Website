@@ -240,3 +240,5 @@ export function useAttendanceDraft({
     refresh,
   };
 }
+
+export type AttendanceDraft = ReturnType<typeof useAttendanceDraft>;
