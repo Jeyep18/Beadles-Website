@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef, useState, type RefObject } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { useEffect, useRef, useState, type RefObject } from "react";
 import {
   AlertCircle,
   AlertTriangle,
@@ -26,17 +25,14 @@ import {
 import { cn } from "@/lib/utils";
 import { modalityAllowsLate } from "@/features/classes/model";
 import type { AttendanceGateway } from "./gateway";
-import { useAttendanceCommand } from "./use-command";
-import { draftReducer, initialDraft } from "./reducer";
+import { useAttendanceDraft } from "./use-attendance-draft";
 import { AttendanceTotals, MarkBadge } from "./mark-display";
 import {
   localClock,
   localTime,
   markLabels as labels,
   totals,
-  type AttendanceData,
   type Draft,
-  type Mark,
   type Meeting,
 } from "./model";
 
@@ -84,228 +80,35 @@ export function AttendanceEditor({
   onClose?: () => void;
   onPublished?: () => void;
 }) {
-  const [state, dispatch] = useReducer(draftReducer, draft, initialDraft);
-  const command = useAttendanceCommand(gateway);
-  const pending = command.pending;
-  const cache = useQueryClient();
+  const {
+    confirmed,
+    marks,
+    canUndo,
+    command,
+    gate,
+    dirty,
+    conflict,
+    rejected,
+    published,
+    comparison,
+    review,
+    checked,
+    canEdit,
+    canPublish,
+    ...actions
+  } = useAttendanceDraft({
+    gateway,
+    userId,
+    meeting,
+    draft,
+    rosterRevision,
+    onPublished,
+  });
   const toolbarRef = useRef<HTMLElement>(null);
   const toolbarHidden = useScrolledPast(toolbarRef);
   const [search, setSearch] = useState("");
-  const [review, setReview] = useState(false);
-  const [checked, setChecked] = useState(false);
-  const [gate, setGate] = useState<
-    "ready" | "checking" | "conflict" | "connection"
-  >("checking");
-  const [published, setPublished] = useState(false);
-  const [comparison, setComparison] = useState<Draft | null>(null);
-  const latest = useRef(state);
-  useEffect(() => {
-    latest.current = state;
-  }, [state]);
-  const alive = useRef(true);
-  const verification = useRef(0);
-  const dirty = state.edit !== state.savedEdit;
-  const frozen =
-    command.busy || command.uncertain || gate !== "ready" || published;
-  const verify = useCallback(
-    async (confirmed?: Draft) => {
-      const check = ++verification.current;
-      setGate("checking");
-      try {
-        let data: AttendanceData;
-        let confirmedBeforeLoad: Draft;
-        do {
-          confirmedBeforeLoad = latest.current.confirmed;
-          data = await gateway.load(meeting.class_id);
-          if (!alive.current || check !== verification.current) return;
-        } while (!confirmed && latest.current.confirmed !== confirmedBeforeLoad);
-        const server = data.drafts.find((d) => d.session_id === meeting.id);
-        const session = data.sessions.find((s) => s.id === meeting.id);
-        const current = confirmed ?? latest.current.confirmed;
-        // A pending lost response must be resolved by its receipt before comparing.
-        if (pending.current) {
-          setGate("ready");
-          return;
-        }
-        setGate(
-          !server ||
-            !session ||
-            session.state !== "draft" ||
-            session.revision !== current.base_revision ||
-            server.revision !== current.revision ||
-            server.retired_at ||
-            server.roster_revision !== data.rosterRevision
-            ? "conflict"
-            : "ready",
-        );
-      } catch {
-        if (alive.current && check === verification.current)
-          setGate("connection");
-      }
-    },
-    [gateway, meeting.class_id, meeting.id, pending],
-  );
-  useEffect(() => {
-    alive.current = true;
-    const initialCheck = window.setTimeout(() => void verify(), 0);
-    const focus = () => {
-      void verify();
-    };
-    const offline = () => {
-      ++verification.current;
-      setGate("connection");
-    };
-    window.addEventListener("online", focus);
-    window.addEventListener("focus", focus);
-    window.addEventListener("offline", offline);
-    return () => {
-      alive.current = false;
-      verification.current = -1;
-      window.clearTimeout(initialCheck);
-      window.removeEventListener("online", focus);
-      window.removeEventListener("focus", focus);
-      window.removeEventListener("offline", offline);
-    };
-  }, [verify]);
-  useEffect(() => {
-    const warn = (event: BeforeUnloadEvent) => {
-      if (dirty || command.uncertain || command.busy) event.preventDefault();
-    };
-    const navigate = (event: Event) => {
-      if (
-        (dirty || command.uncertain || command.busy) &&
-        !window.confirm(
-          "Leave this attendance page? Unsaved or unconfirmed changes may be lost.",
-        )
-      )
-        event.preventDefault();
-    };
-    window.addEventListener("beforeunload", warn);
-    window.addEventListener("beadle-attendance-navigation", navigate);
-    return () => {
-      window.removeEventListener("beforeunload", warn);
-      window.removeEventListener("beadle-attendance-navigation", navigate);
-    };
-  }, [dirty, command.uncertain, command.busy]);
-
-  async function saveOrPublish(action: "save_draft" | "publish") {
-    const submitted = latest.current;
-    const input = {
-      class_id: meeting.class_id,
-      session_id: meeting.id,
-      revision: submitted.confirmed.base_revision,
-      draft_revision: submitted.confirmed.revision,
-      roster_revision: submitted.confirmed.roster_revision,
-      marks: submitted.marks,
-      ...(action === "publish" ? { roster_checked: checked } : {}),
-    };
-    const result = await command.run(action, input);
-    if (result) {
-      if (result.draft) {
-        dispatch({
-          type: "confirmed",
-          draft: result.draft,
-          edit: submitted.edit,
-        });
-      }
-      if (action === "publish" || result.session?.state === "published") {
-        setReview(false);
-        setChecked(false);
-        setPublished(true);
-        onPublished?.();
-      }
-      void cache.invalidateQueries({
-        queryKey: ["attendance", userId, meeting.class_id],
-      });
-    }
-  }
-  useEffect(() => {
-    if (!dirty || frozen || !command.online || command.error || review) return;
-    const timer = window.setTimeout(() => {
-      void saveOrPublish("save_draft");
-    }, 2000);
-    return () => window.clearTimeout(timer);
-  });
-
-  async function retry() {
-    const attempt = command.pending.current;
-    if (!attempt) {
-      void verify();
-      return;
-    }
-    const edit = latest.current.edit;
-    const result = await command.run(attempt.action, attempt.input);
-    if (result) {
-      if (result.draft) {
-        if (attempt.action === "reconcile_draft") {
-          dispatch({ type: "restore", draft: result.draft });
-          setReview(false);
-          setChecked(false);
-        } else dispatch({ type: "confirmed", draft: result.draft, edit });
-      }
-      if (
-        attempt.action === "publish" ||
-        result.session?.state === "published"
-      ) {
-        setReview(false);
-        setChecked(false);
-        setPublished(true);
-        onPublished?.();
-      } else if (result.draft) {
-        await verify(result.draft);
-      }
-      void cache.invalidateQueries({
-        queryKey: ["attendance", userId, meeting.class_id],
-      });
-    }
-  }
-  async function restore(reconcile: boolean) {
-    const data = await gateway.load(meeting.class_id).catch(() => null);
-    if (!data || !alive.current) {
-      setGate("connection");
-      return;
-    }
-    let server = data.drafts.find((d) => d.session_id === meeting.id);
-    const session = data.sessions.find((s) => s.id === meeting.id);
-    if (!server || session?.state !== "draft" || server.retired_at) {
-      setGate("conflict");
-      void cache.invalidateQueries({
-        queryKey: ["attendance", userId, meeting.class_id],
-      });
-      return;
-    }
-    if (reconcile) {
-      const result = await command.run("reconcile_draft", {
-        class_id: meeting.class_id,
-        session_id: meeting.id,
-        revision: session.revision,
-        draft_revision: server.revision,
-      });
-      if (!result?.draft) return;
-      server = result.draft;
-    }
-    dispatch({ type: "restore", draft: server });
-    command.clearError();
-    setReview(false);
-    setChecked(false);
-    setGate(
-      server.roster_revision === data.rosterRevision ? "ready" : "conflict",
-    );
-    void cache.invalidateQueries({
-      queryKey: ["attendance", userId, meeting.class_id],
-    });
-  }
-  const conflict =
-    !published &&
-    (meeting.state !== "draft" ||
-      gate === "conflict" ||
-      command.error?.kind === "conflict" ||
-      rosterRevision > state.confirmed.roster_revision ||
-      (draft.revision > state.confirmed.revision &&
-        !command.busy &&
-        !command.uncertain));
   const allowLate = modalityAllowsLate(meeting.modality);
-  const counts = totals(state.marks);
+  const counts = totals(marks);
   const serverRosterIds = new Set(comparison?.roster.map((row) => row.id));
   const status = published
     ? "Published"
@@ -327,20 +130,11 @@ export function AttendanceEditor({
                     <>
                       Draft saved at{" "}
                       <span className="inline-block max-w-full tabular-nums">
-                        {localClock(state.confirmed.saved_at)} (Manila time)
+                        {localClock(confirmed.saved_at)} (Manila time)
                       </span>
                     </>
                   );
-  const canEdit =
-    !command.busy &&
-    !command.uncertain &&
-    !conflict &&
-    !published &&
-    gate !== "checking";
-  const canPublish =
-    canEdit && checked && command.online && gate === "ready";
-  const rejected = command.error?.kind === "rejected";
-  const filteredRoster = state.confirmed.roster.filter((row) =>
+  const filteredRoster = confirmed.roster.filter((row) =>
     row.name.toLocaleLowerCase().includes(search.toLocaleLowerCase()),
   );
   const statusDotClass = published
@@ -356,14 +150,6 @@ export function AttendanceEditor({
             dirty
           ? "bg-late"
           : "bg-present";
-
-  function toggleStudentMark(studentId: string, target: "A" | "L") {
-    if (!canEdit) return;
-    const current = state.marks[studentId] ?? "P";
-    const next: Mark = current === target ? "P" : target;
-    setChecked(false);
-    dispatch({ type: "mark", ids: [studentId], mark: next });
-  }
 
   return (
     <section
@@ -400,7 +186,7 @@ export function AttendanceEditor({
                 </span>
               )}
             </span>
-            {state.undo.length > 0 ? (
+            {canUndo ? (
               <Button
                 type="button"
                 variant="ghost"
@@ -409,10 +195,7 @@ export function AttendanceEditor({
                 title="Undo"
                 className="size-11 shrink-0 rounded-full"
                 disabled={!canEdit}
-                onClick={() => {
-                  setChecked(false);
-                  dispatch({ type: "undo" });
-                }}
+                onClick={actions.undo}
               >
                 <Undo2 aria-hidden="true" className="size-4" />
               </Button>
@@ -448,7 +231,7 @@ export function AttendanceEditor({
               </p>
             </div>
           </div>
-          {state.undo.length > 0 && !toolbarHidden && (
+          {canUndo && !toolbarHidden && (
             <Button
               type="button"
               variant="outline"
@@ -457,10 +240,7 @@ export function AttendanceEditor({
               title="Undo"
               className="size-11 shrink-0"
               disabled={!canEdit}
-              onClick={() => {
-                setChecked(false);
-                dispatch({ type: "undo" });
-              }}
+              onClick={actions.undo}
             >
               <Undo2 aria-hidden="true" className="size-4" />
             </Button>
@@ -489,7 +269,7 @@ export function AttendanceEditor({
             </span>
           )}
           <span className="ml-auto text-xs font-medium text-muted-foreground">
-            {state.confirmed.roster.length} eligible
+            {confirmed.roster.length} eligible
           </span>
         </p>
       </header>
@@ -507,8 +287,8 @@ export function AttendanceEditor({
               </AlertTitle>
               <AlertDescription className="grid gap-1 text-xs leading-relaxed">
                 <p>
-                  Last confirmed server save: revision {state.confirmed.revision}{" "}
-                  at {localTime(state.confirmed.saved_at)} (Manila time).
+                  Last confirmed server save: revision {confirmed.revision}{" "}
+                  at {localTime(confirmed.saved_at)} (Manila time).
                   Disconnected edits remain only in this open tab and may be
                   lost if closed.
                 </p>
@@ -554,7 +334,7 @@ export function AttendanceEditor({
               size="sm"
               className="self-start"
               disabled={!command.online || command.busy}
-              onClick={() => void retry()}
+              onClick={actions.retry}
             >
               <RefreshCw aria-hidden="true" className="size-4" />
               Retry connection / same operation
@@ -580,8 +360,8 @@ export function AttendanceEditor({
                   </p>
                 )}
                 <p className="tabular-nums">
-                  Last confirmed server save: revision {state.confirmed.revision}{" "}
-                  at {localTime(state.confirmed.saved_at)} (Manila time).
+                  Last confirmed server save: revision {confirmed.revision}{" "}
+                  at {localTime(confirmed.saved_at)} (Manila time).
                 </p>
                 <p>
                   Retry the same operation below to keep the original operation
@@ -596,7 +376,7 @@ export function AttendanceEditor({
             type="button"
             className="self-start"
             disabled={!command.online || command.busy}
-            onClick={() => void retry()}
+            onClick={actions.retry}
           >
             <RefreshCw aria-hidden="true" className="size-4" />
             Retry connection / same operation
@@ -632,7 +412,7 @@ export function AttendanceEditor({
               size="sm"
               className="w-full sm:w-auto sm:justify-self-start"
               disabled={!canEdit || gate !== "ready" || !command.online}
-              onClick={() => void saveOrPublish("save_draft")}
+              onClick={actions.saveDraft}
             >
               <RefreshCw aria-hidden="true" className="size-4" />
               Save draft again
@@ -683,7 +463,7 @@ export function AttendanceEditor({
                   </thead>
                   <tbody className="divide-y divide-border-subtle">
                     {comparison.roster.map((row) => {
-                      const pageMark = state.marks[row.id];
+                      const pageMark = marks[row.id];
                       const serverMark = comparison.marks[row.id];
                       return (
                         <tr key={row.id}>
@@ -711,7 +491,7 @@ export function AttendanceEditor({
                   </tbody>
                 </table>
               </div>
-              {state.confirmed.roster
+              {confirmed.roster
                 .filter((row) => !serverRosterIds.has(row.id))
                 .map((row) => (
                   <p key={row.id} className="min-w-0 text-sm font-medium text-absent [overflow-wrap:anywhere]">
@@ -733,18 +513,7 @@ export function AttendanceEditor({
                   size="sm"
                   className="w-full sm:w-auto"
                   disabled={!command.online || command.busy}
-                  onClick={async () => {
-                    try {
-                      const data = await gateway.load(meeting.class_id);
-                      if (alive.current)
-                        setComparison(
-                          data.drafts.find((d) => d.session_id === meeting.id) ??
-                            null,
-                        );
-                    } catch {
-                      setGate("connection");
-                    }
-                  }}
+                  onClick={actions.compare}
                 >
                   Compare latest server draft
                 </Button>
@@ -752,11 +521,7 @@ export function AttendanceEditor({
                   variant="ghost"
                   size="sm"
                   className="w-full sm:w-auto"
-                  onClick={() =>
-                    void cache.invalidateQueries({
-                      queryKey: ["attendance", userId, meeting.class_id],
-                    })
-                  }
+                  onClick={actions.refresh}
                 >
                   Refresh meeting state
                 </Button>
@@ -769,18 +534,7 @@ export function AttendanceEditor({
                   variant="outline"
                   className="w-full sm:w-auto"
                   disabled={!command.online || command.busy}
-                  onClick={async () => {
-                    try {
-                      const data = await gateway.load(meeting.class_id);
-                      if (alive.current)
-                        setComparison(
-                          data.drafts.find((d) => d.session_id === meeting.id) ??
-                            null,
-                        );
-                    } catch {
-                      setGate("connection");
-                    }
-                  }}
+                  onClick={actions.compare}
                 >
                   Compare latest server draft
                 </Button>
@@ -794,7 +548,7 @@ export function AttendanceEditor({
                         "Discard this page's unsaved edits and restore the latest server draft?",
                       )
                     )
-                      void restore(false);
+                      actions.restore();
                   }}
                 >
                   Restore latest server draft
@@ -808,7 +562,7 @@ export function AttendanceEditor({
                         "Discard unsaved edits, reconcile the latest server draft with current eligibility, then recheck every member?",
                       )
                     )
-                      void restore(true);
+                      actions.reconcile();
                   }}
                 >
                   Reconcile changed roster
@@ -819,11 +573,7 @@ export function AttendanceEditor({
                   variant="ghost"
                   size="sm"
                   className="min-h-11 text-xs text-muted-foreground sm:h-8 sm:min-h-0"
-                  onClick={() =>
-                    void cache.invalidateQueries({
-                      queryKey: ["attendance", userId, meeting.class_id],
-                    })
-                  }
+                  onClick={actions.refresh}
                 >
                   Refresh meeting state
                 </Button>
@@ -835,8 +585,8 @@ export function AttendanceEditor({
       <div className="flex flex-col gap-2 md:flex-row md:items-center md:justify-between">
         <p className="hidden text-xs font-medium text-muted-foreground tabular-nums md:block">
           {search.trim().length > 0
-            ? `Showing ${filteredRoster.length} of ${state.confirmed.roster.length} students`
-            : `${state.confirmed.roster.length} ${state.confirmed.roster.length === 1 ? "student" : "students"} on class list`}
+            ? `Showing ${filteredRoster.length} of ${confirmed.roster.length} students`
+            : `${confirmed.roster.length} ${confirmed.roster.length === 1 ? "student" : "students"} on class list`}
         </p>
         <div className="relative min-w-0 md:ml-auto md:w-72 lg:w-80">
           <Search
@@ -869,7 +619,7 @@ export function AttendanceEditor({
         {filteredRoster.length > 0 && (
           <div className="divide-y divide-border-subtle overflow-hidden rounded-[var(--radius-outer)] bg-surface-raised shadow-raised">
             {filteredRoster.map((row) => {
-              const current = state.marks[row.id] ?? "P";
+              const current = marks[row.id] ?? "P";
               const isAbsent = current === "A";
               const isLate = current === "L";
               return (
@@ -913,7 +663,7 @@ export function AttendanceEditor({
                       type="button"
                       data-mark="A"
                       aria-pressed={isAbsent}
-                      onClick={() => toggleStudentMark(row.id, "A")}
+                      onClick={() => actions.toggleMark(row.id, "A")}
                       className={cn(
                         "inline-flex min-h-11 w-[5.75rem] cursor-pointer items-center justify-center gap-1 rounded-full border px-3 text-xs font-semibold motion-safe:transition-[background-color,border-color,color] motion-safe:duration-100 select-none motion-safe:active:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50",
                         isAbsent
@@ -929,7 +679,7 @@ export function AttendanceEditor({
                         type="button"
                         data-mark="L"
                         aria-pressed={isLate}
-                        onClick={() => toggleStudentMark(row.id, "L")}
+                        onClick={() => actions.toggleMark(row.id, "L")}
                         className={cn(
                           "inline-flex min-h-11 w-[5.25rem] cursor-pointer items-center justify-center gap-1 rounded-full border px-3 text-xs font-semibold motion-safe:transition-[background-color,border-color,color] motion-safe:duration-100 select-none motion-safe:active:brightness-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-default disabled:opacity-50",
                           isLate
@@ -947,7 +697,7 @@ export function AttendanceEditor({
             })}
           </div>
         )}
-        {state.confirmed.roster.length > 0 && filteredRoster.length === 0 && (
+        {confirmed.roster.length > 0 && filteredRoster.length === 0 && (
           <p className="min-w-0 rounded-[var(--radius-outer)] bg-surface-raised p-4 text-sm text-muted-foreground shadow-raised [overflow-wrap:anywhere]">
             No roster members match &quot;{search}&quot;.
           </p>
@@ -970,10 +720,7 @@ export function AttendanceEditor({
           size="lg"
           className="h-12 w-full shadow-raised sm:h-11 sm:w-auto"
           disabled={!canEdit || review || gate !== "ready" || !command.online}
-          onClick={() => {
-            setReview(true);
-            setChecked(false);
-          }}
+          onClick={actions.openReview}
         >
           Review publication
         </Button>
@@ -983,8 +730,8 @@ export function AttendanceEditor({
         open={review}
         onOpenChange={(open) => {
           if (command.busy) return;
-          setReview(open);
-          if (!open) setChecked(false);
+          if (open) actions.openReview();
+          else actions.closeReview();
         }}
       >
         <SheetContent
@@ -1028,7 +775,7 @@ export function AttendanceEditor({
               type="checkbox"
               className="size-4 shrink-0 accent-primary sm:size-5"
               checked={checked}
-              onChange={(e) => setChecked(e.target.checked)}
+              onChange={(e) => actions.setChecked(e.target.checked)}
             />
             <span>
               I checked every eligible roster member against observed
@@ -1048,7 +795,7 @@ export function AttendanceEditor({
                 size="sm"
                 className="w-full sm:w-auto sm:justify-self-start"
                 disabled={!command.online || command.busy}
-                onClick={() => void retry()}
+                onClick={actions.retry}
               >
                 <RefreshCw aria-hidden="true" className="size-4" />
                 Retry connection / same operation
@@ -1068,7 +815,7 @@ export function AttendanceEditor({
                   size="sm"
                   className="w-full sm:w-auto sm:justify-self-start"
                   disabled={!canPublish}
-                  onClick={() => void saveOrPublish("publish")}
+                  onClick={actions.publish}
                 >
                   <RefreshCw aria-hidden="true" className="size-4" />
                   Try publishing again
@@ -1083,10 +830,7 @@ export function AttendanceEditor({
               variant="outline"
               className="w-full sm:w-auto"
               disabled={command.busy}
-              onClick={() => {
-                setReview(false);
-                setChecked(false);
-              }}
+              onClick={actions.closeReview}
             >
               Keep editing
             </Button>
@@ -1094,7 +838,7 @@ export function AttendanceEditor({
               type="button"
               className="w-full sm:w-auto"
               disabled={!canPublish || rejected}
-              onClick={() => void saveOrPublish("publish")}
+              onClick={actions.publish}
             >
               {command.busy ? "Publishing..." : "Publish attendance"}
             </Button>
