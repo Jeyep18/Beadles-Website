@@ -28,7 +28,7 @@ This repository is public. Keep student or beadle names, personal accounts, back
 
 | Date | Item | Resume when |
 | --- | --- | --- |
-| 2026-12-15 | Custom email sending domain (P1-4). Automated applicant emails stay off until it is verified. | John picks a domain. Before January 12, he either sets it up or chooses manual replies. |
+| 2026-12-15 | Custom email sending domain (P1-4). Automated applicant emails stay off until it is verified. | John picks a domain. On January 1, 2027, he chose manual Gmail replies for the January 12 launch. |
 | 2026-12-16 | Per-class write lock split (P2-4). Local load tests passed well under the 1.5 s target. | Concurrent writers exceed about 50, or hosted write waits approach 1 s. |
 
 ## Where current facts live

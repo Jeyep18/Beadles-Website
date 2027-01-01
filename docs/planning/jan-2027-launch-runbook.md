@@ -235,7 +235,7 @@ Check every row before opening applications on Jan 12:
 | Real-record rules | The class creation and join wording matches the [Real-record rules](#real-record-rules) | Tell each beadle not to copy official lists before they create a class |
 | Encrypted backup | Latest nightly backup succeeded within 36 hours and a restore drill has passed | Check the nightly GitHub backup workflow and run `drill.mjs` before opening |
 | Local rehearsal and production check | The frontend with the PR #37 wording is deployed, `rehearse:local` passes on that commit, and the one-account production check is clean | Hold Jan 12 until both pass |
-| Email delivery (P1-4) | Custom domain verified + test applicant received mail, **OR** explicit decision to reply manually via Gmail (`applicant_emails_enabled = false`) | Keep `applicant_emails_enabled = false` until verified |
+| Email delivery (P1-4) | Decided January 1, 2027: John replies manually via Gmail, with `applicant_emails_enabled = false` | Keep `applicant_emails_enabled = false` until verified |
 | Google OAuth | Production publishing status active for `@adnu.edu.ph` users | Fix OAuth audience before opening |
 | Supabase Free health | DB < 400 MB, egress < 4 GB/mo, combined `mutation_receipts + audit_events` < 192 MiB (75% of 256 MiB), all 6 cron jobs succeeding | Prune/vacuum or upgrade to Pro before widening |
 | Self-service readiness (*requires the self-service release*) | Deferred by John for January 12 | Launch with manual approval (`applications_open = true`, activation closed) |
@@ -289,6 +289,30 @@ select private.set_class_capacity_controls(
 - Confirm the nightly encrypted backup succeeded within 36 hours and run the monthly restore drill (`node backend/scripts/backup/drill.mjs --file <backup.gpg> --ledger <ledger.json>`) once real rosters exist.
 
 ### Path B — Manual approval (chosen for January 12)
+
+#### Before Stage A — John tests class creation alone
+
+Production class creation has never run with the live switches. Open only class creation first. John gets in through his owner preview, and the server refuses everyone else while manager access is closed.
+
+1. Confirm `select private.launch_state();` shows `app_hold = true`, `manager_access_open = false`, `applications_open = false` and `owner_preview_enabled = true`.
+2. Run in Supabase SQL Editor:
+   ```sql
+   select private.set_class_capacity_controls(
+     p_activation_open => false,
+     p_creation_open => true,
+     p_requests_open => false,
+     p_note => 'Jan 12 owner-only creation test'
+   );
+   ```
+3. After a minute, open **Create class** as the operator, accept the beadle responsibilities and create "Launch test" with two invented names.
+4. Take one meeting whose time has already passed, because future meetings cannot be published: save a draft, reload, confirm the marks are still there, then publish.
+5. Choose **More class actions**, then **Archive class**. This frees the class slot. The class is deleted on its scheduled date.
+6. If every step worked, leave creation open and continue to Stage A. If not, close it and stop the launch:
+   ```sql
+   select private.set_class_capacity_controls(p_creation_open => false, p_note => 'owner creation test failed');
+   ```
+
+This does not prove that another approved account works on production. Approve one beadle first and watch them create their class before approving the second.
 
 #### Stage A — Open applications (no redeploy)
 
