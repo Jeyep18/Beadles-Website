@@ -302,7 +302,7 @@ export function ShareInvitePopover({
                   disabled={action.busy}
                   onClick={() => void generateInvite()}
                 >
-                  {action.busy ? "Generating…" : "Generate new link"}
+                  {action.saving ? "Generating…" : "Generate new link"}
                 </Button>
                 <Button
                   variant="outline"
@@ -317,12 +317,12 @@ export function ShareInvitePopover({
           ) : (
             <div className="grid gap-3">
               <p className="text-sm text-muted-foreground">
-                {action.busy
+                {action.saving
                   ? "Creating invite link and class code…"
                   : "No active invite link yet."}
               </p>
-              {!action.busy && (
-                <Button onClick={() => void generateInvite()}>
+              {!action.saving && (
+                <Button disabled={action.busy} onClick={() => void generateInvite()}>
                   Generate invite link
                 </Button>
               )}

@@ -63,6 +63,7 @@ export function useClassCommand(gateway: ClassesGateway, userId: string) {
   }
   return {
     run,
+    saving: busy,
     busy: busy || !online,
     message: !online ? "Offline. Connect before making changes." : message,
   };

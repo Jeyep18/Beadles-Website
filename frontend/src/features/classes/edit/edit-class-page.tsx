@@ -257,13 +257,13 @@ function EditClassBody({
 
   useEffect(() => {
     const warnUnload = (event: BeforeUnloadEvent) => {
-      if (isDirty || editCommand.busy || rosterCommand.busy) {
+      if (isDirty || editCommand.saving || rosterCommand.saving) {
         event.preventDefault();
       }
     };
     const warnNavigate = (event: Event) => {
       if (
-        (isDirty || editCommand.busy || rosterCommand.busy) &&
+        (isDirty || editCommand.saving || rosterCommand.saving) &&
         !window.confirm("Leave without saving your class edits?")
       ) {
         event.preventDefault();
@@ -275,7 +275,7 @@ function EditClassBody({
       window.removeEventListener("beforeunload", warnUnload);
       window.removeEventListener("beadle-attendance-navigation", warnNavigate);
     };
-  }, [isDirty, editCommand.busy, rosterCommand.busy]);
+  }, [isDirty, editCommand.saving, rosterCommand.saving]);
 
   const currentEnrollments = classListFor(data, current.id);
   const existingNames = currentEnrollments.map((e) => e.roster_name);
@@ -566,7 +566,7 @@ function EditClassBody({
               disabled={editCommand.busy || isArchived || isStaleRevision}
               className="min-w-36"
             >
-              {editCommand.busy ? "Saving…" : "Save changes"}
+              {editCommand.saving ? "Saving…" : "Save changes"}
             </Button>
           </CardFooter>
         </Card>
@@ -665,7 +665,7 @@ function EditClassBody({
               disabled={rosterCommand.busy || isArchived}
               className="min-w-36"
             >
-              {rosterCommand.busy ? "Adding…" : "Add to class list"}
+              {rosterCommand.saving ? "Adding…" : "Add to class list"}
             </Button>
           </CardFooter>
         </Card>

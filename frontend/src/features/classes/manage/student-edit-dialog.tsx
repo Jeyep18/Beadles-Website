@@ -207,7 +207,7 @@ export function StudentEditDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  disabled={action.busy}
+                  disabled={action.saving}
                   onClick={() => onOpenChange(false)}
                 >
                   Cancel
@@ -216,7 +216,7 @@ export function StudentEditDialog({
                   type="submit"
                   disabled={action.busy || stale || unchanged || !surname.trim()}
                 >
-                  {action.busy ? "Saving…" : "Save changes"}
+                  {action.saving ? "Saving…" : "Save changes"}
                 </Button>
               </div>
             </DialogFooter>
@@ -258,7 +258,7 @@ export function StudentEditDialog({
             </Alert>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={action.busy}>Cancel</AlertDialogCancel>
+            <AlertDialogCancel disabled={action.saving}>Cancel</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={action.busy}
@@ -267,7 +267,7 @@ export function StudentEditDialog({
                 void handleRemove();
               }}
             >
-              {action.busy ? "Removing…" : "Remove student"}
+              {action.saving ? "Removing…" : "Remove student"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>
