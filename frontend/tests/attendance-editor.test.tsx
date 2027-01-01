@@ -329,6 +329,26 @@ it("ignores a server check that finishes after the connection drops", async () =
   expect(screen.getByRole("button", { name: "Review publication" })).toBeDisabled();
 });
 
+it("checks again instead of reporting a conflict when a save finishes during an older check", async () => {
+  const { command, commit, load, snapshot } = setup();
+  await wait();
+  const save = deferred<CommandResult>();
+  const check = deferred<AttendanceData>();
+  command.mockImplementationOnce(() => save.promise);
+  load.mockImplementationOnce(() => check.promise);
+  fireEvent.click(markButton(TOMAS, "Absent"));
+  await wait(AUTOSAVE_MS);
+  await recheck();
+  const beforeSave = snapshot();
+  save.resolve(commit("save_draft", command.mock.calls[0]![1]));
+  await wait();
+  check.resolve(beforeSave);
+  await wait();
+  expect(screen.getByRole("status")).toHaveTextContent(/Draft saved at/);
+  expectPressed(TOMAS, "Absent");
+  expect(markButton(TOMAS, "Absent")).toBeEnabled();
+});
+
 it("sends nothing more after the editor closes during a save", async () => {
   const { command, commit, load, unmount } = setup();
   await wait();
