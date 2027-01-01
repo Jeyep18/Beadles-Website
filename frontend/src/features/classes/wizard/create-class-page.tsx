@@ -50,6 +50,7 @@ import {
   formatPattern,
   formatSchoolYear,
   PRIVACY_NOTICE_VERSION,
+  ROSTER_LIMIT,
   scheduleSummary,
   semesterLabels,
   validatePatterns,
@@ -325,7 +326,11 @@ function CreateClassBody({
 
   const detailsErrors = validateDetails(details);
   const patternIssues = validatePatterns(patterns);
-  const rosterAnalysis = analyzeStudentRows(rows, { requireAtLeastOne: true });
+  const beadleCount = beadleSurname.trim() ? 1 : 0;
+  const rosterAnalysis = analyzeStudentRows(rows, {
+    requireAtLeastOne: true,
+    maxTotal: ROSTER_LIMIT - beadleCount,
+  });
   const progressValue = computeWizardProgress({
     details,
     units,
@@ -647,6 +652,7 @@ function CreateClassBody({
                     analysis={rosterAnalysis}
                     showErrors={attemptedStep3}
                     firstFieldRef={step3Ref}
+                    existingCount={beadleCount}
                   />
                 </section>
               </div>
@@ -918,7 +924,7 @@ function CreateClassBody({
             <Button type="submit" disabled={command.busy} className="min-w-36">
               {step < 4
                 ? "Continue"
-                : command.busy
+                : command.saving
                   ? "Creating…"
                   : "Create class"}
             </Button>

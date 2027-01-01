@@ -235,7 +235,7 @@ export function ResponsibilityAcknowledgment({
               disabled={!agreed || command.busy}
               className="w-full sm:w-auto sm:min-w-52"
             >
-              {command.busy && !isOfflineMessage
+              {command.saving
                 ? "Confirming…"
                 : isUncertainFailure
                   ? "Retry confirmation"

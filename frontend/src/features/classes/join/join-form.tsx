@@ -251,7 +251,7 @@ export function JoinClassForm({
         )}
 
         <Button type="submit" disabled={command.busy} className="min-w-36">
-          {command.busy ? "Sending…" : "Request to join"}
+          {command.saving ? "Sending…" : "Request to join"}
         </Button>
       </div>
 

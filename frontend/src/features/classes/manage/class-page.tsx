@@ -1064,7 +1064,7 @@ function ManagerClassView({
               </Alert>
             )}
           <AlertDialogFooter>
-            <AlertDialogCancel disabled={archiveAction.busy}>
+            <AlertDialogCancel disabled={archiveAction.saving}>
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
@@ -1075,7 +1075,7 @@ function ManagerClassView({
                 void handleArchive();
               }}
             >
-              {archiveAction.busy ? "Archiving..." : "Archive class"}
+              {archiveAction.saving ? "Archiving..." : "Archive class"}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

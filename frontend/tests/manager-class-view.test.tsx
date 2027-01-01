@@ -368,6 +368,22 @@ describe("ManagerClassView dialogs, refresh resilience, and offline mode", () =>
     expect(screen.queryByText(/Meetings could not be loaded/)).not.toBeInTheDocument();
   });
 
+  it("never claims to be saving while only offline", async () => {
+    const user = userEvent.setup();
+    renderClassPage();
+    await findTitle();
+    setOnline(false);
+    await clickBtn(user, "Share class");
+    expect(await screen.findByText("No active invite link yet.")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Generate invite link" })).toBeDisabled();
+    await user.keyboard("{Escape}");
+    await clickBtn(user, "Edit Abad, Bea");
+    const dialog = await screen.findByRole("dialog", { name: "Edit student" });
+    expect(within(dialog).getByRole("button", { name: "Save changes" })).toBeDisabled();
+    await clickBtn(user, "Cancel", within(dialog));
+    await waitGone(() => screen.queryByRole("dialog"));
+  });
+
   it("disables write controls and shows offline messages while offline", async () => {
     const user = userEvent.setup();
     const { classesGateway, attendanceGateway } = renderClassPage({
@@ -392,9 +408,11 @@ describe("ManagerClassView dialogs, refresh resilience, and offline mode", () =>
     }
     const archiveDialog = await openArchiveDialog(user);
     expect(within(archiveDialog).getByRole("alert")).toHaveTextContent("Offline. Connect before making changes.");
-    const archiveConfirm = within(archiveDialog).getAllByRole("button").at(-1)!;
+    const archiveConfirm = within(archiveDialog).getByRole("button", { name: "Archive class" });
     expect(archiveConfirm).toBeDisabled();
     fireEvent.click(archiveConfirm);
+    await clickBtn(user, "Cancel", within(archiveDialog));
+    await waitGone(() => screen.queryByRole("alertdialog"));
     expect(classesGateway.command).not.toHaveBeenCalled();
     expect(attendanceGateway.command).not.toHaveBeenCalled();
   });

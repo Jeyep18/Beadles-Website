@@ -232,6 +232,24 @@ describe("CreateClassPage wizard", () => {
     expect(btn("Add student")).toBeDisabled();
   });
 
+  it("counts the beadle toward the roster limit", async () => {
+    const user = userEvent.setup();
+    renderWizard();
+    await toStep(user, 3);
+    const next = btn("Continue"), ownSurname = byLabel("Your surname");
+    const many = Array.from({ length: ROSTER_LIMIT }, (_, i) => `Surname${i}, Given${i}`).join("\n");
+    fireEvent.paste(byLabel("Surname"), { clipboardData: { getData: () => many } });
+    expect(screen.getByText(`${ROSTER_LIMIT} / ${ROSTER_LIMIT} students`)).toBeInTheDocument();
+    setVal(ownSurname, "Santos");
+    expect(screen.getByText(`${ROSTER_LIMIT + 1} / ${ROSTER_LIMIT} students`)).toBeInTheDocument();
+    expect(screen.getByText(/Remove extra rows before continuing/)).toBeInTheDocument();
+    fireEvent.click(next);
+    expect(screen.getByText("3 of 4 · Class list")).toBeInTheDocument();
+    setVal(ownSurname, "");
+    fireEvent.click(next);
+    expect(await screen.findByText("4 of 4 · Confirm")).toBeInTheDocument();
+  });
+
   it("preserves all typed values when navigating Back across every step", async () => {
     const user = userEvent.setup();
     renderWizard();
@@ -403,7 +421,7 @@ describe("CreateClassPage wizard", () => {
     await toStep(user, 4, true);
     setOnline(false);
     expect(screen.getByRole("alert")).toHaveTextContent("Offline. Connect before making changes.");
-    const submit = btn(/Create class|Creating…/);
+    const submit = btn("Create class");
     expect(submit).toBeDisabled();
     fireEvent.submit(submit.closest("form")!);
     expect(command).not.toHaveBeenCalled();

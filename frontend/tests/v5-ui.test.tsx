@@ -1,4 +1,4 @@
-import { render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, RouterProvider } from "@tanstack/react-router";
@@ -250,6 +250,35 @@ describe("V5 public launch UI workflows", () => {
         expect.any(String),
       ),
     );
+  });
+
+  it("does not warn about unsaved edits on EditClassPage when only the connection dropped", async () => {
+    await renderApp({
+      path: "/classes/cls-real/edit",
+      workspace: {
+        canCreate: true,
+        classes: [realClass],
+        enrollments: [],
+        requests: [],
+        invites: [],
+        patterns: [],
+        consentVersion: PRIVACY_NOTICE_VERSION,
+      },
+    });
+    const save = await screen.findByRole("button", { name: "Save changes" });
+    const unloadIsBlocked = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
+    try {
+      Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+      act(() => void window.dispatchEvent(new Event("offline")));
+      expect(save).toBeDisabled();
+      expect(save).toHaveTextContent("Save changes");
+      expect(unloadIsBlocked()).toBe(false);
+      fireEvent.change(screen.getByLabelText("Surname"), { target: { value: "Santos" } });
+      expect(unloadIsBlocked()).toBe(true);
+    } finally {
+      Object.defineProperty(navigator, "onLine", { configurable: true, value: true });
+      act(() => void window.dispatchEvent(new Event("online")));
+    }
   });
 
   it("renders synthetic_beta badge on EditClassPage without guessing retention dates", async () => {
