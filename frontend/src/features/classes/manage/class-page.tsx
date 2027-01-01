@@ -1,6 +1,6 @@
 import { AnimatePresence } from "motion/react";
 import { SelectionIndicator } from "@/components/ui/selection-indicator";
-import { useContext, useMemo, useState } from "react";
+import { useContext, useState } from "react";
 import { Link, useNavigate } from "@tanstack/react-router";
 import {
   Archive,
@@ -58,21 +58,12 @@ import {
   TooltipProvider,
   TooltipTrigger,
 } from "@/components/ui/tooltip";
-import {
-  AF_REVIEW_DISCLAIMER,
-  computeClassAfIndicators,
-  type AfIndicator,
-} from "@/features/attendance/af-threshold";
+import { AF_REVIEW_DISCLAIMER } from "@/features/attendance/af-threshold";
 import {
   formatMeetingDate,
   formatMeetingTime,
 } from "@/features/attendance/mark-display";
-import {
-  totals,
-  type AttendanceData,
-  type Meeting,
-} from "@/features/attendance/model";
-import { useAttendanceQuery } from "@/features/attendance/queries";
+import type { Meeting } from "@/features/attendance/model";
 import { AttendanceReportDialog } from "@/features/attendance/report-dialog";
 import { ClassesContext } from "@/features/classes/context";
 import type {
@@ -84,31 +75,20 @@ import type {
 import {
   formatCalendarDate,
   formatPattern,
-  formatSchoolYear,
   modalityAllowsLate,
   modalityLabels,
-  semesterLabels,
 } from "@/features/classes/model";
-import {
-  classListFor,
-  classRole,
-  patternsFor,
-  useClassesData,
-} from "@/features/classes/queries";
+import { classRole, useClassesData } from "@/features/classes/queries";
 import { useClassCommand } from "@/features/classes/use-command";
 import { StudentDashboard } from "@/features/student/student-dashboard";
 import { cn } from "@/lib/utils";
 import { usePageTitle } from "@/lib/page-title";
+import { classSubtitle, meetingCounts } from "./class-view-rules";
 import { JoinRequestsSection } from "./join-requests-section";
 import { ShareInvitePopover } from "./share-invite-popover";
 import { StudentEditDialog } from "./student-edit-dialog";
 import { TakeAttendanceSheet } from "./take-attendance-sheet";
-
-const sessionStateOrder: Record<Meeting["state"], number> = {
-  draft: 0,
-  published: 1,
-  cancelled: 2,
-};
+import { useManagerClassData } from "./use-manager-class-data";
 
 const sessionDotClass: Record<Meeting["state"], string> = {
   draft: "bg-primary",
@@ -121,43 +101,6 @@ const sessionStateLabels: Record<Meeting["state"], string> = {
   published: "Published",
   cancelled: "Cancelled",
 };
-
-function classSubtitle(cls: ClassRecord): string {
-  const term =
-    cls.semester && cls.school_year
-      ? `${semesterLabels[cls.semester]} ${formatSchoolYear(cls.school_year)}`
-      : cls.term;
-  const parts = [cls.code, cls.section, term];
-  if (cls.units != null) {
-    parts.push(`${cls.units} ${cls.units === 1 ? "unit" : "units"}`);
-  }
-  return parts.filter(Boolean).join(" · ");
-}
-
-function compareMeetings(a: Meeting, b: Meeting): number {
-  const stateDiff = sessionStateOrder[a.state] - sessionStateOrder[b.state];
-  if (stateDiff !== 0) return stateDiff;
-  const dateDiff = b.local_date.localeCompare(a.local_date);
-  if (dateDiff !== 0) return dateDiff;
-  return b.scheduled_time.localeCompare(a.scheduled_time);
-}
-
-function meetingCounts(data: AttendanceData, session: Meeting) {
-  if (session.state === "draft") {
-    const draft = data.drafts.find((d) => d.session_id === session.id);
-    return draft ? totals(draft.marks) : null;
-  }
-  if (session.state === "published") {
-    const map: Record<string, "P" | "A" | "L"> = {};
-    for (const record of data.records) {
-      if (record.session_id === session.id) {
-        map[record.enrollment_id] = record.mark;
-      }
-    }
-    return totals(map);
-  }
-  return null;
-}
 
 function ManagerAccessClosedNotice() {
   return (
@@ -342,7 +285,18 @@ function ManagerClassView({
   view: ClassView;
 }) {
   const navigate = useNavigate();
-  const attendanceQuery = useAttendanceQuery(userId, cls.id);
+  const {
+    attendanceQuery,
+    patterns,
+    students,
+    invites,
+    pendingRequests,
+    studentCounts,
+    afByStudent,
+    hasAnyAfCandidate,
+    sortedSessions,
+    publishedMeetingCount,
+  } = useManagerClassData(userId, cls.id, data);
   const archiveAction = useClassCommand(gateway, userId);
 
   const [takeSheetOpen, setTakeSheetOpen] = useState(false);
@@ -352,69 +306,7 @@ function ManagerClassView({
 
   const archived = Boolean(cls.archived_at);
   const accessClosed = data.managerAccessOpen === false;
-  const patterns = useMemo(() => {
-    const fromClass = patternsFor(data, cls.id);
-    if (fromClass.length > 0) return fromClass;
-    return [...(attendanceQuery.data?.patterns ?? [])]
-      .filter((pattern) => pattern.class_id === cls.id)
-      .sort((a, b) => a.position - b.position);
-  }, [data, cls.id, attendanceQuery.data?.patterns]);
-  const students = useMemo(() => classListFor(data, cls.id), [data, cls.id]);
-  const invites = useMemo(
-    () => data.invites.filter((inv) => inv.class_id === cls.id),
-    [data.invites, cls.id],
-  );
-  const pendingRequests = useMemo(
-    () =>
-      data.requests.filter(
-        (req) => req.class_id === cls.id && req.state === "pending",
-      ),
-    [data.requests, cls.id],
-  );
 
-  // Published absences & lates per student (only published meetings count)
-  const studentCounts = useMemo(() => {
-    const map = new Map<string, { A: number; L: number }>();
-    const att = attendanceQuery.data;
-    if (!att) return map;
-    const publishedIds = new Set(
-      att.sessions
-        .filter((session) => session.state === "published")
-        .map((session) => session.id),
-    );
-    for (const record of att.records) {
-      if (!publishedIds.has(record.session_id)) continue;
-      if (record.mark !== "A" && record.mark !== "L") continue;
-      const entry = map.get(record.enrollment_id) ?? { A: 0, L: 0 };
-      entry[record.mark] += 1;
-      map.set(record.enrollment_id, entry);
-    }
-    return map;
-  }, [attendanceQuery.data]);
-
-  const afByStudent = useMemo(() => {
-    const att = attendanceQuery.data;
-    if (!att) return new Map<string, AfIndicator>();
-    return computeClassAfIndicators({
-      attendance: att,
-      enrollments: students,
-    });
-  }, [attendanceQuery.data, students]);
-
-  const hasAnyAfCandidate = useMemo(() => {
-    for (const indicator of afByStudent.values()) {
-      if (indicator.exceeded) return true;
-    }
-    return false;
-  }, [afByStudent]);
-
-  const sortedSessions = useMemo(() => {
-    const att = attendanceQuery.data;
-    if (!att) return [];
-    return [...att.sessions].sort(compareMeetings);
-  }, [attendanceQuery.data]);
-
-  // Keep editingStudent synced with the latest enrollment object
   const activeEditingStudent = editingStudent
     ? (students.find((s) => s.id === editingStudent.id) ?? null)
     : null;
@@ -444,10 +336,6 @@ function ManagerClassView({
       await navigate({ to: "/classes" });
     }
   }
-
-  const publishedMeetingCount = sortedSessions.filter(
-    (s) => s.state === "published",
-  ).length;
 
   return (
     <section
