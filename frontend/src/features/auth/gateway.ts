@@ -36,10 +36,8 @@ export function createBackend(config: PublicConfig) {
     global: {
       async fetch(input, init) {
         const url = new URL(input instanceof Request ? input.url : input.toString());
-        if (url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "pkce") {
-          return fetch(input, { ...init, signal: exchange.signal });
-        }
-        const response = await fetch(input, init);
+        const isSignIn = url.pathname === "/auth/v1/token" && url.searchParams.get("grant_type") === "pkce";
+        const response = await fetch(input, isSignIn ? { ...init, signal: exchange.signal } : init);
         void reportFailedResponse(url, response);
         return response;
       },

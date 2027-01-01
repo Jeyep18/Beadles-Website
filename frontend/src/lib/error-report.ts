@@ -21,6 +21,8 @@ const BROWSERS = [
   ["Chrome", /Chrome|CriOS/], ["Safari", /Safari/],
 ] as const;
 const MAX_REPORTS_PER_PAGE = 10;
+const MASKED_DATABASE_FAULT = /Review (?:the )?fields before retrying\.$|^permission denied for /;
+const WRITES_FROZEN = "P0001";
 
 /** Any path part that is not a known screen name becomes "$", so IDs and typed text never leave. */
 export function screenOf(pathname: string) {
@@ -73,16 +75,23 @@ export function reportError(source: "screen" | "script", error: unknown) {
   send({ source, name: nameOf(error), code: "", position: positionOf(error) });
 }
 
+function isServerFault(status: number, code: string, message: string) {
+  if (status >= 500 || status === 404) return true;
+  if (status === 401) return false;
+  return code === WRITES_FROZEN || MASKED_DATABASE_FAULT.test(message);
+}
+
 /** Reports server faults and missing functions. Refused input and expired sessions are expected. */
 export async function reportFailedResponse(url: URL, response: Response) {
-  if (response.status < 500 && response.status !== 404) return;
+  if (response.ok) return;
   const operation = /^\/(?:rest\/v1\/rpc|rest\/v1|auth\/v1)\/([a-z][a-z0-9_]{0,59})$/.exec(url.pathname)?.[1];
   const body: unknown = await response.clone().json().catch(() => null);
-  const code = body && typeof body === "object" && "code" in body ? String(body.code) : "";
+  const { code = "", message = "" } = (body && typeof body === "object" ? body : {}) as Record<string, unknown>;
+  if (!isServerFault(response.status, String(code), String(message))) return;
   send({
     source: "server",
     name: operation ?? "UnknownRequest",
-    code: /^[A-Z0-9]{5,8}$/.test(code) ? code : String(response.status),
+    code: /^[A-Z0-9]{5,8}$/.test(String(code)) ? String(code) : String(response.status),
     position: "",
   });
 }

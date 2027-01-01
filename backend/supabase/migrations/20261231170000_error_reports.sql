@@ -16,7 +16,7 @@ create table private.error_reports (
   primary key (day, source, name, code, screen, position, release, browser)
 );
 alter table private.error_reports enable row level security;
-revoke all on private.error_reports from public, anon, authenticated;
+revoke all on private.error_reports from public, anon, authenticated, service_role;
 
 create function public.report_app_error(p_input jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
@@ -57,9 +57,11 @@ returns jsonb language sql stable security definer set search_path = '' as $$
       select concat_ws(' ', occurrences || 'x', name, nullif(code, ''), 'on', screen, nullif(position, ''),
         '(' || browser || ', ' || release || ')') line
       from recent order by occurrences desc, last_seen_at desc limit 10) top)
+      || case when exists (select 1 from recent group by day having count(*) >= 200)
+        then '["Report limit reached. Some errors were not recorded."]'::jsonb else '[]'::jsonb end
   );
 $$;
-revoke all on function private.error_report_summary() from public, anon, authenticated;
+revoke all on function private.error_report_summary() from public, anon, authenticated, service_role;
 
 do $migration$
 declare

@@ -91,6 +91,11 @@ describe("operator digest (real embedded PostgreSQL)", () => {
     await db.exec(`insert into private.error_reports(source,name,code,screen,position,release,browser)
       select 'script', 'Flood' || n, '', '/', '', 'x', 'Other' from generate_series(1, 199) n`);
     await send({ ...report, name: "OneTooMany" });
+    const [flooded] = await q<{ lines: string[] }>("select private.error_report_summary()->'errors' lines");
+    expect(flooded?.lines).toHaveLength(11);
+    expect(flooded?.lines.at(-1)).toBe("Report limit reached. Some errors were not recorded.");
+    await db.exec("update private.error_reports set last_seen_at = now() - interval '25 hours'");
+    expect(await q("select private.error_report_summary() summary")).toEqual([{ summary: { errorCount: 0, errors: [] } }]);
     expect(await q("select 1 from private.error_reports where name = 'OneTooMany'")).toEqual([]);
     await db.exec("delete from private.error_reports; delete from private.beta_email_queue where kind = 'digest'");
   });

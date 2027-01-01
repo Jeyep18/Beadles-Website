@@ -181,9 +181,9 @@ describe("class capacity requests", () => {
     await create(5);
     await expect(create(5)).rejects.toThrow("Class limit reached.");
     await db.query(
-      `update public.classes set term_start_month = term_start_month - interval '1 year',
-         term_end_month = term_end_month - interval '1 year',
-         delete_after = private.compute_class_delete_after((term_end_month - interval '1 year')::date)
+      `update public.classes set term_start_month = term_start_month - interval '3 years',
+         term_end_month = term_end_month - interval '3 years',
+         delete_after = private.compute_class_delete_after((term_end_month - interval '3 years')::date)
        where id = (select id from public.classes where main_beadle_id = $1 limit 1)`, [uid(5)]);
     await expect(request(5)).rejects.toThrow("Class slots still available.");
     await create(5);
