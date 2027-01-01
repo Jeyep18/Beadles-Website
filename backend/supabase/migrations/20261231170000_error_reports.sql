@@ -2,8 +2,9 @@ begin;
 
 -- One row per distinct error per day. The checks allow only technical values, so
 -- names, emails, class IDs, links, marks and error text are refused by the database.
+-- Days are UTC, so each one closes at 08:00 in Manila, when the digest is queued.
 create table private.error_reports (
-  day date not null default (now() at time zone 'Asia/Manila')::date,
+  day date not null default (now() at time zone 'UTC')::date,
   source text not null check (source in ('screen', 'script', 'server')),
   name text not null check (name ~ '^[A-Za-z][A-Za-z0-9_]{0,59}$'),
   code text not null check (code ~ '^[A-Z0-9]{0,8}$'),
@@ -21,7 +22,7 @@ revoke all on private.error_reports from public, anon, authenticated, service_ro
 create function public.report_app_error(p_input jsonb)
 returns void language plpgsql security definer set search_path = '' as $$
 declare
-  today date := (now() at time zone 'Asia/Manila')::date;
+  today date := (now() at time zone 'UTC')::date;
 begin
   if jsonb_typeof(p_input) is distinct from 'object' or octet_length(p_input::text) > 1000 then
     raise exception using errcode = '22023', message = 'Invalid error report.';
@@ -48,16 +49,16 @@ grant execute on function public.report_app_error(jsonb) to anon, authenticated;
 
 create function private.error_report_summary()
 returns jsonb language sql stable security definer set search_path = '' as $$
-  with recent as (
-    select * from private.error_reports where last_seen_at > now() - interval '24 hours'
+  with closed_day as (
+    select * from private.error_reports where day = (now() at time zone 'UTC')::date - 1
   )
   select jsonb_build_object(
-    'errorCount', (select coalesce(sum(occurrences), 0) from recent),
+    'errorCount', (select coalesce(sum(occurrences), 0) from closed_day),
     'errors', (select coalesce(jsonb_agg(line), '[]') from (
       select concat_ws(' ', occurrences || 'x', name, nullif(code, ''), 'on', screen, nullif(position, ''),
         '(' || browser || ', ' || release || ')') line
-      from recent order by occurrences desc, last_seen_at desc limit 10) top)
-      || case when exists (select 1 from recent group by day having count(*) >= 200)
+      from closed_day order by occurrences desc, last_seen_at desc limit 10) top)
+      || case when (select count(*) from closed_day) >= 200
         then '["Report limit reached. Some errors were not recorded."]'::jsonb else '[]'::jsonb end
   );
 $$;

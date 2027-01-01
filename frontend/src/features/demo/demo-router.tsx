@@ -3,6 +3,7 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
+import { reportError } from "@/lib/error-report";
 import { isStaleChunkError } from "@/lib/stale-chunk";
 import { AppShell } from "@/app/app-shell";
 import { NewVersionNotice } from "@/app/lazy-pages";
@@ -18,6 +19,7 @@ import { DemoEntry, DemoNotFound, RequireDemoEntry } from "./demo-entry";
 const root = createRootRoute({
   component: AppShell,
   notFoundComponent: DemoNotFound,
+  onCatch: (error) => reportError("screen", error),
   errorComponent: ({ error }) =>
     isStaleChunkError(error) ? <NewVersionNotice /> : <DemoNotFound />,
 });

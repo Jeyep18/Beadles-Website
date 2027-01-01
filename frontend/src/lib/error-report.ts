@@ -13,7 +13,7 @@ export type ErrorReport = {
 };
 
 const SCREENS = new Set([
-  "about", "access", "account", "apply", "auth", "beta-review", "callback", "classes",
+  "about", "access", "account", "apply", "auth", "beta-review", "callback", "classes", "demo",
   "edit", "feedback", "guide", "help", "join", "meetings", "new", "operator", "privacy",
 ]);
 const BROWSERS = [

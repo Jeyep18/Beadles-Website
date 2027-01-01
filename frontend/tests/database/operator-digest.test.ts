@@ -79,22 +79,28 @@ describe("operator digest (real embedded PostgreSQL)", () => {
       await tx.query("select * from private.error_reports");
     })).rejects.toThrow(/permission denied/i);
 
+    const closeDay = () => db.exec("update private.error_reports set day = day - 1");
+    expect(await q("select private.error_report_summary() summary")).toEqual([{ summary: { errorCount: 0, errors: [] } }]);
+    await closeDay();
+    await send(report);
     const [{ summary }] = (await q<{ summary: object }>("select private.operator_digest_summary() summary")) as [{ summary: object }];
     expect(summary).toMatchObject({
       errorCount: 2, errors: ["2x m3_command 57014 on /classes/$ (Chrome, index-abc)"],
     });
     await db.exec(`insert into private.error_reports(day,source,name,code,screen,position,release,browser)
-      select day - 31, source, 'Old', code, screen, position, release, browser from private.error_reports`);
+      select day - 31, source, 'Old', code, screen, position, release, browser from private.error_reports limit 1`);
     expect(await enqueue()).toBe(true);
-    expect(await q("select name from private.error_reports")).toEqual([{ name: "m3_command" }]);
+    expect(await q("select distinct name from private.error_reports")).toEqual([{ name: "m3_command" }]);
 
     await db.exec(`insert into private.error_reports(source,name,code,screen,position,release,browser)
       select 'script', 'Flood' || n, '', '/', '', 'x', 'Other' from generate_series(1, 199) n`);
     await send({ ...report, name: "OneTooMany" });
+    await db.exec("delete from private.error_reports where day < (now() at time zone 'UTC')::date");
+    await closeDay();
     const [flooded] = await q<{ lines: string[] }>("select private.error_report_summary()->'errors' lines");
     expect(flooded?.lines).toHaveLength(11);
     expect(flooded?.lines.at(-1)).toBe("Report limit reached. Some errors were not recorded.");
-    await db.exec("update private.error_reports set last_seen_at = now() - interval '25 hours'");
+    await closeDay();
     expect(await q("select private.error_report_summary() summary")).toEqual([{ summary: { errorCount: 0, errors: [] } }]);
     expect(await q("select 1 from private.error_reports where name = 'OneTooMany'")).toEqual([]);
     await db.exec("delete from private.error_reports; delete from private.beta_email_queue where kind = 'digest'");

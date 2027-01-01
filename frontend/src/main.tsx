@@ -32,12 +32,14 @@ initTheme();
 const appRoot = document.getElementById("root");
 if (!appRoot) throw new Error("Application root is missing.");
 
+const config = readConfig(import.meta.env, window.location.origin);
+if (import.meta.env.PROD && config.ok) startErrorReporting(config.value);
+
 // The public demo is chosen before any session restore, invite capture or dev preview.
 if (isDemoPath(window.location.pathname)) {
-  const demoConfig = readConfig(import.meta.env, window.location.origin);
-  startDemoWithRecovery(appRoot, demoConfig);
+  startDemoWithRecovery(appRoot, config);
 } else {
-  startApp(appRoot);
+  startApp(appRoot, config);
 }
 
 /**
@@ -65,15 +67,13 @@ function startDemoWithRecovery(root: HTMLElement, demoConfig: ReturnType<typeof 
     });
 }
 
-function startApp(root: HTMLElement) {
+function startApp(root: HTMLElement, config: ReturnType<typeof readConfig>) {
   const cache = new QueryClient({
     defaultOptions: {
       queries: { retry: false, refetchOnWindowFocus: true },
       mutations: { retry: false },
     },
   });
-  const config = readConfig(import.meta.env, window.location.origin);
-  if (import.meta.env.PROD && config.ok) startErrorReporting(config.value);
   captureInviteIntent(new URL(window.location.href), () =>
     window.history.replaceState(null, "", "/"),
   );
