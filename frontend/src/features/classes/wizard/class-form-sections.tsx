@@ -845,6 +845,7 @@ export function StudentRowsEditor({
   const givenRefs = useRef<Map<string, HTMLInputElement>>(new Map());
   const pendingFocusSurnameId = useRef<string | null>(null);
   const [touchedRows, setTouchedRows] = useState<Set<string>>(new Set());
+  const [leftOutNames, setLeftOutNames] = useState<string[]>([]);
 
   useEffect(() => {
     const targetId = pendingFocusSurnameId.current;
@@ -876,6 +877,7 @@ export function StudentRowsEditor({
 
   function addRowAfter(index: number) {
     if (rows.length >= maxNewRows) return;
+    setLeftOutNames([]);
     const created = makeStudentRow();
     pendingFocusSurnameId.current = created.id;
     const next = [
@@ -887,6 +889,7 @@ export function StudentRowsEditor({
   }
 
   function removeRow(index: number) {
+    setLeftOutNames([]);
     if (rows.length <= 1) {
       const only = rows[0];
       if (only) {
@@ -926,6 +929,7 @@ export function StudentRowsEditor({
       maxNewRows - (rows.length - 1),
     );
     const limited = parsed.slice(0, availableSlots);
+    setLeftOutNames(parsed.slice(availableSlots).map(composeRosterName));
     const first = limited[0];
     if (!first) return;
 
@@ -1125,6 +1129,16 @@ export function StudentRowsEditor({
               {analysis.duplicates.join("; ")}. Keep both rows only if two
               students share the same name.
             </span>
+          </AlertDescription>
+        </Alert>
+      )}
+
+      {leftOutNames.length > 0 && (
+        <Alert variant="destructive" role="alert">
+          <AlertDescription>
+            {leftOutNames.length === 1
+              ? `The class list is full, so ${leftOutNames[0]} was not added.`
+              : `The class list is full, so the last ${leftOutNames.length} pasted names were not added, starting with ${leftOutNames[0]}.`}
           </AlertDescription>
         </Alert>
       )}

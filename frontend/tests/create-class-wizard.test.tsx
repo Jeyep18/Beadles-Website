@@ -250,6 +250,23 @@ describe("CreateClassPage wizard", () => {
     expect(await screen.findByText("4 of 4 · Confirm")).toBeInTheDocument();
   });
 
+  it.each([
+    [1, "The class list is full, so Surname99, Given99 was not added."],
+    [3, "The class list is full, so the last 3 pasted names were not added, starting with Surname99, Given99."],
+  ])("names the pasted students who did not fit when %i are over", async (extra, message) => {
+    const user = userEvent.setup();
+    renderWizard();
+    await toStep(user, 3);
+    setVal(byLabel("Your surname"), "Santos");
+    const removeFirst = () => screen.getAllByLabelText(/^Remove/)[0]!;
+    const pasted = Array.from({ length: ROSTER_LIMIT - 1 + extra }, (_, i) => `Surname${i}, Given${i}`).join("\n");
+    fireEvent.paste(byLabel("Surname"), { clipboardData: { getData: () => pasted } });
+    expect(screen.getByText(`${ROSTER_LIMIT} / ${ROSTER_LIMIT} students`)).toBeInTheDocument();
+    expect(screen.getByText(message)).toBeInTheDocument();
+    fireEvent.click(removeFirst());
+    expect(screen.queryByText(message)).not.toBeInTheDocument();
+  });
+
   it("preserves all typed values when navigating Back across every step", async () => {
     const user = userEvent.setup();
     renderWizard();
