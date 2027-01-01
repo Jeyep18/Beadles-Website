@@ -46,7 +46,10 @@ export default tseslint.config(
   },
   {
     files: ["frontend/src/**/*.{ts,tsx}"],
-    rules: { "no-restricted-syntax": ["error", m2Command, m3Command] },
+    rules: {
+      "no-restricted-syntax": ["error", m2Command, m3Command],
+      "max-lines-per-function": ["error", { max: 200 }],
+    },
   },
   {
     files: ["frontend/src/features/classes/gateway.ts"],

@@ -1,0 +1,157 @@
+{
+  "frontend/src/app/app-shell.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/app/attendance-tour.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/app/info-pages.tsx": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "frontend/src/app/landing-page.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/app/tour-illustrations.tsx": {
+    "max-lines-per-function": {
+      "count": 3
+    }
+  },
+  "frontend/src/features/account/account-page.tsx": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "frontend/src/features/apply/apply-page.tsx": {
+    "max-lines-per-function": {
+      "count": 3
+    }
+  },
+  "frontend/src/features/attendance/editor.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/attendance/meeting-page.tsx": {
+    "max-lines-per-function": {
+      "count": 2
+    }
+  },
+  "frontend/src/features/attendance/report-dialog.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/attendance/report-pdf.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/attendance/workspace.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/beta/operator-page.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/classes/access/class-slot-request.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/classes/access/responsibility-acknowledgment.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/classes/edit/edit-class-page.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/classes/home/classes-home.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/classes/join/join-form.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/classes/manage/class-page.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/classes/manage/share-invite-popover.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/classes/manage/student-edit-dialog.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/classes/manage/take-attendance-sheet.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/classes/wizard/class-form-sections.tsx": {
+    "max-lines-per-function": {
+      "count": 3
+    }
+  },
+  "frontend/src/features/classes/wizard/create-class-page.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/classes/workspace.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/feedback/feedback-page.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/student/model.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/student/student-calendar.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/features/student/student-dashboard.tsx": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/lib/dev-preview.ts": {
+    "max-lines-per-function": {
+      "count": 1
+    }
+  },
+  "frontend/src/lib/synthetic-workspace.ts": {
+    "max-lines-per-function": {
+      "count": 3
+    }
+  }
+}
