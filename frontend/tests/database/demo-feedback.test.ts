@@ -82,6 +82,7 @@ describe("public demo feedback (real embedded PostgreSQL)", () => {
     expect(settings.rows).toEqual([{ email_notice_version: null }]);
     await expect(submit(fresh({ rating: 4, notice_version: "2026-12-12" }))).rejects.toThrow("latest privacy notice");
     await expect(submit(fresh({ rating: 4, notice_version: "2026-12-16" }))).rejects.toThrow("latest privacy notice");
+    await expect(submit(fresh({ rating: 4, notice_version: "2026-12-31" }))).rejects.toThrow("latest privacy notice");
     expect(await metrics()).toEqual({ responses: 0 });
     expect(await metrics("authenticated")).toEqual({ responses: 0 });
   });

@@ -18,7 +18,7 @@ What you can try in 2 minutes:
 
 Beadles++ is not an official ADNU system. It is an optional parallel tool that runs alongside the existing university attendance process, and your course professor remains responsible for all attendance decisions and final grades.
 
-Privacy notice (`2026-12-31`): https://beadle-app.pages.dev/privacy
+Privacy notice (`2027-01-02` once deployed, currently `2026-12-31`): https://beadle-app.pages.dev/privacy
 Questions or feedback: jfrancis.espiritu@gmail.com
 
 ---
@@ -74,7 +74,7 @@ Every beadle starts with 2 active managed classes. Classes you join as a student
 You can ask your class beadle for routine spelling or mark fixes, or contact me directly at jfrancis.espiritu@gmail.com for RA 10173 access, correction, consent withdrawal, or erasure requests even if you never signed in to Beadles++.
 
 **Where can I read the privacy notice and data rules?**
-The full notice (`2026-12-31`) is public without signing in at https://beadle-app.pages.dev/privacy.
+The full notice (`2027-01-02`) is public without signing in at https://beadle-app.pages.dev/privacy.
 
 **How does the AF indicator work?**
 Beadles++ flags a student for AF review after 4 published absences in a class, including excused absences. Late marks do not count. The indicator is review-only, and your course professor determines the final attendance outcome.
@@ -125,7 +125,7 @@ Beadle applications open today for the first batch of classes, and class workspa
 You can ask your class beadle for routine spelling or mark fixes, or contact me directly at jfrancis.espiritu@gmail.com for RA 10173 access, correction, consent withdrawal, or erasure requests even if you never signed in to Beadles++.
 
 **Where can I read the privacy notice and data rules?**
-The full notice (`2026-12-31` after the self-service notice update, or `2026-12-16` on the Dec 24 build) is public without signing in at https://beadle-app.pages.dev/privacy.
+The full notice (`2027-01-02` once deployed, or `2026-12-31` on the Dec 31 build) is public without signing in at https://beadle-app.pages.dev/privacy.
 
 **How does the AF indicator work?**
 Beadles++ flags a student for AF review after 4 published absences in a class, including excused absences. Late marks do not count. The indicator is review-only, and your course professor determines the final attendance outcome.

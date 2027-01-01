@@ -3,12 +3,14 @@ import { PGlite } from "@electric-sql/pglite";
 import { readFile, readdir } from "node:fs/promises";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import {
-  PRIVACY_NOTICE_VERSION as NOTICE,
+  PRIVACY_NOTICE_VERSION,
   RESPONSIBILITY_VERSION,
 } from "../../src/features/classes/model";
 
 const OLD_NOTICE = "2026-12-16";
+const NOTICE = "2026-12-31";
 const MIGRATION = "20261231140000_self_service_notice.sql";
+const BACKUPS_NOTICE_MIGRATION = "20270102120000_backups_and_error_reports_notice.sql";
 const MIGRATIONS_DIR = "../backend/supabase/migrations";
 const uid = (n: number) => `95000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
 const op = () => crypto.randomUUID();
@@ -253,7 +255,7 @@ describe("self-service privacy notice migration (real embedded PostgreSQL)", () 
     const pausedDb = new PGlite();
     try {
       await initAuthSchema(pausedDb);
-      const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith(".sql")).sort();
+      const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith(".sql") && f <= MIGRATION).sort();
       for (const file of files) {
         await pausedDb.exec(await readFile(`${MIGRATIONS_DIR}/${file}`, "utf8"));
       }
@@ -267,6 +269,103 @@ describe("self-service privacy notice migration (real embedded PostgreSQL)", () 
       ).toEqual([{ email_notice_version: null }]);
     } finally {
       await pausedDb.close();
+    }
+  }, 90000);
+});
+
+describe("backups and error reports privacy notice migration (real embedded PostgreSQL)", () => {
+  it("matches PRIVACY_NOTICE_VERSION (2027-01-02) as the active database notice", async () => {
+    const db = new PGlite();
+    try {
+      await initAuthSchema(db);
+      const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith(".sql")).sort();
+      for (const file of files) {
+        await db.exec(await readFile(`${MIGRATIONS_DIR}/${file}`, "utf8"));
+      }
+      const email = "synthetic-notice-2027@adnu.edu.ph";
+      await db.query(
+        `insert into auth.users(id,email,email_confirmed_at,raw_app_meta_data,raw_user_meta_data)
+         values($1,$2,now(),'{"provider":"google"}','{}')`,
+        [uid(10), email],
+      );
+      await db.query(
+        "insert into auth.identities(user_id,provider,identity_data) values($1,'google',$2)",
+        [uid(10), JSON.stringify({ email, email_verified: true })],
+      );
+
+      expect(PRIVACY_NOTICE_VERSION).toBe("2027-01-02");
+      expect(RESPONSIBILITY_VERSION).toBe("2026-12-31");
+      expect(
+        (await asUser<{ v: string }>(db, 10, "select public.active_privacy_notice_version() as v"))[0]!.v,
+      ).toBe(PRIVACY_NOTICE_VERSION);
+      expect(
+        (await db.query<{ v: string }>("select private.active_privacy_notice_version() as v")).rows[0]!.v,
+      ).toBe(PRIVACY_NOTICE_VERSION);
+      const colDefault = await db.query<{ column_default: string }>(
+        `select column_default from information_schema.columns
+         where table_schema = 'private' and table_name = 'privacy_policy_config'
+           and column_name = 'active_notice_version'`,
+      );
+      expect(colDefault.rows[0]!.column_default).toContain(PRIVACY_NOTICE_VERSION);
+      expect(
+        (await db.query<{ email_notice_version: string | null }>(
+          "select email_notice_version from private.beta_settings where id",
+        )).rows,
+      ).toEqual([{ email_notice_version: null }]);
+
+      await expect(m2(db, 10, "accept_privacy", { notice_version: NOTICE })).rejects.toThrow(
+        "latest privacy notice",
+      );
+      await m2(db, 10, "accept_privacy", { notice_version: PRIVACY_NOTICE_VERSION });
+      expect(
+        await asUser<{ notice_version: string }>(db, 10, "select notice_version from public.privacy_consents"),
+      ).toEqual([{ notice_version: PRIVACY_NOTICE_VERSION }]);
+    } finally {
+      await db.close();
+    }
+  }, 90000);
+
+  it("advances enabled email notice to 2027-01-02, guards baselines and supports runbook rollback", async () => {
+    const db = new PGlite();
+    try {
+      await initAuthSchema(db);
+      const files = (await readdir(MIGRATIONS_DIR)).filter((f) => f.endsWith(".sql")).sort();
+      for (const file of files.filter((f) => f < BACKUPS_NOTICE_MIGRATION)) {
+        await db.exec(await readFile(`${MIGRATIONS_DIR}/${file}`, "utf8"));
+      }
+      const sql = await readFile(`${MIGRATIONS_DIR}/${BACKUPS_NOTICE_MIGRATION}`, "utf8");
+
+      await db.exec("update private.privacy_policy_config set active_notice_version = '2026-12-16' where id");
+      await expect(db.exec(sql)).rejects.toThrow("Unexpected active privacy notice.");
+      await db.exec("rollback;");
+
+      await db.exec("update private.privacy_policy_config set active_notice_version = '2026-12-31' where id");
+      await db.exec("update private.beta_settings set email_notice_version = '2026-12-16' where id");
+      await expect(db.exec(sql)).rejects.toThrow("Unexpected email notice.");
+      await db.exec("rollback;");
+
+      await db.exec("update private.beta_settings set email_notice_version = '2026-12-31' where id");
+      await db.exec(sql);
+      const active = async () =>
+        (await db.query(
+          `select private.active_privacy_notice_version() as notice, email_notice_version as email
+           from private.beta_settings where id`,
+        )).rows;
+      expect(await active()).toEqual([{ notice: PRIVACY_NOTICE_VERSION, email: PRIVACY_NOTICE_VERSION }]);
+
+      const runbook = await readFile("../docs/planning/jan-2027-launch-runbook.md", "utf8");
+      const rollback = /<!-- notice-rollback-2027-01-02 -->\s*```sql\s*([\s\S]*?)```/.exec(runbook)![1]!;
+      await db.exec(rollback);
+      expect(await active()).toEqual([{ notice: NOTICE, email: NOTICE }]);
+      await db.exec(
+        rollback
+          .replaceAll(NOTICE, "swap")
+          .replaceAll(PRIVACY_NOTICE_VERSION, NOTICE)
+          .replaceAll("swap", PRIVACY_NOTICE_VERSION),
+      );
+      expect(await active()).toEqual([{ notice: PRIVACY_NOTICE_VERSION, email: PRIVACY_NOTICE_VERSION }]);
+    } finally {
+      await db.close();
     }
   }, 90000);
 });
