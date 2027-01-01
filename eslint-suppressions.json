@@ -79,11 +79,6 @@
       "count": 1
     }
   },
-  "frontend/src/features/classes/manage/class-page.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "frontend/src/features/classes/manage/share-invite-popover.tsx": {
     "max-lines-per-function": {
       "count": 1
