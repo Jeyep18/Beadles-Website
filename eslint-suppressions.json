@@ -34,11 +34,6 @@
       "count": 3
     }
   },
-  "frontend/src/features/attendance/editor.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "frontend/src/features/attendance/meeting-page.tsx": {
     "max-lines-per-function": {
       "count": 2
