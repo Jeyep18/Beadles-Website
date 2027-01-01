@@ -44,3 +44,5 @@ export function useOperatorDesk(userId: string) {
 
   return { available: Boolean(client), online, accessDenied, overview, notices, confirmations, focus, decisions };
 }
+
+export type OperatorDesk = ReturnType<typeof useOperatorDesk>;

@@ -54,11 +54,6 @@
       "count": 1
     }
   },
-  "frontend/src/features/beta/operator-page.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "frontend/src/features/classes/access/class-slot-request.tsx": {
     "max-lines-per-function": {
       "count": 1
