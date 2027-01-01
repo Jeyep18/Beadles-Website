@@ -21,8 +21,8 @@ John settled these on December 2, 2026 ([decisions](decisions.md)). They apply t
 
 | Layer | Current verified state |
 | --- | --- |
-| Deployed source | Website, database and email function `fea874c` (adds error reporting and the backup notice, PRs #54 and #55) · previous release tag `release-2026-12-31` |
-| Cloudflare Pages (`beadle-app`) | Deployment `eb89e4b2` · bundle `index-BGaRkrE5.js` · rollback target `00ebf7c5` (source `e8bd670`) with its [notice rollback](#roll-back-the-2027-01-02-privacy-notice) · older `449be6cc` (source `75e7eb5`) only with the [notice rollback](#roll-back-the-self-service-frontend) |
+| Deployed source | Website `24d3cf9` (page restructuring and class setup fixes, PRs #57 to #69) · database and email function `fea874c` (error reporting and the backup notice, PRs #54 and #55) · previous release tag `release-2026-12-31` |
+| Cloudflare Pages (`beadle-app`) | Deployment `5d6596e7` · bundle `index-DrDZDO2f.js` · rollback target `eb89e4b2` (source `fea874c`), no database step · older `00ebf7c5` (source `e8bd670`) with its [notice rollback](#roll-back-the-2027-01-02-privacy-notice) · older `449be6cc` (source `75e7eb5`) only with the [notice rollback](#roll-back-the-self-service-frontend) |
 | Supabase project | `beadle-m1-staging` · 30/30 migrations applied, through `20270102120000` |
 | Edge Function | `beta-email` version 11 · `ACTIVE` |
 | Privacy & email notice version | `2027-01-02` |
@@ -239,7 +239,7 @@ Check every row before opening applications on Jan 12:
 | Google OAuth | Production publishing status active for `@adnu.edu.ph` users | Fix OAuth audience before opening |
 | Supabase Free health | DB < 400 MB, egress < 4 GB/mo, combined `mutation_receipts + audit_events` < 192 MiB (75% of 256 MiB), all 6 cron jobs succeeding | Prune/vacuum or upgrade to Pro before widening |
 | Self-service readiness (*requires the self-service release*) | Deferred by John for January 12 | Launch with manual approval (`applications_open = true`, activation closed) |
-| Denied-applicant safety review (*requires the self-service release*) | Full review of past `denied` rows completed before activation first opens, with `pilot_beadles.enabled = false` inserted for safety/misuse denials | Do not open self-service activation until review and inserts are complete |
+| Denied-applicant safety review (*requires the self-service release*) | January 1, 2027: no denied applications and one disabled account, left blocked. Repeat the review before activation first opens, with `pilot_beadles.enabled = false` inserted for safety/misuse denials | Do not open self-service activation until review and inserts are complete |
 | Cohort / platform cap | Self-service (*requires the self-service release*): `60` active classes ceiling (25–30 beadle target × 2; adjustable by SQL without redeploy) and creation rate `allowance + 3` per account per 7 days. Manual approval: one or two beadles, then 5 to 10 | Lower ceiling or pause creation/approvals until latency and usage are reviewed |
 
 Check current storage headroom in SQL Editor:
