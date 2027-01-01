@@ -279,7 +279,7 @@ Beadles++ is an independent, optional attendance tool for ADNU beadles and stude
 
 - John Francis Espiritu (or the designated app owner) handles technical crashes, suspected data leaks, policy violations, and app-level privacy requests.
 - Public privacy and support contact: `jfrancis.espiritu@gmail.com` (configured via `VITE_PRIVACY_CONTACT` in Cloudflare Pages build variables so it can be overridden before launch without code changes).
-- Active privacy notice version: `2027-01-02` once `20270102120000_backups_and_error_reports_notice.sql` is applied; `2026-12-31` until then. The PDF sharing notice keeps its own version, `2026-12-02` (`PDF_NOTICE_VERSION`, browser-only). The privacy notice version is stored in `private.privacy_policy_config.active_notice_version` and exposed via `public.active_privacy_notice_version()`.
+- Active privacy notice version: `2027-01-02` (since January 1, 2027; previously `2026-12-31`). The PDF sharing notice keeps its own version, `2026-12-02` (`PDF_NOTICE_VERSION`, browser-only). The privacy notice version is stored in `private.privacy_policy_config.active_notice_version` and exposed via `public.active_privacy_notice_version()`.
 
 ### Daily scheduled expiry job (`retention-cron.sql`)
 

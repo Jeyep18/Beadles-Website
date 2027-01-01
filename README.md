@@ -10,7 +10,7 @@ Beadles++ is an independent student project by John Francis Espiritu, not an off
 
 - Live app: https://beadle-app.pages.dev
 - Interactive demo (no sign-in needed): https://beadle-app.pages.dev/demo
-- Public privacy notice (`2027-01-02` once released; `2026-12-31` is live): https://beadle-app.pages.dev/privacy
+- Public privacy notice (`2027-01-02`): https://beadle-app.pages.dev/privacy
 - Feature guide and about: https://beadle-app.pages.dev/guide · https://beadle-app.pages.dev/about
 
 The `/demo` route runs entirely in your browser tab with two fictional sample classes: *Automata 1* (beadle view for roll call, publish, corrections, and watermarked PDF export) and *Software Engineering* (student view showing only your own published marks). Demo edits reset on refresh and are never saved to the server.
@@ -65,9 +65,9 @@ Education attendance records are sensitive personal information under the Philip
 
 **Closed beta complete, early access planned for January 2027.**
 
-Verified baseline as of December 2026:
-- Live frontend deployed on Cloudflare Pages (`https://beadle-app.pages.dev`, deployment `00ebf7c5`) with the redesigned UI, `/demo`, `/privacy` (`2026-12-31`), `/about`, `/guide`, and `/operator`.
-- Supabase project (`beadle-m1-staging`, Free plan) running all 27 ordered migrations, 6 scheduled `pg_cron` jobs, and the `beta-email` Edge Function.
+Verified baseline as of January 1, 2027:
+- Live frontend deployed on Cloudflare Pages (`https://beadle-app.pages.dev`, deployment `eb89e4b2`) with the redesigned UI, `/demo`, `/privacy` (`2027-01-02`), `/about`, `/guide`, and `/operator`.
+- Supabase project (`beadle-m1-staging`, Free plan) running all 30 ordered migrations, 6 scheduled `pg_cron` jobs, and the `beta-email` Edge Function.
 - Public `/demo` is open without sign-in. Beadle applications (`applications_open = false`) and workspace access (`manager_access_open = false`, `app_hold = true`) remain closed, along with self-service activation, class creation and slot requests, pending the January 2027 launch checklist, local rehearsal, and go/no-go review.
 - Local Docker load tests (30 concurrent draft saves and 20 concurrent publishes on 50- and 100-student synthetic rosters) passed with worst-case p95 latency of 239.8 ms and zero errors or duplicate rows.
 

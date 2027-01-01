@@ -17,18 +17,18 @@ John settled these on December 2, 2026 ([decisions](decisions.md)). They apply t
 - Anyone who declines or withdraws stays on the regular attendance process with no penalty.
 - The beadle's attestation also covers classmates under 18 (decided December 31, 2026).
 
-## Live release (December 31, 2026)
+## Live release (January 1, 2027)
 
 | Layer | Current verified state |
 | --- | --- |
-| Deployed source | Website `e8bd670` (adds the PR #37 wording) · database and email function `28372b5` (PRs #27–#34), tag `release-2026-12-31` |
-| Cloudflare Pages (`beadle-app`) | Deployment `00ebf7c5` · bundle `index-Bkasnmod.js` · rollback target `6f43134a` (source `28372b5`), no SQL needed · older `449be6cc` (source `75e7eb5`) only with the [notice rollback](#roll-back-the-self-service-frontend) |
-| Supabase project | `beadle-m1-staging` · 27/27 migrations applied, through `20261231150000` |
-| Edge Function | `beta-email` version 10 · `ACTIVE` |
-| Privacy & email notice version | `2026-12-31` |
+| Deployed source | Website, database and email function `fea874c` (adds error reporting and the backup notice, PRs #54 and #55) · previous release tag `release-2026-12-31` |
+| Cloudflare Pages (`beadle-app`) | Deployment `eb89e4b2` · bundle `index-BGaRkrE5.js` · rollback target `00ebf7c5` (source `e8bd670`) with its [notice rollback](#roll-back-the-2027-01-02-privacy-notice) · older `449be6cc` (source `75e7eb5`) only with the [notice rollback](#roll-back-the-self-service-frontend) |
+| Supabase project | `beadle-m1-staging` · 30/30 migrations applied, through `20270102120000` |
+| Edge Function | `beta-email` version 11 · `ACTIVE` |
+| Privacy & email notice version | `2027-01-02` |
 | Launch switches | `applications_open = false`, `manager_access_open = false`, `app_hold = true`, `applicant_emails_enabled = false` |
 | Self-service switches | activation, creation and requests all `false` · active-class ceiling `60` |
-| Release checks | Encrypted backup restored and decrypted · public pages load · one synthetic demo response stored |
+| Release checks | Encrypted backups before and after passed their restore test (42 and 43 tables) · public pages load · one test error stored, a report containing a name refused |
 | Not verified | Hosted Google sign-in, access rules between accounts, physical phones and inbox delivery on this release (the local rehearsal cannot cover these) |
 
 Feedback limits, scheduled jobs, backup procedure and deferred items are unchanged from the table below.
