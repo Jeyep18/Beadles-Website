@@ -642,7 +642,7 @@ describe("local UI", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(
-        "GitHub runs the nightly backup and stores the encrypted copies for 14 days. One encrypted copy a month is also kept in John's private storage. If the app fails, it sends a technical report with the error type, screen, app version and browser. Reports never include names, emails, class details, attendance or error text, and are deleted after 30 days.",
+        "GitHub runs the nightly backup and stores the encrypted copies for 14 days. One encrypted copy a month is also kept in John's private storage and replaces the previous one. If the app fails, it sends a technical report with the error type, screen, app version and browser. Reports never include names, emails, class details, attendance or error text, and are deleted after 30 days.",
       ),
     ).toBeInTheDocument();
     expect(

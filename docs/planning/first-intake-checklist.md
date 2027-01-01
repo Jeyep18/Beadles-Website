@@ -30,7 +30,7 @@ Beadles++ is an independent, optional attendance tool for ADNU beadles and stude
 
 ## 3. Backup custody, cron schedules, and restore readiness
 
-- [ ] **Confirm the latest nightly backup succeeded within 36 hours and a restore drill has passed.** Verify the nightly encrypted backup workflow in the private GitHub repository succeeded within 36 hours, confirm a restore drill has passed with `node backend/scripts/backup/drill.mjs --file <backup.gpg> --ledger <ledger.json>`, and keep one monthly encrypted copy in John's private storage.
+- [ ] **Confirm the latest nightly backup succeeded within 36 hours and a restore drill has passed.** Verify the nightly encrypted backup workflow in the private GitHub repository succeeded within 36 hours, confirm a restore drill has passed with `node backend/scripts/backup/drill.mjs --file <backup.gpg> --ledger <ledger.json>`, and keep only the newest monthly encrypted copy in John's private storage, deleting the previous one.
 - [ ] **Verify all 6 `pg_cron` jobs are active and succeeding.** Inspect `cron.job` and `cron.job_run_details` for `beadles-beta-email`, `beadles-operator-digest`, `beadles-retention-purge`, `beadles-demo-feedback-purge`, `beadles-receipt-prune`, and `beadles-application-feedback-purge`.
 - [ ] **Keep off-DB tombstone & erasure ledger ready.** Record any early-deleted `class_id` or `erase_student_enrollment` IDs (IDs only, never student names) outside Supabase so [the mandatory post-restore sequence](../../backend/STAGING_BACKUP_RUNBOOK.md#mandatory-post-restore-sequence-before-serving-traffic) can replay them if a restore is ever needed.
 
