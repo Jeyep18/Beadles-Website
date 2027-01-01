@@ -123,7 +123,7 @@ describe("ClassPage routing, access isolation, and load states", () => {
     const user = userEvent.setup();
     const { router } = renderClassPage({
       workspace: makeWorkspace({ managerAccessOpen: false, patterns: [], classes: [makeClass({ record_kind: "synthetic_beta", semester: null, school_year: null, term: "Legacy Term", units: 1 })] }),
-      attendance: makeAttendance({ patterns: [{ ...patternMW, id: "p2", weekdays: [2, 4], start_time: "13:00:00", end_time: "14:00:00", position: 1 }, { ...patternMW, id: "p1", position: 0 }] }),
+      attendance: makeAttendance({ patterns: [{ ...patternMW, id: "p2", weekdays: [2, 4], start_time: "13:00:00", end_time: "14:00:00", position: 1 }, { ...patternMW, id: "p1", position: 0 }, { ...patternMW, id: "p3", class_id: "cls-other", position: 2 }] }),
     });
     expect(await findTitle()).toBeInTheDocument();
     for (const text of ["Beta practice", "CSMC313 · ZC32Am · Legacy Term · 1 unit", "Scheduled deletion: March 31, 2027 (Manila time)"]) expect(screen.getByText(text)).toBeInTheDocument();
@@ -133,6 +133,7 @@ describe("ClassPage routing, access isolation, and load states", () => {
       await user.click(screen.getByRole("tab", { name: tab }));
       await waitFor(() => expect(router.state.location.searchStr).toBe(expected));
     }
+    expect(router.history.length).toBe(1);
   });
 });
 
@@ -275,6 +276,11 @@ describe("ManagerClassView sessions and roster", () => {
     expect(screen.queryByText("Alvarez, Other")).not.toBeInTheDocument();
     expect(within(screen.getByRole("region", { name: "Join requests" })).getAllByRole("listitem")).toHaveLength(1);
     populated.unmount();
+    const withinLimit = renderClassPage({ attendance: makeAttendance({ sessions: published, records: [rec("pub-1", "enr-abad", "A")] }) });
+    const abad = within(await screen.findByRole("region", { name: "Class list" })).getAllByRole("row")[1]!;
+    await waitFor(() => expect(within(abad).getAllByRole("cell")[1]).toHaveTextContent("1"));
+    expect(screen.queryByText(AF_REVIEW_DISCLAIMER)).not.toBeInTheDocument();
+    withinLimit.unmount();
     const empty = renderClassPage({ workspace: makeWorkspace({ enrollments: [] }) });
     expect(await screen.findByText("No students on the class list yet")).toBeInTheDocument();
     expect(screen.getByRole("link", { name: "Add students" })).toHaveAttribute("href", "/classes/cls-1/edit");
