@@ -6,7 +6,8 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AuthContext } from "@/features/auth/context";
 import type { AuthController } from "@/features/auth/controller";
-import { OperatorPage, type OperatorOverview } from "@/features/beta/operator-page";
+import type { OperatorOverview } from "@/features/beta/operator-api";
+import { OperatorPage } from "@/features/beta/operator-page";
 import { BetaReviewPage } from "@/features/beta/review-page";
 import { BackendClientContext } from "@/lib/backend-client-context";
 
