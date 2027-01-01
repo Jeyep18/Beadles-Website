@@ -10,7 +10,7 @@ Beadles++ is an independent student project by John Francis Espiritu, not an off
 
 - Live app: https://beadle-app.pages.dev
 - Interactive demo (no sign-in needed): https://beadle-app.pages.dev/demo
-- Public privacy notice (`2027-01-02` in this branch; `2026-12-31` on the live Dec 31 build): https://beadle-app.pages.dev/privacy
+- Public privacy notice (`2027-01-02` once released; `2026-12-31` is live): https://beadle-app.pages.dev/privacy
 - Feature guide and about: https://beadle-app.pages.dev/guide · https://beadle-app.pages.dev/about
 
 The `/demo` route runs entirely in your browser tab with two fictional sample classes: *Automata 1* (beadle view for roll call, publish, corrections, and watermarked PDF export) and *Software Engineering* (student view showing only your own published marks). Demo edits reset on refresh and are never saved to the server.
