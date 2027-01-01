@@ -170,6 +170,7 @@ describe("self-service manager access", () => {
     await db.query("update public.pilot_beadles set enabled=false where user_id=$1", [uid(3)]);
     await db.query("insert into private.pilot_beadle_permissions(email) select email from auth.users where id=$1", [uid(3)]);
     await expect(activate(3)).rejects.toThrow("Manager access is suspended.");
+    await expect(create(3)).rejects.toThrow("Main-beadle permission required.");
     expect(await asUser(db, 3, "select public.activate_pilot_permission() as ok")).toEqual([{ ok: false }]);
     await expect(db.query("select private.review_beadle_application($1,'approved')", [app.id]))
       .rejects.toThrow("Manager access is suspended.");
