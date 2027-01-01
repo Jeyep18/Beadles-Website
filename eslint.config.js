@@ -69,7 +69,7 @@ export default tseslint.config(
   },
   {
     files: ["frontend/src/features/attendance/**/*.{ts,tsx}"],
-    ignores: ["frontend/src/features/attendance/editor.tsx"],
+    ignores: ["frontend/src/features/attendance/use-attendance-draft.ts"],
     rules: {
       "no-restricted-imports": [
         "error",
@@ -79,7 +79,7 @@ export default tseslint.config(
             {
               name: "react",
               importNames: ["useReducer"],
-              message: "Attendance drafts have one reducer, owned by editor.tsx.",
+              message: "Attendance drafts have one reducer, owned by use-attendance-draft.ts.",
             },
           ],
         },

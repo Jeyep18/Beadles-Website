@@ -53,7 +53,8 @@ Use the Supabase client through the existing gateways. Browser configuration con
 | `frontend/src/features/attendance/model.ts` | Meeting/Draft/Marks/history/contact shapes, observed arrival, local date/time and issue text |
 | `frontend/src/features/attendance/reducer.ts` | Single draft state owner, selection, mark/clear/undo, confirmed/restore actions |
 | `frontend/src/features/attendance/use-command.ts` | Operation identity, busy/uncertain states, exact retry and connection/auth pause |
-| `frontend/src/features/attendance/editor.tsx` | Draft lifecycle, debounce, reconnect revision checks, publish review and loss guards; reserve edits |
+| `frontend/src/features/attendance/use-attendance-draft.ts` (with `use-draft-check.ts` and `use-leave-warning.ts`) | Draft lifecycle, debounce, reconnect revision checks, publish review and loss guards; reserve edits |
+| `frontend/src/features/attendance/editor.tsx` | Attendance editor display |
 | `frontend/src/features/attendance/workspace.tsx` | Session/history/correction/contact/eligibility UI and query lifetime; reserve edits |
 | `frontend/src/features/attendance/navigation.ts`, `frontend/src/app/app-shell.tsx` | In-app/Back/leave guard |
 
