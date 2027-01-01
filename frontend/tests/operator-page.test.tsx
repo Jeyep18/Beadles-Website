@@ -1,4 +1,4 @@
-import { render, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } from "@tanstack/react-router";
@@ -586,5 +586,275 @@ describe("class slots", () => {
     await user.clear(limit);
     expect(limit).toHaveAttribute("aria-invalid", "true");
     expect(limit).toHaveAccessibleDescription(/whole number from 1 to 10/i);
+  });
+});
+
+const refused = (message: string, status = 403): RpcResult => ({ data: null, status, error: { message } });
+const row = async (text: string) => (await screen.findByText(text)).closest("li")!;
+const callsTo = (rpc: ReturnType<typeof renderPage>, name: string) => rpc.mock.calls.filter(([called]) => called === name);
+
+function deferred() {
+  let resolve!: (result: RpcResult) => void;
+  const promise = new Promise<RpcResult>((done) => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+const secondApplicant = { ...applicant, id: "a2", applicant_name: "Second Applicant", applicant_email: "second@adnu.edu.ph" };
+const everything = () =>
+  slots(request, {
+    pending_count: 2,
+    pending_applications: [applicant, secondApplicant],
+    capacity_requests: [request, { ...request, id: "r2", user_id: "m2", name: "Second Beadle", reason: "Second reason" }],
+    managers: [
+      { ...manager, activated_at: null },
+      { ...manager, user_id: "m2", email: "second@adnu.edu.ph", name: "Second Manager", class_allowance: 5, activated_at: null },
+    ],
+  });
+
+const confirmations = [
+  { trigger: "Decline", within: "Second reason", confirm: "Yes, decline", rpc: "review_class_capacity" },
+  { trigger: "Change limit", within: "Second Manager", confirm: "Save limit", rpc: "adjust_class_capacity" },
+  { trigger: "Approve", within: "Second Applicant", confirm: "Yes, approve", rpc: "decide_beta_application" },
+] as const;
+
+async function openConfirmation(user: ReturnType<typeof userEvent.setup>, item: (typeof confirmations)[number]) {
+  const target = await row(item.within);
+  await user.click(within(target).getByRole("button", { name: item.trigger }));
+  if (item.trigger === "Change limit") {
+    await user.clear(within(target).getByRole("spinbutton"));
+    await user.type(within(target).getByRole("spinbutton"), "7");
+    await user.type(within(target).getByRole("textbox"), "More sections");
+  }
+  return within(target).getByRole("button", { name: item.confirm });
+}
+
+describe("operator decisions reach the chosen person once", () => {
+  it.each([
+    [confirmations[0], { p_request_id: "r2", p_granted_slots: 0, p_note: null }],
+    [confirmations[1], { p_user_id: "m2", p_class_allowance: 7, p_expected_allowance: 5, p_note: "More sections" }],
+    [confirmations[2], { p_application_id: "a2", p_decision: "approved" }],
+  ] as const)("sends the second row, not the first (case %#)", async (item, params) => {
+    const user = userEvent.setup();
+    const rpc = renderPage(async (name) => (name === "operator_overview" ? ok(everything()) : refused("raw", 500)));
+    await user.click(await openConfirmation(user, item));
+    expect(callsTo(rpc, item.rpc)).toEqual([[item.rpc, params]]);
+  });
+
+  it.each(confirmations)("locks every other action while $rpc is being recorded", async (item) => {
+    const user = userEvent.setup();
+    const answer = deferred();
+    const rpc = renderPage(async (name) => (name === "operator_overview" ? ok(everything()) : answer.promise));
+    const confirm = await openConfirmation(user, item);
+    await user.dblClick(confirm);
+    expect(callsTo(rpc, item.rpc)).toHaveLength(1);
+    for (const name of ["Approve", "Approve full", "Approve fewer", "Decline", "Change limit", "Cancel"]) {
+      for (const action of screen.queryAllByRole("button", { name })) expect(action).toBeDisabled();
+    }
+    const target = await row(item.within);
+    fireEvent.keyDown(within(target).getByRole("group"), { key: "Escape" });
+    expect(within(target).getByRole("group")).toBeVisible();
+    answer.resolve(refused("raw", 500));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/could not be confirmed/i);
+    expect(screen.queryByRole("button", { name: "Cancel" })).toBeNull();
+  });
+
+  it("reports only the decision when a refresh drops the request before the answer arrives", async () => {
+    const user = userEvent.setup();
+    const answer = deferred();
+    let data = slots();
+    renderPage(async (name) => (name === "operator_overview" ? ok(data) : answer.promise));
+    await user.click(await button("Decline"));
+    await user.click(await button("Yes, decline"));
+    data = slots(request, { capacity_requests: [] });
+    await user.click(await button("Refresh"));
+    expect(await screen.findByText("No class slot requests are waiting.")).toBeVisible();
+    expect(screen.queryByText(/no longer pending/i)).toBeNull();
+    answer.resolve(ok({ granted_slots: 0, allowance_after: 2 }));
+    expect(await screen.findByText("Declined the request from synthetic@adnu.edu.ph. The limit stays 2.")).toHaveFocus();
+  });
+});
+
+describe("operator confirmations", () => {
+  it.each(confirmations)("keeps $trigger open but blocks it when the connection drops", async (item) => {
+    const user = userEvent.setup();
+    const rpc = renderPage(async () => ok(everything()));
+    const confirm = await openConfirmation(user, item);
+    expect(confirm).toBeEnabled();
+    Object.defineProperty(navigator, "onLine", { configurable: true, value: false });
+    window.dispatchEvent(new Event("offline"));
+    await waitFor(() => expect(confirm).toBeDisabled());
+    await user.click(confirm);
+    expect(callsTo(rpc, item.rpc)).toHaveLength(0);
+    if (item.trigger === "Change limit") expect(screen.getByDisplayValue("More sections")).toBeVisible();
+  });
+
+  it.each(confirmations.flatMap((item) => [{ ...item, how: "Cancel" }, { ...item, how: "Escape" }]))(
+    "closes $trigger with $how, sends nothing and returns focus",
+    async ({ how, ...item }) => {
+      const user = userEvent.setup();
+      const rpc = renderPage(async () => ok(everything()));
+      await openConfirmation(user, item as (typeof confirmations)[number]);
+      const target = await row(item.within);
+      if (how === "Escape") await user.keyboard("{Escape}");
+      else await user.click(within(target).getByRole("button", { name: "Cancel" }));
+      expect(within(target).getByRole("button", { name: item.trigger })).toHaveFocus();
+      expect(callsTo(rpc, item.rpc)).toHaveLength(0);
+    },
+  );
+
+  it("keeps only one confirmation open at a time", async () => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    renderPage(async () => ok(everything()));
+    for (const item of [...confirmations, ...confirmations]) {
+      await openConfirmation(user, item);
+      expect(screen.getAllByRole("button", { name: "Cancel" })).toHaveLength(1);
+    }
+  });
+
+  it.each(["0", "3", "1.5", "-1"])("refuses a partial grant of %s", async (count) => {
+    const user = userEvent.setup();
+    renderPage(async () => ok(slots()));
+    await user.click(await button("Approve fewer"));
+    await user.clear(screen.getByRole("spinbutton"));
+    await user.type(screen.getByRole("spinbutton"), count);
+    expect(await button("Yes, approve")).toBeDisabled();
+  });
+
+  it.each(["0", "2", "11", "3.5"])("refuses a class slot limit of %s", async (limit) => {
+    const user = userEvent.setup();
+    renderPage(async () => ok(slots()));
+    await user.click(await button("Change limit"));
+    await user.type(screen.getByRole("textbox"), "A reason");
+    await user.clear(screen.getByRole("spinbutton"));
+    await user.type(screen.getByRole("spinbutton"), limit);
+    expect(await button("Save limit")).toBeDisabled();
+  });
+
+  it("refuses a blank reason for a limit change", async () => {
+    const user = userEvent.setup();
+    renderPage(async () => ok(slots()));
+    await user.click(await button("Change limit"));
+    await user.clear(screen.getByRole("spinbutton"));
+    await user.type(screen.getByRole("spinbutton"), "4");
+    await user.type(screen.getByRole("textbox"), "   ");
+    expect(await button("Save limit")).toBeDisabled();
+  });
+});
+
+describe("operator refresh during a confirmation", () => {
+  it("closes a limit edit when the manager leaves the list", async () => {
+    const user = userEvent.setup();
+    let data = slots();
+    renderPage(async () => ok(data));
+    await user.click(await button("Change limit"));
+    data = slots(request, { managers: [] });
+    await user.click(await button("Refresh"));
+    expect(await screen.findByRole("alert")).toHaveTextContent("That manager is no longer in the list.");
+  });
+
+  it.each([
+    ["Approve", "stays pending", [applicant], null],
+    ["Approve", "was reviewed elsewhere", [], /no longer pending/],
+    ["Approve", "was suspended", [{ ...applicant, previously_disabled: true }], /Restore the account first/],
+    ["Decline", "was suspended", [{ ...applicant, previously_disabled: true }], null],
+  ] as const)("on %s, when the applicant %s", async (action, _change, next, problem) => {
+    const user = userEvent.setup();
+    let data = overview([applicant]);
+    renderPage(async () => ok(data));
+    await user.click(await button(action));
+    data = { ...overview([...next]), generated_at: "2026-12-15T03:00:00Z" };
+    await user.click(await button("Refresh"));
+    await screen.findByText(/11:00/, { selector: "time" });
+    if (problem) expect(screen.getByRole("alert")).toHaveTextContent(problem);
+    else expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.queryByRole("button", { name: /^Yes/ }) === null).toBe(problem !== null);
+  });
+});
+
+describe("operator answers", () => {
+  it.each([
+    ["Approve", "approved", "Approved Synthetic Applicant."],
+    ["Decline", "denied", "Declined Synthetic Applicant."],
+  ] as const)("announces %s on an application", async (action, decision, text) => {
+    const user = userEvent.setup();
+    const rpc = renderPage(async (name) => ok(name === "operator_overview" ? overview([applicant]) : null));
+    await user.click(await button(action));
+    await user.click(screen.getByRole("button", { name: /^Yes/ }));
+    expect(await screen.findByText(text)).toHaveFocus();
+    expect(rpc).toHaveBeenCalledWith("decide_beta_application", { p_application_id: "a1", p_decision: decision });
+  });
+
+  it("announces the limit the server saved, and doubts an empty answer", async () => {
+    const user = userEvent.setup();
+    let saved: unknown = { allowance_after: 6 };
+    renderPage(async (name) => ok(name === "operator_overview" ? everything() : saved));
+    await user.click(await openConfirmation(user, confirmations[1]));
+    expect(await screen.findByText("The class slot limit for Second Manager is now 6.")).toHaveFocus();
+    saved = null;
+    await user.click(await openConfirmation(user, confirmations[1]));
+    expect(await screen.findByRole("alert")).toHaveTextContent(/limit change could not be confirmed/i);
+  });
+
+  it.each([
+    [2, "Operator access required.", 403, /Only the operator account can record decisions/],
+    [2, "Application is no longer pending or does not exist.", 409, /already reviewed/],
+    [2, "raw_sql_leak", 409, /already reviewed/],
+    [2, "raw_sql_leak", 500, /could not be confirmed/],
+    [0, "Operator access required.", 403, /Only the operator account can review/],
+    [0, "Invalid granted slots.", 400, /Grant between 0 and/],
+    [0, "Decision note too long.", 400, /500 characters or fewer/],
+    [0, "Manager unavailable.", 409, /no longer available/],
+    [0, "Class allowance exceeds 10.", 409, /at most 10 class slots/],
+    [0, "raw_sql_leak", 409, /changed before your decision was saved/],
+    [1, "Operator access required.", 403, /Only the operator account can change/],
+    [1, "Invalid class allowance.", 400, /between 1 and 10/],
+    [1, "Decision note too long.", 400, /500 characters or fewer/],
+    [1, "Adjustment note required.", 400, /Enter a reason/],
+    [1, "raw_sql_leak", 409, /changed before your update/],
+  ] as const)("on action %i, explains %s (%i)", async (index, message, status, text) => {
+    const user = userEvent.setup();
+    renderPage(async (name) => (name === "operator_overview" ? ok(everything()) : refused(message, status)));
+    await user.click(await openConfirmation(user, confirmations[index]));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(text);
+    expect(alert).not.toHaveTextContent("raw_sql_leak");
+  });
+
+  it("doubts an application decision when the connection is lost", async () => {
+    const user = userEvent.setup();
+    renderPage(async (name) => {
+      if (name === "operator_overview") return ok(everything());
+      throw new Error("private detail");
+    });
+    await user.click(await openConfirmation(user, confirmations[2]));
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(/could not be confirmed/i);
+    expect(alert).not.toHaveTextContent("private detail");
+  });
+
+  it("treats an expired session as no operator access", async () => {
+    renderPage(async () => refused("JWT expired", 401));
+    expect(await screen.findByRole("alert")).toHaveTextContent("Only the operator account can open this page.");
+  });
+
+  it("describes each kind of past slot decision", async () => {
+    const past = { user_id: "m2", name: null, email: null, requested_slots: 3, allowance_before: 2, decision_note: null, reviewed_at: at };
+    renderPage(async () =>
+      ok(
+        slots(request, {
+          capacity_decisions: [
+            { ...past, id: "d1", status: "approved", granted_slots: 3, allowance_after: 5 },
+            { ...past, id: "d2", status: "partially_approved", granted_slots: 1, allowance_after: 3 },
+            { ...past, id: "d3", status: "declined", granted_slots: 0, allowance_after: 2 },
+          ],
+        }),
+      ),
+    );
+    expect(await screen.findByText(/^Approved \(\+3, limit 2 → 5\): Former manager/)).toBeInTheDocument();
+    expect(screen.getByText(/^Approved fewer \(\+1 of 3, limit 2 → 3\)/)).toBeInTheDocument();
+    expect(screen.getByText(/^Declined \(3 requested, limit stayed 2\)/)).toBeInTheDocument();
   });
 });
