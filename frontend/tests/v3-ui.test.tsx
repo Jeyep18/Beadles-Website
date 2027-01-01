@@ -1247,7 +1247,7 @@ describe("V3 UI screens (synthetic mocked gateways; not hosted acceptance)", () 
   });
 
   describe("ConsentGate", () => {
-    it.each([null, "2026-12-12", "2026-12-16"])("requires the current notice when consentVersion is %s", async (consentVersion) => {
+    it.each([null, "2026-12-12", "2026-12-16", "2026-12-31"])("requires the current notice when consentVersion is %s", async (consentVersion) => {
       const user = userEvent.setup();
       const workspace = makeWorkspace({ consentVersion });
       const { classesGateway } = await renderRoute({

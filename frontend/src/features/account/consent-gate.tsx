@@ -89,7 +89,9 @@ function ConsentPrompt({
               It stores your verified university email and name, class
               membership, attendance marks (Present, Late, Absent), reasonless
               Excused flags, and timestamped corrections using Google, Supabase,
-              and Cloudflare. Emails about your account go through Resend.
+              and Cloudflare, with encrypted nightly backups on GitHub and
+              technical error reports without personal data. Emails about your
+              account go through Resend.
             </li>
             <li>
               Class records remain available during the 3-month post-semester

@@ -409,13 +409,20 @@ export function PrivacyPage() {
               shared accounts and independent classes.
             </p>
             <p className="text-muted-foreground">
-              Encrypted backups expire on a documented rotation, and any restore
-              reapplies expired or deleted class tombstones before returning
-              records to service. Downloaded PDF attendance sheets and paper or
-              spreadsheet fallback sheets leave Beadles++ access controls: share
-              exported PDFs exclusively between the assigned beadle and the
-              course professor over a private channel, and delete temporary
-              copies from shared or temporary devices after delivery.
+              GitHub runs the nightly backup and stores the encrypted copies for
+              14 days. One encrypted copy a month is also kept in John&apos;s
+              private storage. If the app fails, it sends a technical report
+              with the error type, screen, app version and browser. Reports
+              never include names, emails, class details, attendance or error
+              text, and are deleted after 30 days.
+            </p>
+            <p className="text-muted-foreground">
+              Any restore reapplies expired or deleted class tombstones before
+              returning records to service. Downloaded PDF attendance sheets and
+              paper or spreadsheet fallback sheets leave Beadles++ access
+              controls: share exported PDFs exclusively between the assigned
+              beadle and the course professor over a private channel, and delete
+              temporary copies from shared or temporary devices after delivery.
             </p>
             <p className="text-muted-foreground">
               Beadle access requests are deleted 12 months after submission,
@@ -461,17 +468,17 @@ export function PrivacyPage() {
               status, activation date, slot limit and number of active classes.
               Google provides OAuth sign-in, Supabase hosts
               authentication and the database, Cloudflare serves the web
-              application, and Resend delivers operator notifications,
-              in-app and demo feedback emails, and automated applicant updates
-              when enabled. Resend tracking is disabled. Personal data is
-              never sold or used for advertising.
+              application, GitHub runs the encrypted nightly backups, and Resend
+              delivers operator notifications, in-app and demo feedback emails,
+              and automated applicant updates when enabled. Resend tracking is
+              disabled. Personal data is never sold or used for advertising.
             </p>
             <p className="text-muted-foreground">
               Data is stored with Supabase in Singapore and processed by
-              Cloudflare and Resend outside the Philippines. Database row-level
-              security limits each account to its own classes and records.
-              Suspected personal data breaches are handled and reported as
-              required by NPC Circular 16-03.
+              Cloudflare, GitHub, and Resend outside the Philippines. Database
+              row-level security limits each account to its own classes and
+              records. Suspected personal data breaches are handled and reported
+              as required by NPC Circular 16-03.
             </p>
           </section>
 

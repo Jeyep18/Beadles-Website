@@ -84,7 +84,7 @@ Confirm:
 3. All 6 `beadles-*` cron jobs are `active = true`.
 4. No unexpected `failed` or `needs_review` jobs in `private.beta_email_queue`.
 5. Public URLs load cleanly on your phone: `/` (shows **Try the demo** + **Beadle applications & status**), `/demo`, `/privacy`, `/about`, `/guide`.
-6. Latest weekly encrypted backup in Google Drive (`Beadles++ Backups`) is less than 7 days old.
+6. Latest nightly backup succeeded within 36 hours and a restore drill has passed.
 
 ### 2. Publish & monitor (Jan 4–11)
 
@@ -175,6 +175,25 @@ select public.active_privacy_notice_version();
 
 Expect `2026-12-16`. Accepted notices and a paused (`null`) email setting are kept. Existing classes and attendance keep working, but new classes stay closed. To go forward again, upload the new frontend and run the same SQL with the two dates swapped. Do not rerun the migration.
 
+#### Roll back the 2027-01-02 privacy notice
+
+Use this only while the workspace hold is on if rolling back Cloudflare Pages to the December 31 frontend (`00ebf7c5`) after applying `20270102120000_backups_and_error_reports_notice.sql`:
+
+<!-- notice-rollback-2027-01-02 -->
+```sql
+begin;
+update private.privacy_policy_config
+set active_notice_version = '2026-12-31', updated_at = now()
+where id and active_notice_version = '2027-01-02';
+update private.beta_settings
+set email_notice_version = '2026-12-31'
+where id and email_notice_version = '2027-01-02';
+commit;
+select public.active_privacy_notice_version();
+```
+
+Expect `2026-12-31`. Accepted notices and a paused (`null`) email setting are kept. To go forward again, upload the new frontend and run the same SQL with the two dates swapped. Do not rerun the migration.
+
 > **Important (requires the self-service release):** Once self-service migrations are applied, creating new classes requires class creation to be open (`p_creation_open => true` via `private.set_class_capacity_controls`) even for manually approved beadles.
 
 ### 1. Run the local rehearsal
@@ -214,7 +233,7 @@ Check every row before opening applications on Jan 12:
 | Gate | Green criteria | If not green |
 | --- | --- | --- |
 | Real-record rules | The class creation and join wording matches the [Real-record rules](#real-record-rules) | Tell each beadle not to copy official lists before they create a class |
-| Encrypted backup | Fresh verified `.tar.gpg` + `.sha256` on Google Drive (< 7 days old) | Run `backup-hosted.mjs` before opening |
+| Encrypted backup | Latest nightly backup succeeded within 36 hours and a restore drill has passed | Check the nightly GitHub backup workflow and run `drill.mjs` before opening |
 | Local rehearsal and production check | The frontend with the PR #37 wording is deployed, `rehearse:local` passes on that commit, and the one-account production check is clean | Hold Jan 12 until both pass |
 | Email delivery (P1-4) | Custom domain verified + test applicant received mail, **OR** explicit decision to reply manually via Gmail (`applicant_emails_enabled = false`) | Keep `applicant_emails_enabled = false` until verified |
 | Google OAuth | Production publishing status active for `@adnu.edu.ph` users | Fix OAuth audience before opening |
@@ -267,7 +286,7 @@ select private.set_class_capacity_controls(
 
 - Publish the Jan 12 self-service draft from [public-launch-post-draft.md](public-launch-post-draft.md) (after your final wording review).
 - Check `/operator` and the 08:00 Manila digest daily for pending extra-slot capacity requests (approve, partly approve, or decline in `/operator`; decisions show in the app with no decision emails in this release).
-- Keep the weekly encrypted backup cadence (`node backend/scripts/backup-hosted.mjs --passphrase-file <file>`) once real rosters exist.
+- Confirm the nightly encrypted backup succeeded within 36 hours and run the monthly restore drill (`node backend/scripts/backup/drill.mjs --file <backup.gpg> --ledger <ledger.json>`) once real rosters exist.
 
 ### Path B — Manual approval (chosen for January 12)
 
@@ -306,7 +325,7 @@ select private.set_class_capacity_controls(
 
 - When `manager_access_open` flips `false → true` and `applicant_emails_enabled = true`, approved beadles who have not yet received a `ready` email automatically get one `access_open` email.
 - Remind each participating beadle to run **Meetings 1 and 2 in parallel** with their existing attendance sheet and reconcile row-by-row by enrollment ID before moving to app-led recording for Meetings 3–6.
-- Run your weekly encrypted backup (`node backend/scripts/backup-hosted.mjs --passphrase-file <file>`) every week once real rosters exist.
+- Confirm the nightly encrypted backup succeeds within 36 hours and run the monthly restore drill (`node backend/scripts/backup/drill.mjs --file <backup.gpg> --ledger <ledger.json>`) once real rosters exist.
 
 ### Emergency pause & incident controls
 

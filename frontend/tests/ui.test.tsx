@@ -625,9 +625,9 @@ describe("local UI", () => {
     expect(screen.getAllByText(/Applications on the beadle access page apply while self-service is closed\./).length).toBeGreaterThan(0);
   });
 
-  it("renders the 2026-12-31 privacy notice wording across sections 1, 4 and 5", async () => {
+  it("renders the 2027-01-02 privacy notice wording across sections 1, 4 and 5", async () => {
     show(new AuthController(null, new QueryClient()), "/privacy");
-    expect(await screen.findByText("Notice version 2026-12-31")).toBeInTheDocument();
+    expect(await screen.findByText("Notice version 2027-01-02")).toBeInTheDocument();
     expect(
       screen.getByRole("heading", { name: "1. Class management access and class slots" }),
     ).toBeInTheDocument();
@@ -641,6 +641,11 @@ describe("local UI", () => {
       screen.getByText(/Email alerts to John show only how many slot requests are waiting, not who sent them\./),
     ).toBeInTheDocument();
     expect(
+      screen.getByText(
+        "GitHub runs the nightly backup and stores the encrypted copies for 14 days. One encrypted copy a month is also kept in John's private storage. If the app fails, it sends a technical report with the error type, screen, app version and browser. Reports never include names, emails, class details, attendance or error text, and are deleted after 30 days.",
+      ),
+    ).toBeInTheDocument();
+    expect(
       screen.getByText(/Requests for more class slots, including their reasons and notes, are deleted 12 months after they are sent\./),
     ).toBeInTheDocument();
     expect(
@@ -651,6 +656,12 @@ describe("local UI", () => {
     ).toBeInTheDocument();
     expect(
       screen.getByText(/John can see each class manager's email address, name if they applied for access, status, activation date, slot limit and number of active classes\./),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/GitHub runs the encrypted nightly backups/),
+    ).toBeInTheDocument();
+    expect(
+      screen.getByText(/processed by Cloudflare, GitHub, and Resend outside the Philippines\./),
     ).toBeInTheDocument();
   });
 });
