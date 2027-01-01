@@ -114,6 +114,8 @@ test("manual-approval launch, from application to emergency pause", async ({ bro
     await beadle.getByRole("button", { name: "Continue" }).click();
     for (const day of ["Mon (M)", "Tue (T)", "Wed (W)", "Thu (Th)", "Fri (F)", "Sat (S)", "Sun (Su)"])
       await beadle.getByRole("checkbox", { name: day }).locator("..").click();
+    const startsBeforeAnyTestRun = "00:00";
+    await beadle.getByLabel("Start time", { exact: true }).fill(startsBeforeAnyTestRun);
     await beadle.getByRole("button", { name: "Continue" }).click();
     await beadle.getByLabel("Surname", { exact: true }).fill("Cruz");
     await beadle.getByLabel("Given name", { exact: true }).fill("Amihan");
