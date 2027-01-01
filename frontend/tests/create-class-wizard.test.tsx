@@ -348,6 +348,38 @@ describe("CreateClassPage wizard", () => {
     expect(duringDiscard).toEqual({ unloadPrevented: false, navPrevented: false });
   });
 
+  it.each([
+    ["Subject code", "CSMC313", undefined],
+    ["Section", "ZC32Am", undefined],
+    ["Semester", undefined, "Second semester"],
+    ["End month", undefined, "November"],
+  ] as const)("treats a change to only %s as unsaved", async (label, text, option) => {
+    const user = userEvent.setup();
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    renderWizard();
+    await screen.findByRole("heading", { name: "Create class" });
+    expect(fireLeaveEvents()).toEqual({ unloadPrevented: false, navPrevented: false });
+    if (text) setVal(byLabel(label), text);
+    else await choose(user, label, option!);
+    expect(fireLeaveEvents()).toEqual({ unloadPrevented: true, navPrevented: true });
+    await user.click(btn("Back to classes"));
+    expect(screen.getByRole("alertdialog", { name: "Discard class setup?" })).toBeInTheDocument();
+  });
+
+  it.each([
+    ["a failed save", async () => Promise.reject(new Error("network lost"))],
+    ["an answer without a class id", async () => ({})],
+  ] as const)("still asks before leaving after %s", async (_label, command) => {
+    const user = userEvent.setup();
+    const { router } = renderWizard({ command });
+    await toStep(user, 4, true);
+    await user.click(btn("Create class"));
+    await waitFor(() => expect(btn("Create class")).toBeEnabled());
+    expect(router.state.location.pathname).toBe("/classes/new");
+    await user.click(btn("Back to classes"));
+    expect(screen.getByRole("alertdialog", { name: "Discard class setup?" })).toBeInTheDocument();
+  });
+
   it.each([["creation paused", "0:false:false"], ["limit reached", "2:true:false"], ["refetch failure", "0:true:true"]] as const)(
     "keeps the wizard mounted and preserves typed input when a background refetch triggers %s",
     async (scenario, expectedState) => {
