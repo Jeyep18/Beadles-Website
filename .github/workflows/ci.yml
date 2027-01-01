@@ -1,7 +1,7 @@
 # Beadles++ continuous integration workflow.
 # Uses fictional synthetic fixtures only, with read-only repository contents permission and zero deployment secrets.
 # The `database` job uses a disposable local Supabase stack and never contacts the hosted project.
-# `main` requires `verify` and `browser`. Changing required checks needs repository owner authorization.
+# `main` requires `verify`, `browser` and `database`. Changing required checks needs repository owner authorization.
 
 name: CI
 
