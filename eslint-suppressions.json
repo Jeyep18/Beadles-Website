@@ -104,11 +104,6 @@
       "count": 3
     }
   },
-  "frontend/src/features/classes/wizard/create-class-page.tsx": {
-    "max-lines-per-function": {
-      "count": 1
-    }
-  },
   "frontend/src/features/classes/workspace.tsx": {
     "max-lines-per-function": {
       "count": 1

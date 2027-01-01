@@ -255,15 +255,14 @@ describe("CreateClassPage wizard", () => {
     [3, "The class list is full, so the last 3 pasted names were not added, starting with Surname99, Given99."],
   ])("names the pasted students who did not fit when %i are over", async (extra, message) => {
     const user = userEvent.setup();
-    renderWizard();
+    const { container } = renderWizard().view;
     await toStep(user, 3);
     setVal(byLabel("Your surname"), "Santos");
-    const removeFirst = () => screen.getAllByLabelText(/^Remove/)[0]!;
     const pasted = Array.from({ length: ROSTER_LIMIT - 1 + extra }, (_, i) => `Surname${i}, Given${i}`).join("\n");
     fireEvent.paste(byLabel("Surname"), { clipboardData: { getData: () => pasted } });
     expect(screen.getByText(`${ROSTER_LIMIT} / ${ROSTER_LIMIT} students`)).toBeInTheDocument();
     expect(screen.getByText(message)).toBeInTheDocument();
-    fireEvent.click(removeFirst());
+    fireEvent.click(container.querySelector('[aria-label="Remove Surname0, Given0"]')!);
     expect(screen.queryByText(message)).not.toBeInTheDocument();
   });
 
