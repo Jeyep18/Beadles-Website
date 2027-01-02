@@ -294,8 +294,9 @@ select private.set_class_capacity_controls(
 
 Production class creation has never run with the live switches. Open only class creation first. John gets in through his owner preview, and the server refuses everyone else while manager access is closed.
 
-1. Confirm `select private.launch_state();` shows `app_hold = true`, `manager_access_open = false`, `applications_open = false` and `owner_preview_enabled = true`.
-2. Run in Supabase SQL Editor:
+1. Run the nightly backup by hand: in the private backup repository, open **Actions**, choose **Nightly backup**, then **Run workflow**. Do not open any switch until **Create and restore-test the encrypted backup** passes. Scheduled runs can start hours late, so do not rely on last night's.
+2. Confirm `select private.launch_state();` shows `app_hold = true`, `manager_access_open = false`, `applications_open = false` and `owner_preview_enabled = true`.
+3. Run in Supabase SQL Editor:
    ```sql
    select private.set_class_capacity_controls(
      p_activation_open => false,
@@ -304,10 +305,10 @@ Production class creation has never run with the live switches. Open only class 
      p_note => 'Jan 12 owner-only creation test'
    );
    ```
-3. After a minute, open **Create class** as the operator, accept the beadle responsibilities and create "Launch test" with two invented names.
-4. Take one meeting whose time has already passed, because future meetings cannot be published: save a draft, reload, confirm the marks are still there, then publish.
-5. Choose **More class actions**, then **Archive class**. This frees the class slot. The class is deleted on its scheduled date.
-6. If every step worked, leave creation open and continue to Stage A. If not, close it and stop the launch:
+4. After a minute, open **Create class** as the operator, accept the beadle responsibilities and create "Launch test" with two invented names.
+5. Take one meeting whose time has already passed, because future meetings cannot be published: save a draft, reload, confirm the marks are still there, then publish.
+6. Choose **More class actions**, then **Archive class**. This frees the class slot. The class is deleted on its scheduled date.
+7. If every step worked, leave creation open and continue to Stage A. If not, close it and stop the launch:
    ```sql
    select private.set_class_capacity_controls(p_creation_open => false, p_note => 'owner creation test failed');
    ```
@@ -348,6 +349,7 @@ select private.set_class_capacity_controls(
 ```
 
 - When `manager_access_open` flips `false → true` and `applicant_emails_enabled = true`, approved beadles who have not yet received a `ready` email automatically get one `access_open` email.
+- After the first real class is created, run **Nightly backup** by hand once more and confirm it passes.
 - Remind each participating beadle to run **Meetings 1 and 2 in parallel** with their existing attendance sheet and reconcile row-by-row by enrollment ID before moving to app-led recording for Meetings 3–6.
 - Confirm the nightly encrypted backup succeeds within 36 hours and run the monthly restore drill (`node backend/scripts/backup/drill.mjs --file <backup.gpg> --ledger <ledger.json>`) once real rosters exist.
 
